@@ -33,14 +33,16 @@ export function DecisionForm({
   const errorId = useId();
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const [note, setNote] = useState('');
+  const [noteError, setNoteError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [choice, setChoice] = useState<'approve' | 'reject' | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function decide(approve: boolean) {
     setError(null);
+    setNoteError(null);
     if (!approve && !note.trim()) {
-      setError('Add a short note so the organizer knows why.');
+      setNoteError('Add a short note so the organizer knows why.');
       noteRef.current?.focus();
       return;
     }
@@ -75,30 +77,26 @@ export function DecisionForm({
             maxLength={1000}
             rows={3}
             disabled={isPending}
-            aria-describedby={error ? `${errorId} ${noteId}-hint` : `${noteId}-hint`}
-            aria-invalid={Boolean(error && !note.trim()) || undefined}
+            aria-describedby={noteError ? `${errorId} ${noteId}-hint` : `${noteId}-hint`}
+            aria-invalid={Boolean(noteError && !note.trim()) || undefined}
             placeholder={rejectOnly ? 'Say why this update was not published.' : 'Optional when approving. Needed when rejecting.'}
           />
+          {noteError ? (
+            <p id={errorId} role="alert" className="text-sm text-red-700 dark:text-red-400">
+              {noteError}
+            </p>
+          ) : null}
           <p id={`${noteId}-hint`} className="text-xs text-zinc-500 dark:text-zinc-400">
             Sent to the organizer with your decision.
           </p>
         </div>
 
-        {error ? (
-          <p id={errorId} role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-200">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="flex flex-wrap items-center gap-2">
           {rejectOnly ? null : (
-            <div>
-              <Button type="button" onClick={() => decide(true)} disabled={isPending} className="h-11 sm:h-9">
-                {isPending && choice === 'approve' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
-                {approveLabel}
-              </Button>
-              {approveHint ? <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">{approveHint}</p> : null}
-            </div>
+            <Button type="button" onClick={() => decide(true)} disabled={isPending} className="h-11 sm:h-9">
+              {isPending && choice === 'approve' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
+              {approveLabel}
+            </Button>
           )}
           <Button
             type="button"
@@ -111,6 +109,12 @@ export function DecisionForm({
             Reject
           </Button>
         </div>
+        {error ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {error}
+          </p>
+        ) : null}
+        {approveHint && !rejectOnly ? <p className="text-xs text-zinc-500 dark:text-zinc-400">{approveHint}</p> : null}
         <p className="sr-only" aria-live="polite">
           {isPending ? (choice === 'approve' ? 'Approving' : 'Rejecting') : ''}
         </p>

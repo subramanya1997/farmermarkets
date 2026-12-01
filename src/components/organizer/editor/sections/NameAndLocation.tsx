@@ -126,7 +126,7 @@ export function LocationSection({
   const mapId = useId();
 
   return (
-    <SectionCard id="section-location" title="Address and map pin" description="Where the market happens and where its pin sits on the map.">
+    <SectionCard id="section-location" title="Address and map pin">
       <Field label="Street address" optional path="location.address">
         {(control) => (
           <TextInput
@@ -139,10 +139,16 @@ export function LocationSection({
         )}
       </Field>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]">
-        <ReadOnly label="City" value={city} />
-        <ReadOnly label="State" value={state} />
-        <Field label="ZIP code" optional path="location.zip_code" className="col-span-2 sm:col-span-1">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_9rem]">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-sm leading-5 font-medium text-zinc-900 dark:text-zinc-100">City and state</span>
+          {/* Read-only, so plain text rather than a field that looks editable. */}
+          <p className="flex min-h-11 items-center text-sm break-words text-zinc-700 dark:text-zinc-300">
+            {[city, state].filter(Boolean).join(', ') || 'Not set'}
+          </p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">{cityNote}</p>
+        </div>
+        <Field label="ZIP code" optional path="location.zip_code">
           {(control) => (
             <TextInput
               {...control}
@@ -155,7 +161,6 @@ export function LocationSection({
           )}
         </Field>
       </div>
-      <p className="-mt-3 text-xs text-zinc-500 dark:text-zinc-400">{cityNote}</p>
 
       <Field
         label="Location note"
@@ -247,16 +252,5 @@ export function LocationSection({
         </Label>
       </div>
     </SectionCard>
-  );
-}
-
-function ReadOnly({ label, value }: { label: string; value?: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{label}</span>
-      <p className="flex h-11 items-center truncate rounded-md border border-dashed border-zinc-300 bg-zinc-50 px-3 text-sm text-zinc-600 dark:border-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-400">
-        {value || 'Not set'}
-      </p>
-    </div>
   );
 }

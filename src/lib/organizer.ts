@@ -185,8 +185,7 @@ export async function getMarketsByIds(ids: string[]): Promise<FarmerMarket[]> {
  * Organizers see name and location too; they can suggest changes there, and
  * like everything they send, those changes wait for an admin.
  */
-export async function editorValuesFor(market: FarmerMarket, _options: { admin?: boolean } = {}): Promise<ListingEdits> {
-  void _options;
+export async function editorValuesFor(market: FarmerMarket): Promise<ListingEdits> {
   return listingEditsFromMarket(market);
 }
 

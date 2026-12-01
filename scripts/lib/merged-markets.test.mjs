@@ -46,3 +46,13 @@ test('a row the source dropped fails locally and warns in the refresh', () => {
   assert.equal(result.length, 3);
   assert.match(warnings[0], /skipped/);
 });
+
+test('the name guard ignores letter case and typography, not a real rename', () => {
+  const redirects = { 'east-side-fm': '/markets/east-side' };
+  const respelled = markets.map((market) => (market.id === 'gov:ca:1' ? { ...market, name: 'East  Side FM' } : market));
+  assert.equal(applyMarketMerges(respelled, [merge], redirects).length, 2);
+  const curly = markets.map((market) => (market.id === 'gov:ca:1' ? { ...market, name: 'East Side Farmers\u2019 Fm' } : market));
+  assert.equal(applyMarketMerges(curly, [{ ...merge, name: "east side farmers' fm" }], redirects).length, 2);
+  const renamed = markets.map((market) => (market.id === 'gov:ca:1' ? { ...market, name: 'West Side Fm' } : market));
+  assert.throws(() => applyMarketMerges(renamed, [merge], redirects), /is named "West Side Fm"/);
+});

@@ -35,6 +35,10 @@ function nameFromFile(file: File): string {
  * Add one document to the locker in one tap: pick the file (a phone offers
  * the camera) and it uploads and saves. The name is optional and falls back
  * to the file name; an expiry date can be set later from the locker.
+ *
+ * `compact` is for a market's document list: no name field (the document is
+ * named after what the market asked for), a quieter button, and no "saved"
+ * line, since the caller says what happened next.
  */
 export function DocumentUpload({
   defaultLabel = '',
@@ -42,6 +46,8 @@ export function DocumentUpload({
   maxBytes,
   contentTypes,
   buttonLabel = 'Choose a file and upload',
+  compact = false,
+  disabled = false,
   className,
 }: {
   defaultLabel?: string;
@@ -49,6 +55,8 @@ export function DocumentUpload({
   maxBytes: number;
   contentTypes: string[];
   buttonLabel?: string;
+  compact?: boolean;
+  disabled?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -60,7 +68,7 @@ export function DocumentUpload({
   const busy = phase.kind === 'uploading' || phase.kind === 'saving';
 
   function pick() {
-    if (busy) return;
+    if (busy || disabled) return;
     setErrors({});
     inputRef.current?.click();
   }
@@ -117,21 +125,23 @@ export function DocumentUpload({
   return (
     <FieldErrorsContext.Provider value={errors}>
       <div className={cn('flex flex-col gap-4', className)}>
-        <Field label="Name" optional path="label" hint="Like liability insurance. We use the file name if you skip it.">
-          {(control) => (
-            <TextInput
-              {...control}
-              value={label}
-              maxLength={80}
-              placeholder="Liability insurance"
-              onChange={(event) => {
-                setLabel(event.target.value);
-                if (errors.label) setErrors({});
-                if (phase.kind === 'done' || phase.kind === 'error') setPhase({ kind: 'idle' });
-              }}
-            />
-          )}
-        </Field>
+        {compact ? null : (
+          <Field label="Name" optional path="label" hint="Like liability insurance. We use the file name if you skip it.">
+            {(control) => (
+              <TextInput
+                {...control}
+                value={label}
+                maxLength={80}
+                placeholder="Liability insurance"
+                onChange={(event) => {
+                  setLabel(event.target.value);
+                  if (errors.label) setErrors({});
+                  if (phase.kind === 'done' || phase.kind === 'error') setPhase({ kind: 'idle' });
+                }}
+              />
+            )}
+          </Field>
+        )}
 
         {/* The browser's file picker has no shadcn equivalent: it stays hidden and the shadcn Button below opens it. */}
         <input
@@ -146,10 +156,15 @@ export function DocumentUpload({
         <div className="flex flex-col gap-2">
           <Button
             type="button"
+            variant={compact ? 'outline' : 'default'}
             onClick={pick}
-            disabled={busy}
+            disabled={busy || disabled}
             aria-describedby={statusId}
-            className="h-12 w-full bg-green-700 px-5 text-base text-white hover:bg-green-800 sm:h-11 sm:w-auto sm:self-start sm:text-sm dark:bg-green-700 dark:hover:bg-green-600"
+            className={
+              compact
+                ? 'h-11 w-full sm:h-9 sm:w-auto sm:self-start'
+                : 'h-12 w-full bg-green-700 px-5 text-base text-white hover:bg-green-800 sm:h-11 sm:w-auto sm:self-start sm:text-sm dark:bg-green-700 dark:hover:bg-green-600'
+            }
           >
             {busy ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Upload aria-hidden="true" />}
             {phase.kind === 'uploading' ? `Uploading ${phase.progress}%` : phase.kind === 'saving' ? 'Saving' : buttonLabel}
@@ -161,7 +176,7 @@ export function DocumentUpload({
             </div>
           ) : null}
           <div id={statusId} aria-live="polite" className="text-sm">
-            {phase.kind === 'done' ? (
+            {phase.kind === 'done' && !compact ? (
               <p className="flex items-start gap-2 font-medium text-green-800 dark:text-green-300">
                 <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 <span className="min-w-0 break-words">Saved {phase.label} to your documents.</span>

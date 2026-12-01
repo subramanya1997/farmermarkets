@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, Info, Loader2, Send } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Send } from 'lucide-react';
+import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { submitListingChangesAction } from '@/app/(app)/dashboard/actions';
@@ -26,7 +27,7 @@ type TabId = 'place' | 'hours' | 'about' | 'payments' | 'vendors' | 'photos';
 type Tab = { id: TabId; label: string; sections: ListingSection[] };
 
 const PLACE_TAB: Tab = { id: 'place', label: 'Basics', sections: ['identity', 'location'] };
-const HOURS_TAB: Tab = { id: 'hours', label: 'Hours', sections: ['status', 'season', 'schedules'] };
+const HOURS_TAB: Tab = { id: 'hours', label: 'Hours', sections: ['schedules', 'season', 'status'] };
 const ABOUT_TAB: Tab = { id: 'about', label: 'About', sections: ['about', 'contact'] };
 const PAYMENTS_TAB: Tab = { id: 'payments', label: 'Shopping', sections: ['payments', 'products', 'amenities'] };
 const VENDORS_TAB: Tab = { id: 'vendors', label: 'Vendors', sections: ['vendors', 'events', 'programs'] };
@@ -50,10 +51,10 @@ const MODES = {
     fixFirst: 'A few fields need a fix before you send.',
     done: 'Sent for review.',
     unsent: 'You have changes that are not sent yet.',
+    leaveTitle: 'Leave without sending?',
     pendingNote: 'Your last update is waiting for review.',
     footnote: 'Changes go live after a quick review.',
-    placeHint: 'Name and address changes are always checked by our team before they go live.',
-    cityNote: "City and state can't be changed here. Email us if the market moved.",
+    cityNote: "City and state can't be changed here. If the market moved, tell us from the Help page.",
   },
   // Someone whose claim is still being checked: the same editor, saved now and published with the claim.
   claimant: {
@@ -65,10 +66,10 @@ const MODES = {
     fixFirst: 'A few fields need a fix before you save.',
     done: 'Saved.',
     unsent: 'You have changes that are not saved yet.',
+    leaveTitle: 'Leave without saving?',
     pendingNote: 'Your changes are saved.',
     footnote: 'Saved changes go live once we confirm you run this market.',
-    placeHint: 'Name and address changes are always checked by our team before they go live.',
-    cityNote: "City and state can't be changed here. Email us if the market moved.",
+    cityNote: "City and state can't be changed here. If the market moved, tell us from the Help page.",
   },
   admin: {
     tabs: [PLACE_TAB, HOURS_TAB, ABOUT_TAB, PAYMENTS_TAB, VENDORS_TAB, PHOTOS_TAB] as Tab[],
@@ -79,9 +80,9 @@ const MODES = {
     fixFirst: 'A few fields need a fix before you publish.',
     done: 'Published.',
     unsent: 'You have changes that are not published yet.',
+    leaveTitle: 'Leave without publishing?',
     pendingNote: 'Your last update is waiting for review.',
     footnote: 'Changes go live as soon as you publish.',
-    placeHint: null,
     cityNote: 'City and state decide which city page lists this market, so they cannot be changed here.',
   },
 } as const;
@@ -217,17 +218,6 @@ export function ListingEditor({
   }, [submittedErrors, edits, initialValues]);
   const errorList = Object.entries(errors);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      // Older Safari only shows the prompt when returnValue is set.
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-
   function setSection<S extends ListingSection>(section: S, value: ListingEdits[S]) {
     setEdits((current) => ({ ...current, [section]: value }));
     setNotice(null);
@@ -333,12 +323,6 @@ export function ListingEditor({
           {errorList.length > 0 ? <ErrorSummary errors={errorList} onJump={goToSection} /> : null}
 
           <TabsContent value="place" className="mt-4 flex flex-col gap-4">
-            {config.placeHint ? (
-              <p className="flex items-start gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-                <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
-                {config.placeHint}
-              </p>
-            ) : null}
             <IdentitySection value={edits.identity} onChange={(value) => setSection('identity', value)} />
             <LocationSection
               value={edits.location}
@@ -350,9 +334,10 @@ export function ListingEditor({
           </TabsContent>
 
           <TabsContent value="hours" className="mt-4 flex flex-col gap-4">
-            <StatusSection value={edits.status} onChange={(value) => setSection('status', value)} />
-            <SeasonSection value={edits.season} onChange={(value) => setSection('season', value)} />
+            {/* Days and hours are what organizers change most, so they come first. */}
             <SchedulesSection value={edits.schedules} onChange={(value) => setSection('schedules', value)} />
+            <SeasonSection value={edits.season} onChange={(value) => setSection('season', value)} />
+            <StatusSection value={edits.status} onChange={(value) => setSection('status', value)} />
           </TabsContent>
           <TabsContent value="about" className="mt-4 flex flex-col gap-4">
             <AboutSection value={edits.about} onChange={(value) => setSection('about', value)} />
@@ -373,6 +358,8 @@ export function ListingEditor({
             {photos}
           </TabsContent>
         </Tabs>
+
+        <LeaveGuard when={dirty} title={config.leaveTitle} description={`${config.unsent} They will be lost if you leave this page.`} />
 
         {showBar ? (
           <SubmitBar

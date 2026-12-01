@@ -60,12 +60,9 @@ export default async function AdminOverviewPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="sr-only">Overview</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">What needs you, and what changed lately.</p>
-      </div>
+      <h1 className="sr-only">Overview</h1>
 
-      <section aria-labelledby="edit-any" className="rounded-lg border bg-white p-4 sm:p-5 dark:bg-zinc-900">
+      <section aria-labelledby="edit-any">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 id="edit-any" className="flex items-center gap-2 text-sm font-semibold">
             <PencilLine aria-hidden="true" className="size-4 text-green-700 dark:text-green-400" />
@@ -76,14 +73,14 @@ export default async function AdminOverviewPage() {
         <MarketSearch />
       </section>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard
           href="/admin/review"
           icon={Inbox}
           label="Waiting for review"
           value={waiting}
           tone={waiting > 0 ? 'attention' : 'default'}
-          className="sm:col-span-2 xl:col-span-1"
+          className="col-span-2 xl:col-span-1"
         >
           {waiting > 0
             ? waitingParts
@@ -119,7 +116,7 @@ export default async function AdminOverviewPage() {
                 const href = item.href.endsWith('/admin/markets/') ? null : item.href;
                 const body = (
                   <>
-                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border bg-zinc-50 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
                       <Icon aria-hidden="true" className="size-3.5" />
                       <span className="sr-only">{KIND_LABELS[item.kind]}</span>
                     </span>

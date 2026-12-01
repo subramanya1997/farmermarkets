@@ -9,7 +9,8 @@ import { MAX_START_MARKETS, vendorStartSchema } from '@/lib/vendorProfile';
 import { PRODUCT_LABELS } from '@/components/organizer/editor/labels';
 import { ChipGroup, Field, FieldErrorsContext, FieldGroup, RemoveButton, TextInput } from './fields';
 import { MarketPicker } from './MarketPicker';
-import { StickyBar, focusFirstInvalid, toErrorMap, useLeaveGuard, type Notice } from './StickyBar';
+import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
+import { StickyBar, focusFirstInvalid, toErrorMap, type Notice } from './StickyBar';
 import { place } from './bits';
 
 type Product = (typeof PRODUCT_CODES)[number];
@@ -48,8 +49,8 @@ export function StartForm({
   const [done, setDone] = useState(false);
   const [sending, startSending] = useTransition();
 
-  const touched = name.trim() !== initialName.trim() || products.length !== initialProducts.length || markets.length !== initialMarkets.length;
-  useLeaveGuard(touched && !done);
+  const slugs = (list: StartMarket[]) => list.map((market) => market.slug).join(',');
+  const touched = name.trim() !== initialName.trim() || products.join(',') !== initialProducts.join(',') || slugs(markets) !== slugs(initialMarkets);
 
   // Errors from the last send fade out as they are fixed.
   const errors = useMemo(() => {
@@ -84,6 +85,10 @@ export function StartForm({
         if (result.ok) {
           setDone(true);
           setNotice({ tone: 'success', text: result.message ?? 'Sent for review.' });
+          // The home page swaps this form for the steps. Markets that could not be added go
+          // along in the address so it can name them; this message goes away with the form.
+          const skipped = result.skippedSlugs ?? [];
+          router.replace(skipped.length ? `/vendor?picked=${skipped.map(encodeURIComponent).join(',')}` : '/vendor');
           router.refresh();
         } else if (result.fieldErrors?.length) {
           fail(result.fieldErrors, result.error);
@@ -102,6 +107,7 @@ export function StartForm({
     <FieldErrorsContext.Provider value={errors}>
       {/* Not a <form>: Enter in the market search should never send everything. */}
       <div ref={rootRef} className="flex flex-col gap-4">
+        <LeaveGuard when={touched && !done} />
         <section className="flex flex-col gap-6 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
           <Field label="Business name" path="name">
             {(control) => (
@@ -137,9 +143,9 @@ export function StartForm({
               Markets you sell at <span className="font-normal text-zinc-500 dark:text-zinc-400">(optional)</span>
             </h2>
             {markets.length > 0 ? (
-              <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+              <ul className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
                 {markets.map((market) => (
-                  <li key={market.slug} className="flex min-h-14 items-center gap-2 py-1 pr-1 pl-4">
+                  <li key={market.slug} className="flex min-h-14 items-center gap-2 py-1">
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium break-words text-zinc-900 dark:text-zinc-100">{market.name}</span>
                       {place(market) ? (

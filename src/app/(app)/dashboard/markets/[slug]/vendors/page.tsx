@@ -6,7 +6,6 @@ import { ChevronRight, Inbox, Users } from 'lucide-react';
 import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
 import { marketVendorDesk, type DeskApplication } from '@/lib/vendors';
 import { attendanceLabel } from '@/lib/vendorRules';
-import { PageHeader } from '@/components/dashboard/DocBits';
 import { TimeAgo } from '@/components/admin/bits';
 import { FormAlert } from '@/components/organizer/auth/FormBits';
 import { ApplyLink } from '@/components/organizer/vendors/ApplyLink';
@@ -51,12 +50,13 @@ export default async function VendorDeskPage({
 
   return (
     <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-5">
-      <PageHeader title={`Vendors at ${market.name}`} />
-
-      <div className="min-w-0">
-        <p className="text-xl font-semibold tracking-tight break-words text-zinc-900 dark:text-zinc-50">{market.name}</p>
+      <header className="min-w-0">
+        <h1 className="text-2xl font-semibold tracking-tight break-words">
+          <span className="sr-only">Vendors at </span>
+          {market.name}
+        </h1>
         {place ? <p className="text-sm text-zinc-600 dark:text-zinc-400">{place}</p> : null}
-      </div>
+      </header>
 
       <ApplyLink url={desk.applyUrl} accepting={desk.checklist.settings.accepting} />
 

@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Download, Eye, Megaphone } from 'lucide-react';
 import { startVendorPreviewAction } from '@/app/(app)/vendor/actions';
-import { Button } from '@/components/ui/button';
 import { requireAdmin } from '@/lib/organizer';
 import { adminVendors, VENDOR_PREVIEW_NEW } from '@/lib/vendors';
 import { VendorsTable, type VendorTableRow } from '@/components/admin/VendorsTable';
 import { VendorInviteForm } from '@/components/admin/VendorInviteForm';
+import { SubmitButton } from '@/components/admin/SubmitButton';
 import { vendorStatus } from '@/components/admin/VendorStatus';
 import { formatTimestamp, timeAgo } from '@/components/admin/format';
 
@@ -59,10 +59,9 @@ export default async function AdminVendorsPage() {
             Send an announcement
           </Link>
           <form action={startVendorPreviewAction.bind(null, VENDOR_PREVIEW_NEW)}>
-            <Button type="submit" variant="outline" className="h-11 sm:h-9">
-              <Eye aria-hidden="true" />
+            <SubmitButton variant="outline" className="h-11 sm:h-9" icon={<Eye aria-hidden="true" />}>
               Preview as a new vendor
-            </Button>
+            </SubmitButton>
           </form>
         </div>
       </div>

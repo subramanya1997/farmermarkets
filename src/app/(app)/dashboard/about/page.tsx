@@ -14,8 +14,8 @@ export default async function OrganizerAboutPage() {
   await requireOrganizer('/dashboard/about');
 
   return (
-    <div className="mx-auto max-w-2xl space-y-7">
-      <PageHeader title="About Farmer Markets">What the site is and where your listing came from.</PageHeader>
+    <div className="mx-auto max-w-2xl space-y-7 [&>section:first-of-type]:border-t-0 [&>section:first-of-type]:pt-0">
+      <PageHeader title="About Farmer Markets" />
 
       <DocPanel title="What Farmer Markets is">
         <p>

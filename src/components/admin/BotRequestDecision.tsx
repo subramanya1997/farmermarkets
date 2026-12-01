@@ -48,15 +48,15 @@ export function BotRequestDecision({ id, approveLabel }: { id: string; approveLa
         onChange={(event) => setNote(event.target.value)}
         maxLength={1000}
         disabled={isPending}
-        className="h-9"
+        className="h-11 sm:h-9"
         placeholder="Note (optional)"
       />
       <div className="flex gap-2">
-        <Button size="sm" onClick={() => decide(true)} disabled={isPending} className="flex-1">
+        <Button size="sm" onClick={() => decide(true)} disabled={isPending} className="h-11 flex-1 sm:h-8">
           {isPending && choice === 'approve' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
           {approveLabel}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => decide(false)} disabled={isPending} className="flex-1">
+        <Button size="sm" variant="outline" onClick={() => decide(false)} disabled={isPending} className="h-11 flex-1 sm:h-8">
           {isPending && choice === 'dismiss' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <X aria-hidden="true" />}
           Dismiss
         </Button>

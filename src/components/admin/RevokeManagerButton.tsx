@@ -29,13 +29,13 @@ export function RevokeManagerButton({ marketId, userId, name }: { marketId: stri
   return (
     <div className="flex flex-col items-end gap-1">
       {confirming ? (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <span className="text-xs text-zinc-600 dark:text-zinc-400">Remove access?</span>
-          <Button size="sm" variant="destructive" onClick={revoke} disabled={isPending}>
+          <Button size="sm" variant="destructive" onClick={revoke} disabled={isPending} className="h-11 sm:h-8">
             {isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
             Revoke
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={isPending}>
+          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={isPending} className="h-11 sm:h-8">
             Cancel
           </Button>
         </div>
@@ -44,7 +44,7 @@ export function RevokeManagerButton({ marketId, userId, name }: { marketId: stri
           size="sm"
           variant="outline"
           onClick={() => setConfirming(true)}
-          className="text-red-700 hover:text-red-800 dark:text-red-400"
+          className="h-11 text-red-700 hover:text-red-800 sm:h-8 dark:text-red-400"
           aria-label={`Revoke access for ${name}`}
         >
           Revoke

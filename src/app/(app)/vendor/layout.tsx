@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Eye, FileText, Footprints, LayoutDashboard, MapPin, Settings, ShoppingBasket, Store } from 'lucide-react';
+import { Eye, FileText, Footprints, LayoutDashboard, MapPin, Settings, Carrot, Store } from 'lucide-react';
 import { isAdmin, managedMarketIds, requireOrganizer } from '@/lib/organizer';
 import { vendorPreview } from '@/lib/vendors';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,7 @@ export default async function VendorLayout({ children }: { children: ReactNode }
         { href: '/vendor', label: 'Overview', icon: <LayoutDashboard />, exact: true, tab: 'Home' },
         { href: '/vendor/profile', label: 'Profile', icon: <Store />, tab: 'Profile' },
         { href: '/vendor/markets', label: 'Markets', icon: <MapPin />, count: attention, tab: 'Markets' },
-        ...(listed ? [{ href: '/vendor/offerings', label: 'This week', icon: <ShoppingBasket />, tab: 'This week' }] : []),
+        ...(listed ? [{ href: '/vendor/offerings', label: 'This week', icon: <Carrot />, tab: 'Week' }] : []),
         ...(overview.publicPath ? [{ href: '/vendor/footprint', label: 'Footprint', icon: <Footprints /> }] : []),
         ...(asked || overview.documents.length > 0 ? [{ href: '/vendor/documents', label: 'Documents', icon: <FileText />, tab: 'Documents' }] : []),
       ],

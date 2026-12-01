@@ -73,17 +73,10 @@ export default async function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{name ? `Hi, ${name}` : 'Welcome'}</h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {hasMarkets
-              ? 'Here is how your listing is doing. Changes you send go live after a quick review.'
-              : 'Thanks for helping keep your market listing accurate.'}
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">{name ? `Hi, ${name}` : 'Welcome'}</h1>
         {hasMarkets ? (
-          <Link href="/dashboard/claim" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-9')}>
+          <Link href="/dashboard/claim" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-11 sm:h-9')}>
             <Plus aria-hidden="true" />
             Claim another market
           </Link>
@@ -198,7 +191,7 @@ function todosFor(summary: OrganizerHomeMarket): Todo[] {
     todos.push({
       href: base,
       icon: <MessageSquareWarning />,
-      title: 'Fix your last update and send it again',
+      title: 'Fix the last update and send it again',
       detail: 'It was not approved. The note above says why.',
       urgent: true,
     });
@@ -245,6 +238,8 @@ function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
           {awaitingClaim ? <ConfirmingPill /> : pending ? <StatusBadge status="pending" /> : <LivePill />}
         </div>
 
+        {/* The pill already says Live; the lines below only add what it cannot. */}
+
         {awaitingClaim ? (
           <p className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
@@ -261,19 +256,14 @@ function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
               {sections.length > 0 ? `: ${sections.join(', ')}` : ''}.
             </span>
           </p>
-        ) : (
-          <p className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
-            <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
-            <span>Your listing is live. Edit it anytime and we will check the changes.</span>
-          </p>
-        )}
+        ) : null}
 
         {rejection ? (
           <div className="flex gap-2.5 rounded-md bg-zinc-50 px-3 py-2.5 text-sm dark:bg-zinc-800/60">
             <MessageSquareWarning aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
             <div className="min-w-0">
               <p className="font-medium">
-                Your last update was not approved
+                The last update was not approved
                 {rejection.reviewedAt ? (
                   <span className="font-normal text-zinc-500 dark:text-zinc-400"> on {dateFormat.format(rejection.reviewedAt)}</span>
                 ) : null}
@@ -323,7 +313,7 @@ function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
         <Stat icon={<Eye />} label="Visitors" value={recentVisits}>
           {recentVisits > 0
             ? `${recentVisits === 1 ? 'person' : 'people'} viewed your page in the last ${VISITS_WINDOW_DAYS} days`
-            : 'No visits counted yet this month'}
+            : `None counted in the last ${VISITS_WINDOW_DAYS} days`}
         </Stat>
         <Stat icon={<Images />} label="Photos" value={photos.live}>
           {photos.waiting > 0
@@ -375,7 +365,7 @@ function ConfirmingPill() {
 function LivePill() {
   return (
     <span className="inline-flex w-fit shrink-0 items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-xs font-medium text-green-900 dark:border-green-900/60 dark:bg-green-950/40 dark:text-green-200">
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-green-600 dark:bg-green-400" />
+      <CheckCircle2 aria-hidden="true" className="size-3.5" />
       Live
     </span>
   );

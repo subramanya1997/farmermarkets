@@ -13,7 +13,7 @@ import {
   Field,
   FieldErrorsContext,
   FieldGroup,
-  RowCard,
+  RemoveButton,
   SectionCard,
   SelectInput,
   StringList,
@@ -21,7 +21,8 @@ import {
   TextInput,
   optionsFrom,
 } from './fields';
-import { StickyBar, focusFirstInvalid, toErrorMap, useLeaveGuard, type Notice } from './StickyBar';
+import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
+import { StickyBar, focusFirstInvalid, toErrorMap, type Notice } from './StickyBar';
 import { VendorPhotos } from './VendorPhotos';
 
 type Platform = (typeof SOCIAL_PLATFORMS)[number];
@@ -100,7 +101,6 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
   const [sending, startSending] = useTransition();
 
   const dirty = fingerprint(form) !== baseline;
-  useLeaveGuard(dirty || uploading);
 
   // Errors from the last send fade out as they are fixed; new ones wait for the next send.
   const errors = useMemo(() => {
@@ -160,6 +160,7 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
     <FieldErrorsContext.Provider value={errors}>
       {/* Not a <form>: Enter in a field should never send the whole profile. */}
       <div ref={formRef} className="flex flex-col gap-4">
+        <LeaveGuard when={dirty || uploading} />
         <SectionCard title="Your business" description="What shoppers see first on your page and on every market you sell at.">
           <Field label="Business name" path="name" hint="As it is on your sign or your stall banner.">
             {(control) => (
@@ -246,71 +247,73 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
           </Field>
 
           <FieldGroup legend="Social profiles" hint={`Up to ${MAX_SOCIAL}.`} path="social_profiles">
-            <div className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-4">
               {form.social_profiles.map((row, index) => (
-                <RowCard
-                  key={index}
-                  title={SOCIAL_LABELS[row.platform]}
-                  removeLabel={`Remove ${SOCIAL_LABELS[row.platform]} profile`}
-                  onRemove={() => update('social_profiles', form.social_profiles.filter((_, i) => i !== index))}
-                >
-                  <Field label="Site" path={`social_profiles.${index}.platform`}>
-                    {(control) => (
-                      <SelectInput
-                        {...control}
-                        value={row.platform}
-                        options={SOCIAL_OPTIONS}
-                        onChange={(platform) =>
-                          platform &&
-                          update(
-                            'social_profiles',
-                            form.social_profiles.map((item, i) => (i === index ? { ...item, platform } : item)),
-                          )
-                        }
-                      />
-                    )}
-                  </Field>
-                  <Field label="Profile link" path={`social_profiles.${index}.url`}>
-                    {(control) => (
-                      <TextInput
-                        {...control}
-                        type="url"
-                        inputMode="url"
-                        value={row.url}
-                        maxLength={500}
-                        placeholder="https://instagram.com/greengatefarm"
-                        onChange={(event) =>
-                          update(
-                            'social_profiles',
-                            form.social_profiles.map((item, i) => (i === index ? { ...item, url: event.target.value } : item)),
-                          )
-                        }
-                      />
-                    )}
-                  </Field>
-                </RowCard>
+                // One line per profile: site, link, remove. The site drops above the link on phones.
+                <li key={index} className="flex items-start gap-2">
+                  <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                    <Field label={<span className="sr-only">Site</span>} className="gap-0" path={`social_profiles.${index}.platform`}>
+                      {(control) => (
+                        <SelectInput
+                          {...control}
+                          value={row.platform}
+                          options={SOCIAL_OPTIONS}
+                          onChange={(platform) =>
+                            platform &&
+                            update(
+                              'social_profiles',
+                              form.social_profiles.map((item, i) => (i === index ? { ...item, platform } : item)),
+                            )
+                          }
+                        />
+                      )}
+                    </Field>
+                    <Field label={<span className="sr-only">{`${SOCIAL_LABELS[row.platform]} link`}</span>} className="gap-0" path={`social_profiles.${index}.url`}>
+                      {(control) => (
+                        <TextInput
+                          {...control}
+                          type="url"
+                          inputMode="url"
+                          value={row.url}
+                          maxLength={500}
+                          placeholder="https://instagram.com/greengatefarm"
+                          onChange={(event) =>
+                            update(
+                              'social_profiles',
+                              form.social_profiles.map((item, i) => (i === index ? { ...item, url: event.target.value } : item)),
+                            )
+                          }
+                        />
+                      )}
+                    </Field>
+                  </div>
+                  <RemoveButton
+                    label={`Remove ${SOCIAL_LABELS[row.platform]} profile`}
+                    onClick={() => update('social_profiles', form.social_profiles.filter((_, i) => i !== index))}
+                  />
+                </li>
               ))}
-              <AddButton
-                onClick={() => {
-                  const used = new Set(form.social_profiles.map((row) => row.platform));
-                  const platform = SOCIAL_PLATFORMS.find((code) => !used.has(code) && code !== 'other') ?? 'other';
-                  update('social_profiles', [...form.social_profiles, { platform, url: '' }]);
-                }}
-                count={form.social_profiles.length}
-                max={MAX_SOCIAL}
-              >
-                Add a social profile
-              </AddButton>
-            </div>
+            </ul>
+            <AddButton
+              onClick={() => {
+                const used = new Set(form.social_profiles.map((row) => row.platform));
+                const platform = SOCIAL_PLATFORMS.find((code) => !used.has(code) && code !== 'other') ?? 'other';
+                update('social_profiles', [...form.social_profiles, { platform, url: '' }]);
+              }}
+              count={form.social_profiles.length}
+              max={MAX_SOCIAL}
+            >
+              Add a social profile
+            </AddButton>
           </FieldGroup>
 
-          <div className="flex items-start gap-2.5 rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-950 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-100">
+          <p className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
             <Eye aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
-            <p>
+            <span>
               The phone and email below are <span className="font-medium">shown on your public page</span>. Leave them blank if you would rather not.
               The email you sign in with is never shown.
-            </p>
-          </div>
+            </span>
+          </p>
 
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Public phone" optional path="phone">

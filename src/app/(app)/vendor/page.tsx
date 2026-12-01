@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Check, ChevronRight, FileText, MapPin, QrCode, ShoppingBasket, Store } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, FileText, MapPin, QrCode, Carrot, Store } from 'lucide-react';
 import { StartForm, type StartMarket } from '@/components/vendor/StartForm';
 import { SuggestedList } from '@/components/vendor/SuggestedMarkets';
 import { getPublishedMarket, isAdmin, requireOrganizer } from '@/lib/organizer';
@@ -110,6 +110,19 @@ function documentsStep(overview: VendorOverview): Step {
   };
 }
 
+/**
+ * Markets picked on the start screen that did not get an application (the
+ * start form sends the slugs that failed along when it lands here), as names.
+ */
+async function skippedMarkets(raw: string | string[] | undefined, overview: VendorOverview): Promise<string[]> {
+  if (typeof raw !== 'string' || !raw) return [];
+  const slugs = [...new Set(raw.toLowerCase().split(','))].filter((slug) => /^[a-z0-9-]{1,200}$/.test(slug)).slice(0, MAX_START_MARKETS);
+  const applied = new Set(overview.applications.flatMap((application) => (application.market && application.status !== 'withdrawn' ? [application.market.id] : [])));
+  const markets = await Promise.all(slugs.map(async (slug) => ({ slug, market: await getPublishedMarket(slug) })));
+  // Only real markets are named, so a made-up link cannot put its own words on the page.
+  return markets.flatMap(({ market }) => (market && !applied.has(market.id) ? [market.name] : []));
+}
+
 /** A market named in the link that brought the vendor here, if it takes applications. */
 async function linkedMarket(raw: string | string[] | undefined): Promise<StartMarket | null> {
   const slug = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
@@ -128,13 +141,14 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
   // Admins outside a preview get a picker, like the organizer preview on /dashboard.
   const picker = isAdmin(user) && !preview ? <VendorPreviewPicker vendors={await adminVendors()} /> : null;
   const business = overview.live?.name || overview.draft.name;
+  const params = await searchParams;
 
   // Never sent a profile: the whole start is one screen.
   if (overview.state === 'none' || overview.state === 'draft') {
     const applied = overview.applications.flatMap((application) =>
       application.market && application.status !== 'withdrawn' ? [application.market.slug] : [],
     );
-    const linked = await linkedMarket((await searchParams).market);
+    const linked = await linkedMarket(params.market);
     const picked = [...(linked ? [linked] : []), ...overview.suggestedMarkets.map(({ slug, name: marketName, city, state }) => ({ slug, name: marketName, city, state }))];
     const initialMarkets = [...new Map(picked.filter((market) => !applied.includes(market.slug)).map((market) => [market.slug, market])).values()].slice(0, MAX_START_MARKETS);
     return (
@@ -162,7 +176,7 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
           {
             href: '/vendor/offerings',
             title: 'This week',
-            icon: <ShoppingBasket />,
+            icon: <Carrot />,
             status: 'Tell shoppers what you are bringing to market.',
             tone: 'todo' as const,
           },
@@ -181,6 +195,7 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
       : []),
   ];
   const thin = overview.draft.photos.length === 0 && !overview.draft.description;
+  const skipped = await skippedMarkets(params.picked, overview);
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -188,7 +203,6 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
       <div>
         {/* The business name leads: invited accounts carry it as the account name too. */}
         <h1 className="text-2xl font-semibold tracking-tight break-words">{business || (name ? `Hi, ${name}` : 'Welcome back')}</h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Here is where things stand.</p>
       </div>
 
       {overview.suspended ? (
@@ -210,6 +224,16 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
               .
             </>
           ) : null}
+        </Callout>
+      ) : null}
+
+      {skipped.length > 0 ? (
+        <Callout tone="problem" title={`We could not apply to ${skipped.join(', ')}`}>
+          Search for {skipped.length === 1 ? 'it' : 'them'} again in{' '}
+          <Link href="/vendor/markets" className={LINK}>
+            Markets
+          </Link>
+          .
         </Callout>
       ) : null}
 
@@ -276,12 +300,9 @@ function StepRow({ step, number }: { step: Step; number: number }) {
 function LiveCard({ href }: { href: string }) {
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-green-200 bg-green-50 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-green-900/60 dark:bg-green-950/30">
-      <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-green-600 ring-4 ring-green-200 dark:bg-green-400 dark:ring-green-900" />
-        <div className="min-w-0">
-          <p className="font-medium text-green-950 dark:text-green-100">Your page is live</p>
-          <p className="text-sm break-all text-green-900/80 dark:text-green-200/80">{absoluteUrl(href).replace(/^https?:\/\//, '')}</p>
-        </div>
+      <div className="min-w-0">
+        <p className="font-medium text-green-950 dark:text-green-100">Your page is live</p>
+        <p className="text-sm break-all text-green-900/80 dark:text-green-200/80">{absoluteUrl(href).replace(/^https?:\/\//, '')}</p>
       </div>
       <Link
         href={href}
@@ -305,7 +326,7 @@ function Suggested({ markets }: { markets: MarketRef[] }) {
         <h2 id="suggested" className="text-base font-semibold">
           {markets.length === 1 ? 'A market you sell at' : 'Markets you sell at'}
         </h2>
-        <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">We noted these from your invite. Apply to be listed on each one. It only takes a minute.</p>
+        <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">From your invite. Apply to each one to be listed on its page.</p>
       </div>
       <SuggestedList markets={markets} />
     </section>

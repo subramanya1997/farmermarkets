@@ -317,7 +317,7 @@ function ListDiff({ part }: { part: Extract<Part, { kind: 'list' }> }) {
           ))}
         </ul>
       ) : (
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y overflow-hidden rounded-md bg-zinc-50/60 dark:bg-zinc-800/30">
           {rows.map((row, index) => (
             <li key={`${row.mark}-${index}-${itemKey(row)}`} className={cn('flex gap-2 px-3 py-1.5', rowTone(row.mark))}>
               <span className="mt-0.5 w-4 shrink-0">

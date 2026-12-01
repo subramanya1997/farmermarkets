@@ -80,8 +80,8 @@ export function AnnouncementForm({ counts }: { counts: Record<Audience, number> 
             role={result.ok ? 'status' : 'alert'}
             className={
               result.ok
-                ? 'rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-100'
-                : 'rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-200'
+                ? 'rounded-md bg-green-50 px-3 py-2 text-sm text-green-900 dark:bg-green-950/40 dark:text-green-100'
+                : 'rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200'
             }
           >
             {result.text}
@@ -130,7 +130,7 @@ export function AnnouncementForm({ counts }: { counts: Record<Audience, number> 
           </FieldErrorsContext.Provider>
         ) : (
           <>
-            <div className="space-y-3 rounded-md border bg-zinc-50 p-4 dark:bg-zinc-950/40">
+            <div className="space-y-3 rounded-md bg-zinc-50 p-4 dark:bg-zinc-950/40">
               <p className="text-xs text-zinc-500 dark:text-zinc-400">Subject</p>
               <p className="font-medium break-words">{subject.trim().replace(/\s+/g, ' ')}</p>
               <div className="space-y-3 border-t pt-3 text-sm leading-6 break-words">

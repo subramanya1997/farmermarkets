@@ -3,17 +3,17 @@
 import { useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, ChevronDown, ChevronUp, FileText, Mail, Upload } from 'lucide-react';
-import { submitApplicationAction } from '@/app/(app)/vendor/actions';
+import { AlertCircle, CheckCircle2, FileText, Loader2, Mail, Send } from 'lucide-react';
+import { attachApplicationDocumentAction, submitApplicationAction } from '@/app/(app)/vendor/actions';
 import { WEEKDAYS, type Weekday } from '@/lib/listingEdits';
 import { applicationDetailsSchema, type ChecklistItem } from '@/lib/vendorProfile';
 import { WEEKDAY_LONG, WEEKDAY_SHORT } from '@/components/organizer/editor/labels';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 import { ChipGroup, Field, FieldErrorsContext, FieldGroup, SectionCard, SelectInput, TextArea, TextInput } from './fields';
 import { Callout, DocumentVerdictBadge, LINK, Pill, formatDay, type ApplicationStatusCode, type LockerDocument } from './bits';
 import { DocumentUpload } from './DocumentUpload';
-import { StickyBar, focusFirstInvalid, toErrorMap, useLeaveGuard, type Notice } from './StickyBar';
+import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
+import { StickyBar, focusFirstInvalid, toErrorMap, type Notice } from './StickyBar';
 
 export interface SentDocument {
   itemId: string;
@@ -72,7 +72,8 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
   const [values, setValues] = useState<FormValues>(() => initialValues(existing));
-  const [baseline, setBaseline] = useState(() => fingerprint(initialValues(existing)));
+  // What the market has now. Documents are sent the moment they are attached, so this moves on its own.
+  const [saved, setSaved] = useState<FormValues>(() => initialValues(existing));
   const [uploaded, setUploaded] = useState<LockerDocument[]>([]);
   const [submitted, setSubmitted] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<Notice>(null);
@@ -81,8 +82,7 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
   const status = existing?.status ?? null;
   const listed = status === 'approved';
   const reopening = status === 'denied' || status === 'withdrawn';
-  const dirty = fingerprint(values) !== baseline;
-  useLeaveGuard(dirty);
+  const dirty = fingerprint(values) !== fingerprint(saved);
 
   // The locker as the server knows it, plus anything uploaded here since.
   const locker = useMemo(() => {
@@ -145,7 +145,7 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
         });
         if (result.ok) {
           setValues(sent);
-          setBaseline(fingerprint(sent));
+          setSaved(sent);
           setNotice({
             tone: 'success',
             text: result.message ?? 'Sent.',
@@ -167,6 +167,23 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
     });
   }
 
+  /**
+   * Attach one document and send it to the market right away. Nothing else on
+   * the application changes. Returns an error, or null.
+   */
+  async function sendDocument(itemId: string, documentId: string): Promise<string | null> {
+    try {
+      const result = await attachApplicationDocumentAction(slug, itemId, documentId);
+      if (!result.ok) return result.error;
+      setSaved((current) => ({ ...current, chosen: { ...current.chosen, [itemId]: documentId } }));
+      setValues((current) => ({ ...current, chosen: { ...current.chosen, [itemId]: documentId } }));
+      router.refresh();
+      return null;
+    } catch {
+      return 'That did not go through. Check your connection and try again.';
+    }
+  }
+
   const cta = listed ? 'Save changes' : reopening ? 'Send again' : status === 'pending' ? 'Update application' : 'Send application';
   const canSend = status === null || reopening || dirty;
   const idle = dirty
@@ -180,6 +197,7 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
   return (
     <FieldErrorsContext.Provider value={errors}>
       <div ref={rootRef} className="flex flex-col gap-4">
+        <LeaveGuard when={dirty} />
         <SectionCard title={listed ? 'Your listing' : 'Your application'}>
           <FieldGroup legend="Days you are there" hint={listed ? 'Shown on the market page as soon as you save.' : 'Skip it if it changes week to week.'} path="days">
             <ChipGroup options={WEEKDAYS} labels={WEEKDAY_LONG} short={WEEKDAY_SHORT} value={values.days} onChange={(next) => set('days', next)} />
@@ -224,38 +242,36 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
         {showDocuments ? (
           // The overview and the top bar link straight here when a market is waiting on a document.
           <div id="documents" className="scroll-mt-4">
-          <SectionCard
-            title="Documents"
-            description={
-              documentsEnabled
-                ? 'What this market asks for. Only this market and our team can open what you send.'
-                : 'What this market asks vendors for.'
-            }
-          >
-            {!documentsEnabled ? (
-              <Callout title="Document uploads are not available yet">
-                Your application is in. We will let you know when you can add documents here.
-              </Callout>
-            ) : null}
-            <ul className="flex flex-col gap-3">
-              {items.map((item) => (
-                <ChecklistRow
-                  key={item.id}
-                  item={item}
-                  sent={sentByItem.get(item.id) ?? null}
-                  chosen={values.chosen[item.id]}
-                  locker={locker}
-                  documentsEnabled={documentsEnabled}
-                  limits={limits}
-                  onChoose={(documentId) => choose(item.id, documentId)}
-                  onUploaded={(document) => {
-                    setUploaded((current) => [...current, document]);
-                    choose(item.id, document.id);
-                  }}
-                />
-              ))}
-            </ul>
-          </SectionCard>
+            <SectionCard
+              title="Documents"
+              description={
+                documentsEnabled
+                  ? 'Each one goes to the market as soon as you pick or upload it. Only this market and our team can open it.'
+                  : 'What this market asks vendors for.'
+              }
+            >
+              {!documentsEnabled ? (
+                <Callout title="Document uploads are not available yet">
+                  Your application is in. We will let you know when you can add documents here.
+                </Callout>
+              ) : null}
+              <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                {items.map((item) => (
+                  <ChecklistRow
+                    key={item.id}
+                    item={item}
+                    sent={sentByItem.get(item.id) ?? null}
+                    chosen={values.chosen[item.id]}
+                    locker={locker}
+                    documentsEnabled={documentsEnabled}
+                    limits={limits}
+                    onChoose={(documentId) => choose(item.id, documentId)}
+                    onSend={(documentId) => sendDocument(item.id, documentId)}
+                    onUploaded={(document) => setUploaded((current) => [...current, document])}
+                  />
+                ))}
+              </ul>
+            </SectionCard>
           </div>
         ) : null}
 
@@ -278,6 +294,8 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
   );
 }
 
+type RowPhase = { kind: 'idle' } | { kind: 'sending' } | { kind: 'sent'; label: string } | { kind: 'error'; text: string };
+
 function ChecklistRow({
   item,
   sent,
@@ -286,6 +304,7 @@ function ChecklistRow({
   documentsEnabled,
   limits,
   onChoose,
+  onSend,
   onUploaded,
 }: {
   item: ChecklistItem;
@@ -295,10 +314,11 @@ function ChecklistRow({
   documentsEnabled: boolean;
   limits: { maxDocumentBytes: number; documentTypes: string[] };
   onChoose: (documentId: string | undefined) => void;
+  onSend: (documentId: string) => Promise<string | null>;
   onUploaded: (document: LockerDocument) => void;
 }) {
-  const [uploading, setUploading] = useState(false);
-  const [justAdded, setJustAdded] = useState<string | null>(null);
+  const [phase, setPhase] = useState<RowPhase>({ kind: 'idle' });
+  const sending = phase.kind === 'sending';
   const options = locker.map((document) => ({
     value: document.id,
     label: document.expired
@@ -307,18 +327,19 @@ function ChecklistRow({
         ? `${document.label}, until ${formatDay(document.expiresOn)}`
         : document.label,
   }));
-  const replacing = sent && chosen && chosen !== sent.documentId;
+  // Picked in the list but not sent: only when it would replace one the market already has.
+  const replacing = Boolean(sent && chosen && chosen !== sent.documentId);
   const chosenDocument = locker.find((document) => document.id === chosen);
+  const turnedDown = sent?.status === 'rejected' && !replacing;
+
+  async function send(documentId: string, label: string) {
+    setPhase({ kind: 'sending' });
+    const error = await onSend(documentId);
+    setPhase(error ? { kind: 'error', text: error } : { kind: 'sent', label });
+  }
 
   return (
-    <li
-      className={cn(
-        'rounded-lg border p-3 sm:p-4',
-        sent?.status === 'rejected' && !replacing
-          ? 'border-red-200 bg-red-50/50 dark:border-red-900/60 dark:bg-red-950/20'
-          : 'border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950/40',
-      )}
-    >
+    <li className="py-5 first:pt-0 last:pb-0">
       <div className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 font-medium break-words text-zinc-900 dark:text-zinc-50">{item.label}</h3>
         {item.required ? <Pill tone="amber">Required</Pill> : <Pill tone="zinc">Optional</Pill>}
@@ -336,69 +357,101 @@ function ChecklistRow({
           {sent.status === 'rejected' && sent.note ? (
             <p className="break-words whitespace-pre-line text-red-900 dark:text-red-200">{sent.note}</p>
           ) : null}
-          {sent.status === 'rejected' && !replacing ? <p className="font-medium text-red-800 dark:text-red-300">Pick or upload a new one below.</p> : null}
+          {turnedDown ? <p className="font-medium text-red-800 dark:text-red-300">Pick or upload a new one below.</p> : null}
         </div>
       ) : null}
 
       {documentsEnabled ? (
         <div className="mt-3 flex flex-col gap-3">
           {locker.length > 0 ? (
-            <Field
-              label={sent ? 'Send a different document' : 'Choose from your documents'}
-              optional={!item.required || Boolean(sent)}
-              path={`documents.${item.id}`}
-              hint={replacing ? 'This replaces the one you sent when you send the form. The market checks it again.' : undefined}
-            >
+            <Field label={sent ? 'Send a different document' : 'Choose from your documents'} optional={!item.required || Boolean(sent)} path={`documents.${item.id}`}>
               {(control) => (
                 <SelectInput
                   {...control}
                   value={chosen}
                   options={options}
                   placeholder="Choose a document"
-                  emptyLabel={sent ? undefined : 'None'}
+                  disabled={sending}
                   onChange={(value) => {
-                    setJustAdded(null);
                     onChoose(value);
+                    if (!value) return;
+                    // A first document goes straight to the market. Swapping one it already has asks first, below.
+                    if (!sent) void send(value, locker.find((document) => document.id === value)?.label ?? 'it');
+                    else setPhase({ kind: 'idle' });
                   }}
                 />
               )}
             </Field>
           ) : null}
-          {chosenDocument?.expired ? <p className="text-sm font-medium text-amber-800 dark:text-amber-300">That document has expired. The market may ask for a current one.</p> : null}
-          <p aria-live="polite" className="text-sm">
-            {justAdded ? (
-              <span className="flex items-start gap-2 font-medium text-green-800 dark:text-green-300">
-                <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <span className="min-w-0 break-words">Uploaded {justAdded} and picked it for this item.</span>
-              </span>
-            ) : null}
-          </p>
 
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              aria-expanded={uploading}
-              onClick={() => setUploading((open) => !open)}
-              className="h-11 w-full border-dashed text-green-800 hover:bg-green-50 hover:text-green-900 sm:w-auto dark:text-green-400 dark:hover:bg-green-950/30"
-            >
-              <Upload aria-hidden="true" />
-              Upload a new document
-              {uploading ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-            </Button>
-            {uploading ? (
-              <div className="mt-3 rounded-lg border border-zinc-200 bg-white p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                <DocumentUpload
-                  defaultLabel={item.label}
-                  maxBytes={limits.maxDocumentBytes}
-                  contentTypes={limits.documentTypes}
-                  buttonLabel="Choose a file"
-                  onUploaded={(document) => {
-                    onUploaded(document);
-                    setJustAdded(document.label);
-                    setUploading(false);
-                  }}
-                />
+          {replacing && chosen ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Button
+                type="button"
+                disabled={sending}
+                onClick={() => void send(chosen, chosenDocument?.label ?? 'it')}
+                className="h-11 w-full bg-green-700 text-white hover:bg-green-800 sm:h-9 sm:w-auto dark:bg-green-700 dark:hover:bg-green-600"
+              >
+                {sending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Send aria-hidden="true" />}
+                {sending ? 'Sending' : 'Send this one instead'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={sending}
+                onClick={() => {
+                  onChoose(sent?.documentId);
+                  setPhase({ kind: 'idle' });
+                }}
+                className="h-11 w-full sm:h-9 sm:w-auto"
+              >
+                Keep the one I sent
+              </Button>
+            </div>
+          ) : null}
+          {replacing ? <p className="text-xs text-zinc-500 dark:text-zinc-400">The market checks the new one again.</p> : null}
+          {chosenDocument?.expired ? <p className="text-sm font-medium text-amber-800 dark:text-amber-300">That document has expired. The market may ask for a current one.</p> : null}
+
+          <DocumentUpload
+            compact
+            defaultLabel={item.label}
+            maxBytes={limits.maxDocumentBytes}
+            contentTypes={limits.documentTypes}
+            buttonLabel={locker.length > 0 ? 'Upload a new file' : 'Upload a file'}
+            disabled={sending}
+            onUploaded={(document) => {
+              onUploaded(document);
+              onChoose(document.id);
+              // A first document goes straight to the market. Replacing one it already has asks first, above.
+              if (!sent) void send(document.id, document.label);
+              else setPhase({ kind: 'idle' });
+            }}
+          />
+
+          <div aria-live="polite" className="text-sm">
+            {phase.kind === 'sending' && !replacing ? (
+              <p className="flex items-start gap-2 text-zinc-600 dark:text-zinc-400">
+                <Loader2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin" />
+                Sending to the market
+              </p>
+            ) : null}
+            {phase.kind === 'sent' ? (
+              <p className="flex items-start gap-2 font-medium text-green-800 dark:text-green-300">
+                <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <span className="min-w-0 break-words">Sent {phase.label} to the market.</span>
+              </p>
+            ) : null}
+            {phase.kind === 'error' ? (
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <p role="alert" className="flex min-w-0 items-start gap-2 font-medium text-red-700 dark:text-red-400">
+                  <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                  <span className="min-w-0 break-words">{phase.text}</span>
+                </p>
+                {chosen && !replacing && chosen !== sent?.documentId ? (
+                  <Button type="button" variant="outline" onClick={() => void send(chosen, chosenDocument?.label ?? 'it')} className="h-11 w-full shrink-0 sm:h-9 sm:w-auto">
+                    Try again
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </div>

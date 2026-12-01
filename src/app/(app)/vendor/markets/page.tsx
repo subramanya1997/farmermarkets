@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { AlertCircle, BadgeCheck, CalendarDays, Clock, FileText, MapPin, Pencil, RotateCcw, ShoppingBasket, Tent } from 'lucide-react';
+import { AlertCircle, BadgeCheck, CalendarDays, Clock, FileText, MapPin, Pencil, RotateCcw, Carrot, Tent } from 'lucide-react';
 import { requireOrganizer } from '@/lib/organizer';
 import { attendanceLabel } from '@/lib/vendorRules';
 import type { VendorApplicationView } from '@/lib/vendors';
@@ -59,7 +59,7 @@ export default async function VendorMarketsPage() {
           Your applications
         </h2>
         {applications.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+          <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
             No applications yet. Search above for the markets you sell at.
           </p>
         ) : (
@@ -170,17 +170,16 @@ function ApplicationCard({ application }: { application: VendorApplicationView }
         {open && progress.active > 0 ? <ChecklistSummary application={application} /> : null}
 
         {open && rejected.length > 0 ? (
-          <ul className="space-y-2">
+          <ul className="space-y-2 text-sm">
             {rejected.map((line) => (
-              <li
-                key={line.item.id}
-                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-950 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-100"
-              >
-                <p className="flex items-start gap-2 font-medium">
-                  <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-red-700 dark:text-red-400" />
+              <li key={line.item.id}>
+                <p className="flex items-start gap-2 font-medium text-red-800 dark:text-red-300">
+                  <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <span className="min-w-0 break-words">{line.item.label} needs a new document</span>
                 </p>
-                {line.submission?.note ? <p className="mt-1 pl-6 break-words whitespace-pre-line">{line.submission.note}</p> : null}
+                {line.submission?.note ? (
+                  <p className="mt-0.5 pl-6 break-words whitespace-pre-line text-zinc-700 dark:text-zinc-300">{line.submission.note}</p>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -192,7 +191,7 @@ function ApplicationCard({ application }: { application: VendorApplicationView }
           {open ? <WithdrawButton applicationId={application.id} marketName={market.name} listed={status === 'approved'} /> : null}
           {status === 'approved' ? (
             <Link href="/vendor/offerings" className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full sm:h-9 sm:w-auto')}>
-              <ShoppingBasket aria-hidden="true" />
+              <Carrot aria-hidden="true" />
               Post this week
             </Link>
           ) : null}

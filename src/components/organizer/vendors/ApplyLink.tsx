@@ -35,7 +35,7 @@ export function ApplyLink({ url, accepting }: { url: string; accepting: boolean 
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <span
           id="vendor-apply-link"
-          className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2.5 font-mono text-xs break-all text-zinc-800 select-all dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+          className="min-w-0 flex-1 rounded-md bg-zinc-100 px-3 py-2.5 font-mono text-xs break-all text-zinc-800 select-all dark:bg-zinc-950 dark:text-zinc-200"
         >
           {url}
         </span>

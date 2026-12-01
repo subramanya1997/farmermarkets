@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { upload } from '@vercel/blob/client';
 import { AlertCircle, ArrowDown, ArrowUp, CheckCircle2, Clock, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { registerPhotoAction, removePhotoAction, reorderPhotosAction, updatePhotoAction } from '@/app/(app)/dashboard/actions';
 import { PHOTO_FORMATS_LABEL, PHOTO_TYPE_ERROR, isHeicType, photoAccept, photoContentType, photoFileName } from '@/lib/photoTypes';
 import { cn } from '@/lib/utils';
@@ -196,7 +197,7 @@ export function PhotoManager({
 
   return (
     <SectionCard title="Photos" description={description}>
-      <div className="flex flex-col gap-3 rounded-lg border border-dashed border-zinc-300 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-700">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm">
           <p className="font-medium text-zinc-900 dark:text-zinc-100">
             {order.length} of {maxPhotos} photos
@@ -245,7 +246,7 @@ export function PhotoManager({
       {order.length === 0 ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">No photos yet. Start with a wide shot of a busy market day.</p>
       ) : (
-        <ol className="grid gap-4 sm:grid-cols-2">
+        <ol className="grid gap-x-4 gap-y-8 border-t border-zinc-200 pt-5 sm:grid-cols-2 dark:border-zinc-800">
           {order.map((photo, index) => (
             <PhotoCard
               key={photo.id}
@@ -268,14 +269,7 @@ export function PhotoManager({
 function UploadRow({ item, onDismiss }: { item: UploadItem; onDismiss: () => void }) {
   const failed = item.state === 'error';
   return (
-    <li
-      className={cn(
-        'rounded-lg border p-3 text-sm',
-        failed
-          ? 'border-red-200 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30'
-          : 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950/40',
-      )}
-    >
+    <li className="text-sm">
       <div className="flex items-center gap-2">
         {failed ? (
           <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-red-700 dark:text-red-400" />
@@ -284,7 +278,7 @@ function UploadRow({ item, onDismiss }: { item: UploadItem; onDismiss: () => voi
         )}
         <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
         {failed ? (
-          <Button type="button" variant="ghost" className="h-9 px-3 text-xs" onClick={onDismiss}>
+          <Button type="button" variant="ghost" className="h-11 px-3 text-xs sm:h-9" onClick={onDismiss}>
             Dismiss
           </Button>
         ) : (
@@ -325,8 +319,8 @@ function PhotoCard({
   const label = photo.alt || `Photo ${index + 1}`;
 
   return (
-    <li className="flex flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="relative aspect-[4/3] bg-zinc-100 dark:bg-zinc-900">
+    <li className="flex min-w-0 flex-col gap-3">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800">
         <Image
           src={photo.url}
           alt={photo.alt ?? ''}
@@ -356,7 +350,7 @@ function PhotoCard({
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-3 p-3">
+      <div className="flex flex-col gap-3">
         <DetailInput
           slug={slug}
           photoId={photo.id}
@@ -380,13 +374,13 @@ function PhotoCard({
         {confirming ? (
           <div className="flex flex-wrap items-center gap-2 rounded-md bg-red-50 p-2 text-sm dark:bg-red-950/30">
             <span className="flex-1 font-medium text-red-900 dark:text-red-200">Remove this photo for good?</span>
-            <Button type="button" variant="ghost" className="h-10" onClick={() => setConfirming(false)}>
+            <Button type="button" variant="ghost" className="h-11 sm:h-9" onClick={() => setConfirming(false)}>
               Keep
             </Button>
             <Button
               type="button"
               variant="destructive"
-              className="h-10"
+              className="h-11 sm:h-9"
               disabled={busy}
               onClick={() => {
                 setConfirming(false);
@@ -482,10 +476,10 @@ function DetailInput({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={id} className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+        <Label htmlFor={id} className="gap-1 leading-5 text-zinc-900 dark:text-zinc-100">
           {label}
-          {optional ? <span className="font-normal text-zinc-500 dark:text-zinc-400"> (optional)</span> : null}
-        </label>
+          {optional ? <span className="font-normal text-zinc-500 dark:text-zinc-400">(optional)</span> : null}
+        </Label>
         <span aria-live="polite" className="text-xs text-zinc-500 dark:text-zinc-400">
           {state === 'saving' ? 'Saving' : state === 'saved' ? 'Saved' : null}
           {state === 'error' ? <span className="text-red-700 dark:text-red-400">Not saved. Try again.</span> : null}

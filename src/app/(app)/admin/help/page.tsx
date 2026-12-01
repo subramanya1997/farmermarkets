@@ -30,14 +30,15 @@ export default async function AdminHelpPage() {
         <DocList>
           <li>
             <strong>Claims.</strong> Approving one makes that person a manager of the market. They get an email either
-            way, with your note if you add one.
+            way, with your note if you add one. A claim with no edits or photos attached can be decided right from the
+            queue.
           </li>
           <li>
             <strong>Listing updates.</strong> You see each changed section before and after. Approving publishes those
             sections and refreshes the market, city and state pages right away. The organizer gets an email either way.
           </li>
           <li>
-            <strong>Photos.</strong> Approve or reject each one. Organizers are not emailed about photos.
+            <strong>Photos.</strong> Approve or reject each one, or approve them all at once. Organizers are not emailed about photos.
           </li>
           <li>
             <strong>Older contact form claims.</strong> Requests sent before accounts existed. Reply by email, then mark

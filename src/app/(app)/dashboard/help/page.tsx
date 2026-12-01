@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireOrganizer, MAX_PHOTOS_PER_MARKET, MAX_PHOTO_BYTES } from '@/lib/organizer';
+import { PHOTO_FORMATS_LABEL } from '@/lib/photoTypes';
 import { DocList, DocPanel, PageHeader, TEXT_LINK } from '@/components/dashboard/DocBits';
 
 export const dynamic = 'force-dynamic';
@@ -16,8 +17,8 @@ export default async function OrganizerHelpPage() {
   await requireOrganizer('/dashboard/help');
 
   return (
-    <div className="mx-auto max-w-2xl space-y-7">
-      <PageHeader title="Help">How claiming, review and publishing work, and how to reach us.</PageHeader>
+    <div className="mx-auto max-w-2xl space-y-7 [&>section:first-of-type]:border-t-0 [&>section:first-of-type]:pt-0">
+      <PageHeader title="Help" />
 
       <DocPanel title="Claiming your market" id="claiming">
         <p>
@@ -68,7 +69,7 @@ export default async function OrganizerHelpPage() {
       <DocPanel title="Photos" id="photos">
         <DocList>
           <li>
-            Up to {MAX_PHOTOS_PER_MARKET} photos per market, JPEG, PNG or WebP, up to {PHOTO_MB} MB each. Landscape
+            Up to {MAX_PHOTOS_PER_MARKET} photos per market, {PHOTO_FORMATS_LABEL}, up to {PHOTO_MB} MB each. Landscape
             photos look best.
           </li>
           <li>Only upload photos you took or have permission to use.</li>
@@ -77,6 +78,24 @@ export default async function OrganizerHelpPage() {
             cannot use are removed and deleted.
           </li>
           <li>You can reorder, caption or remove your photos at any time.</li>
+        </DocList>
+      </DocPanel>
+
+      <DocPanel title="Shopper updates" id="updates">
+        <p>
+          A short note at the top of your market page, like a weather closure or a special market day. Updates skip review:
+          pick the first and last day, and it goes up and comes down on its own. You can edit or withdraw one at any time.
+        </p>
+      </DocPanel>
+
+      <DocPanel title="Vendor applications" id="vendors">
+        <DocList>
+          <li>
+            Under Vendors, list the documents you need, like insurance or a permit, then share your application link.
+            Vendors sign in with an emailed code and apply.
+          </li>
+          <li>We email you when an application comes in. Approve or deny it, with a note if you like, and we email the vendor.</li>
+          <li>Approved vendors show on your market page. You can remove one later if they stop selling with you.</li>
         </DocList>
       </DocPanel>
 

@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, LoaderCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { adminDecideApplicationAction, adminDecideDocumentAction } from '@/app/(app)/admin/vendors/actions';
-import { Field, TextInput } from '@/components/vendor/fields';
+import { Field, FieldErrorsContext, TextInput } from '@/components/vendor/fields';
 import { StatusPill, TimeAgo } from './bits';
 
 export interface AdminApplicationProps {
@@ -34,8 +34,8 @@ function Notice({ ok, children }: { ok: boolean; children: string }) {
       role={ok ? 'status' : 'alert'}
       className={
         ok
-          ? 'rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-100'
-          : 'rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-200'
+          ? 'text-sm text-green-700 dark:text-green-400'
+          : 'text-sm text-red-700 dark:text-red-400'
       }
     >
       {children}
@@ -61,11 +61,22 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
   const [docDenying, setDocDenying] = useState<string | null>(null);
   const [docNote, setDocNote] = useState('');
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  /** A missing note, shown under the field it belongs to. */
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const noteRef = useRef<HTMLInputElement>(null);
+  const docNoteRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function decideApplication(approve: boolean, key: string) {
     setNotice(null);
+    setFieldErrors({});
+    // Denying or removing tells the vendor bad news, so it needs a reason, as every other deny does.
+    if (!approve && !note.trim()) {
+      setFieldErrors({ note: 'Add a short note so the vendor knows why.' });
+      noteRef.current?.focus();
+      return;
+    }
     setBusy(key);
     startTransition(async () => {
       const result = await adminDecideApplicationAction(vendorId, application.id, approve, note.trim() || undefined);
@@ -82,8 +93,10 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
 
   function decideDocument(submissionId: string, approve: boolean) {
     setNotice(null);
+    setFieldErrors({});
     if (!approve && !docNote.trim()) {
-      setNotice({ ok: false, text: 'Add a note so the vendor knows why the document was denied.' });
+      setFieldErrors({ docNote: 'Add a note so the vendor knows why.' });
+      docNoteRef.current?.focus();
       return;
     }
     setBusy(submissionId);
@@ -145,12 +158,12 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
         {application.checklist.length === 0 ? (
           <p className="text-zinc-500 dark:text-zinc-400">This market asks for no documents.</p>
         ) : (
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y border-y">
             {application.checklist.map((line) => {
               const submission = line.submission;
               const denying = submission !== null && docDenying === submission.id;
               return (
-                <li key={line.key} className="space-y-2 px-3 py-2.5">
+                <li key={line.key} className="space-y-2 py-2.5">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-medium break-words">{line.label}</span>
                     <span className="text-xs text-zinc-500 dark:text-zinc-400">{line.required ? 'Required' : 'Optional'}</span>
@@ -171,17 +184,36 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
                       {submission.note ? <p className="text-xs break-words whitespace-pre-line text-zinc-600 dark:text-zinc-400">Note: {submission.note}</p> : null}
                       {denying ? (
                         <div className="space-y-2">
-                          <Field label="Why is it denied?" hint="Sent to the vendor.">
-                            {(control) => (
-                              <TextInput {...control} maxLength={500} value={docNote} onChange={(event) => setDocNote(event.target.value)} disabled={isPending} />
-                            )}
-                          </Field>
+                          <FieldErrorsContext.Provider value={fieldErrors}>
+                            <Field label="Why is it denied?" hint="Sent to the vendor." path="docNote">
+                              {(control) => (
+                                <TextInput
+                                  {...control}
+                                  ref={docNoteRef}
+                                  maxLength={500}
+                                  value={docNote}
+                                  onChange={(event) => setDocNote(event.target.value)}
+                                  disabled={isPending}
+                                />
+                              )}
+                            </Field>
+                          </FieldErrorsContext.Provider>
                           <div className="flex flex-wrap gap-2">
                             <Button type="button" variant="destructive" onClick={() => decideDocument(submission.id, false)} disabled={isPending} className="h-11 sm:h-8">
                               {busy === submission.id ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <X aria-hidden="true" />}
                               Deny document
                             </Button>
-                            <Button type="button" variant="outline" onClick={() => { setDocDenying(null); setDocNote(''); }} disabled={isPending} className="h-11 sm:h-8">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => {
+                                setDocDenying(null);
+                                setDocNote('');
+                                setFieldErrors({});
+                              }}
+                              disabled={isPending}
+                              className="h-11 sm:h-8"
+                            >
                               Cancel
                             </Button>
                           </div>
@@ -199,7 +231,12 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
                               type="button"
                               size="sm"
                               variant="outline"
-                              onClick={() => { setDocDenying(submission.id); setDocNote(''); setNotice(null); }}
+                              onClick={() => {
+                                setDocDenying(submission.id);
+                                setDocNote('');
+                                setNotice(null);
+                                setFieldErrors({});
+                              }}
                               disabled={isPending}
                               className="h-11 text-red-700 sm:h-8 dark:text-red-400"
                             >
@@ -221,17 +258,19 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
       </div>
 
       {application.status === 'pending' ? (
-        <div className="space-y-2 rounded-md border bg-zinc-50 p-3 dark:bg-zinc-950/40">
+        <div className="space-y-2 pt-1">
           {application.decider === 'organizer' ? (
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
               This market’s organizer normally decides this. You can override their decision.
             </p>
           ) : null}
-          <Field label="Note to the vendor" optional>
-            {(control) => (
-              <TextInput {...control} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} disabled={isPending} />
-            )}
-          </Field>
+          <FieldErrorsContext.Provider value={fieldErrors}>
+            <Field label="Note to the vendor" path="note" hint="Emailed with your decision. Needed when denying.">
+              {(control) => (
+                <TextInput {...control} ref={noteRef} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} disabled={isPending} />
+              )}
+            </Field>
+          </FieldErrorsContext.Provider>
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={() => decideApplication(true, 'approve')} disabled={isPending} className="h-11 sm:h-9">
               {busy === 'approve' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
@@ -253,11 +292,13 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
 
       {application.status === 'approved' ? (
         <div className="space-y-2">
-          <Field label="Note to the vendor" optional>
-            {(control) => (
-              <TextInput {...control} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} disabled={isPending} />
-            )}
-          </Field>
+          <FieldErrorsContext.Provider value={fieldErrors}>
+            <Field label="Note to the vendor" path="note" hint="Emailed to the vendor. Needed to remove them.">
+              {(control) => (
+                <TextInput {...control} ref={noteRef} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} disabled={isPending} />
+              )}
+            </Field>
+          </FieldErrorsContext.Provider>
           <Button
             type="button"
             variant="outline"

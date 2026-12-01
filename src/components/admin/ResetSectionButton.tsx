@@ -46,16 +46,16 @@ export function ResetSectionButton({
       {confirming ? (
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           <span className="text-xs text-zinc-600 dark:text-zinc-400">Put back the original?</span>
-          <Button size="sm" variant="destructive" onClick={reset} disabled={isPending}>
+          <Button size="sm" variant="destructive" onClick={reset} disabled={isPending} className="h-11 sm:h-8">
             {isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
             Reset
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={isPending}>
+          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={isPending} className="h-11 sm:h-8">
             Cancel
           </Button>
         </div>
       ) : (
-        <Button size="sm" variant="outline" onClick={() => setConfirming(true)} aria-label={`${children}: ${label}`}>
+        <Button size="sm" variant="outline" onClick={() => setConfirming(true)} aria-label={`${children}: ${label}`} className="h-11 sm:h-8">
           <RotateCcw aria-hidden="true" />
           {children}
         </Button>

@@ -21,7 +21,8 @@ export interface OfferingFormProps {
   existing?: { id: string; startsOn: string; endsOn: string; items: OfferingItem[]; note: string | null };
   /** Items to start a new post from (the last post here). */
   startItems?: OfferingItem[];
-  onDone?: () => void;
+  /** Called with the confirmation once it posts; the caller shows it, since the form closes. */
+  onDone?: (message: string) => void;
   onCancel?: () => void;
 }
 
@@ -99,9 +100,10 @@ export function OfferingForm({ market, serverToday, existing, startItems, onDone
       try {
         const result = await postOfferingAction(payload, existing?.id);
         if (result.ok) {
-          setNotice({ tone: 'success', text: result.message ?? 'Posted.' });
+          const message = result.message ?? 'Posted.';
+          if (onDone) onDone(message);
+          else setNotice({ tone: 'success', text: message });
           router.refresh();
-          onDone?.();
         } else {
           if (result.fieldErrors?.length) {
             setErrors(toErrorMap(result.fieldErrors));

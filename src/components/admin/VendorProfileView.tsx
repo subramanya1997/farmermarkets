@@ -120,12 +120,12 @@ export function ProfileDiff({ live, proposed, changed }: { live: VendorProfile |
         <div key={field} className="space-y-2 px-4 py-3">
           <h3 className="font-medium">{VENDOR_FIELD_LABELS[field]}</h3>
           {firstTime ? (
-            <div className="rounded-md border border-green-200 bg-green-50/60 p-3 dark:border-green-800/50 dark:bg-green-950/30">
+            <div className="rounded-md bg-green-50/70 p-3 dark:bg-green-950/30">
               <FieldValue field={field} profile={proposed} knownPhotoUrls={field === 'photos' ? new Set() : undefined} />
             </div>
           ) : (
             <div className="grid gap-2 md:grid-cols-2">
-              <div className="min-w-0 rounded-md border border-red-200 bg-red-50/60 p-3 dark:border-red-800/50 dark:bg-red-950/30">
+              <div className="min-w-0 rounded-md bg-red-50/70 p-3 dark:bg-red-950/30">
                 <p className="mb-1.5 text-xs font-medium text-red-800 dark:text-red-300">Before</p>
                 {field === 'photos' ? (
                   live && live.photos.length ? <Photos photos={live.photos} /> : <Muted>None</Muted>
@@ -133,7 +133,7 @@ export function ProfileDiff({ live, proposed, changed }: { live: VendorProfile |
                   <FieldValue field={field} profile={live} />
                 )}
               </div>
-              <div className="min-w-0 rounded-md border border-green-200 bg-green-50/60 p-3 dark:border-green-800/50 dark:bg-green-950/30">
+              <div className="min-w-0 rounded-md bg-green-50/70 p-3 dark:bg-green-950/30">
                 <p className="mb-1.5 text-xs font-medium text-green-800 dark:text-green-300">After</p>
                 <FieldValue field={field} profile={proposed} knownPhotoUrls={field === 'photos' ? liveUrls : undefined} />
                 {field === 'photos' && removedPhotos.length ? (

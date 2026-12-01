@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Mail } from 'lucide-react';
 import { requireOrganizer } from '@/lib/organizer';
 import { NameForm, PasswordForm } from '@/components/organizer/dashboard/AccountForms';
 import { withNext } from '@/components/organizer/auth/nextPath';
@@ -18,17 +17,14 @@ export default async function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
-      <PageHeader title="Settings">Your profile, password and the emails we send you.</PageHeader>
+      <PageHeader title="Settings" />
 
       <SettingsSections>
         <SettingsSection title="Profile" description="Your name and the email you sign in with.">
           <div className="flex flex-col gap-5 p-5 sm:p-6">
             <div className="space-y-1.5">
               <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Email</p>
-              <p className="flex h-11 items-center gap-2 rounded-md border border-dashed border-zinc-300 bg-zinc-50 px-3 text-sm text-zinc-700 sm:h-10 dark:border-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-300">
-                <Mail aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
-                <span className="min-w-0 truncate">{user.email}</span>
-              </p>
+              <p className="text-sm break-all text-zinc-700 dark:text-zinc-300">{user.email}</p>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">You sign in with this email, and it is where we send review updates.</p>
             </div>
             <NameForm initialName={user.name} />
@@ -47,6 +43,7 @@ export default async function SettingsPage() {
             <DocList>
               <li>Whether your claim for a market was approved.</li>
               <li>Whether an update you sent was published, with a note from us when it was not.</li>
+              <li>When a vendor applies to sell at your market.</li>
               <li>Confirming your email and resetting your password, when you ask for them.</li>
             </DocList>
             <p>
