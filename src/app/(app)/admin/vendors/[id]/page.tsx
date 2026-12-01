@@ -12,6 +12,7 @@ import { formatDay, placeLabel } from '@/components/admin/format';
 import { VendorApplicationAdmin, type AdminApplicationProps } from '@/components/admin/VendorApplicationAdmin';
 import { VendorDangerZone } from '@/components/admin/VendorDangerZone';
 import { VendorDecisionForm } from '@/components/admin/VendorDecisionForm';
+import { DoneNotice } from '@/components/admin/DoneNotice';
 import { ProfileDiff, ProfileReadOnly } from '@/components/admin/VendorProfileView';
 import { SOURCE_LABELS, VENDOR_STATUS_LABELS, VendorStatusPill, vendorStatus } from '@/components/admin/VendorStatus';
 
@@ -34,7 +35,14 @@ function fileSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-export default async function AdminVendorPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AdminVendorPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ done?: string | string[] }>;
+}) {
+  const { done } = await searchParams;
   await requireAdmin();
   const { id } = await params;
   const vendor = await adminVendor(id);
@@ -66,6 +74,7 @@ export default async function AdminVendorPage({ params }: { params: Promise<{ id
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
+      <DoneNotice done={done} next />
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold tracking-tight break-words">{name}</h1>

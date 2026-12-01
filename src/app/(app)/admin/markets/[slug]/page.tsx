@@ -6,7 +6,7 @@ import {
   MAX_PHOTOS_PER_MARKET,
   MAX_PHOTO_BYTES,
   PHOTO_CONTENT_TYPES,
-  adminOrganizers,
+  accountsByIds,
   editedSectionsFor,
   editorValuesFor,
   getPublishedMarket,
@@ -48,15 +48,18 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
   const market = await getPublishedMarket(slug);
   if (!market) notFound();
 
-  const [values, edited, changes, photoRows, managers, accounts, botRows] = await Promise.all([
+  const [values, edited, changes, photoRows, managers, botRows] = await Promise.all([
     editorValuesFor(market, { admin: true }),
     editedSectionsFor(market.id),
     recentChangesFor(market.id, 20),
     photosFor(market.id, ['pending', 'approved']),
     managersFor(market.id),
-    // Only for names in the history list; recentChangesFor returns user ids.
-    adminOrganizers(),
     botActionsFor(market.id, 20),
+  ]);
+  // Names for the history list and photo cards: only the accounts on this page, not every organizer.
+  const accounts = await accountsByIds([
+    ...changes.map((change) => change.userId),
+    ...photoRows.map((photo) => photo.uploadedBy).filter((id): id is string => Boolean(id)),
   ]);
   const people = new Map(accounts.map((account) => [account.id, account]));
 

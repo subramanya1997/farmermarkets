@@ -41,7 +41,7 @@ export function VendorDecisionForm({
         setChoice(null);
         return;
       }
-      router.push(`/admin/review?done=${approve ? 'vendor-published' : 'vendor-rejected'}`);
+      router.push(`${result.next ?? '/admin/review'}?done=${approve ? 'vendor-published' : 'vendor-rejected'}`);
     });
   }
 

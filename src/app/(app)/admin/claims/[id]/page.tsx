@@ -6,6 +6,7 @@ import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { emailDomainHint, getClaimForReview, managersFor, requireAdmin } from '@/lib/organizer';
 import { SECTION_LABELS, changedSections } from '@/lib/listingEdits';
 import { DecisionForm } from '@/components/admin/DecisionForm';
+import { DoneNotice } from '@/components/admin/DoneNotice';
 import { SectionDiff } from '@/components/admin/SectionDiff';
 import { ExternalA, Fact, Facts, Muted, Panel, StatusPill, TimeAgo } from '@/components/admin/bits';
 import { placeLabel, roleLabel, safeHttpUrl, shortUrl } from '@/components/admin/format';
@@ -17,7 +18,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function ClaimReviewPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClaimReviewPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ done?: string | string[] }>;
+}) {
+  const { done } = await searchParams;
   await requireAdmin();
   const { id } = await params;
   const review = await getClaimForReview(id);
@@ -36,6 +44,7 @@ export default async function ClaimReviewPage({ params }: { params: Promise<{ id
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
+      <DoneNotice done={done} next />
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">Claim for {market?.name ?? 'an unknown market'}</h1>

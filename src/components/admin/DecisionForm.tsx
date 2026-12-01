@@ -11,7 +11,8 @@ import { decideChangeAction, decideClaimAction } from '@/app/(app)/admin/actions
 /**
  * Approve or reject a claim or a listing update, with an optional note that is
  * emailed to the organizer. A rejection needs a note so the organizer knows
- * what to fix. On success it returns to the queue with a short result banner.
+ * what to fix. On success it opens the next item waiting, or the queue when
+ * nothing is left, with a short result banner.
  */
 export function DecisionForm({
   kind,
@@ -53,7 +54,8 @@ export function DecisionForm({
         return;
       }
       const done = kind === 'claim' ? (approve ? 'claim-approved' : 'claim-rejected') : approve ? 'change-published' : 'change-rejected';
-      router.push(`/admin/review?done=${done}`);
+      // Straight to the next one waiting; the queue only when it is clear.
+      router.push(`${result.next ?? '/admin/review'}?done=${done}`);
     });
   }
 
@@ -91,7 +93,7 @@ export function DecisionForm({
         <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
           {rejectOnly ? null : (
             <div>
-              <Button type="button" onClick={() => decide(true)} disabled={isPending}>
+              <Button type="button" onClick={() => decide(true)} disabled={isPending} className="h-11 sm:h-9">
                 {isPending && choice === 'approve' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
                 {approveLabel}
               </Button>
@@ -103,7 +105,7 @@ export function DecisionForm({
             variant="outline"
             onClick={() => decide(false)}
             disabled={isPending}
-            className="text-red-700 hover:text-red-800 dark:text-red-400"
+            className="h-11 text-red-700 hover:text-red-800 sm:h-9 dark:text-red-400"
           >
             {isPending && choice === 'reject' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <X aria-hidden="true" />}
             Reject

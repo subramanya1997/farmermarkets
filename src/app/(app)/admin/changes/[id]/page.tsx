@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { getChangeForReview, requireAdmin } from '@/lib/organizer';
 import { SECTION_LABELS, changedSections } from '@/lib/listingEdits';
 import { DecisionForm } from '@/components/admin/DecisionForm';
+import { DoneNotice } from '@/components/admin/DoneNotice';
 import { SectionDiff } from '@/components/admin/SectionDiff';
 import { Fact, Facts, Muted, Panel, StatusPill, TimeAgo } from '@/components/admin/bits';
 import { placeLabel } from '@/components/admin/format';
@@ -15,7 +16,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function ChangeReviewPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ChangeReviewPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ done?: string | string[] }>;
+}) {
+  const { done } = await searchParams;
   await requireAdmin();
   const { id } = await params;
   const review = await getChangeForReview(id);
@@ -26,6 +34,7 @@ export default async function ChangeReviewPage({ params }: { params: Promise<{ i
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
+      <DoneNotice done={done} next />
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">Listing update for {market?.name ?? 'an unknown market'}</h1>

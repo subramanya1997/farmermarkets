@@ -567,7 +567,7 @@ export async function deleteBlob(url: string) {
 
 export async function reviewQueue() {
   const db = getDb();
-  const [claims, changes, photos] = await Promise.all([
+  const [claims, changes, photos, legacyClaims, botRequests] = await Promise.all([
     db
       .select({ claim: marketClaims, user: { id: userTable.id, name: userTable.name, email: userTable.email } })
       .from(marketClaims)
@@ -586,8 +586,6 @@ export async function reviewQueue() {
       .leftJoin(userTable, eq(userTable.id, marketPhotos.uploadedBy))
       .where(eq(marketPhotos.status, 'pending'))
       .orderBy(asc(marketPhotos.createdAt)),
-  ]);
-  const [legacyClaims, botRequests] = await Promise.all([
     db
       .select()
       .from(dbSchema.submissions)
@@ -692,7 +690,8 @@ export async function decideClaim(admin: SessionUser, id: string, approve: boole
     db
       .update(marketClaims)
       .set({ status: approve ? 'approved' : 'rejected', reviewNote: note || null, reviewedAt: now, reviewedBy: admin.id })
-      .where(eq(marketClaims.id, id)),
+      // Only a claim still waiting: a second tab cannot decide it again.
+      .where(and(eq(marketClaims.id, id), eq(marketClaims.status, 'pending'))),
     ...(approve
       ? [
           db
@@ -743,14 +742,14 @@ export async function decideChange(
       db
         .update(marketChangeRequests)
         .set({ status: 'approved', reviewNote: note || null, reviewedAt: now, reviewedBy: admin.id, updatedAt: now })
-        .where(eq(marketChangeRequests.id, id)),
+        .where(and(eq(marketChangeRequests.id, id), eq(marketChangeRequests.status, 'pending'))),
     ]);
     await revalidateMarket(review.market!.slug);
   } else {
     await db
       .update(marketChangeRequests)
       .set({ status: 'rejected', reviewNote: note || null, reviewedAt: now, reviewedBy: admin.id, updatedAt: now })
-      .where(eq(marketChangeRequests.id, id));
+      .where(and(eq(marketChangeRequests.id, id), eq(marketChangeRequests.status, 'pending')));
   }
 
   if (options.notify !== false && review.user.id !== admin.id && review.market) {
@@ -780,6 +779,13 @@ export async function decidePhoto(admin: SessionUser, photoId: string, approve: 
   if (market) await revalidateMarket(market.slug);
   void admin;
   return { ok: true, message: approve ? 'Photo published.' : 'Photo rejected.' };
+}
+
+/** Admin: names for a handful of account ids (who sent a change, who uploaded a photo). */
+export async function accountsByIds(ids: readonly string[]): Promise<{ id: string; name: string; email: string }[]> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return [];
+  return getDb().select({ id: userTable.id, name: userTable.name, email: userTable.email }).from(userTable).where(inArray(userTable.id, unique));
 }
 
 /** Admin: who manages a market, and revoke access. */

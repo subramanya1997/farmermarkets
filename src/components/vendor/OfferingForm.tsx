@@ -185,7 +185,8 @@ export function OfferingForm({ market, serverToday, existing, startItems, onDone
                     value={item.note}
                     maxLength={MAX_ITEM_NOTE}
                     placeholder="Note (optional)"
-                    className="text-sm"
+                    // 16px on phones so iOS does not zoom into the field.
+                    className="text-base sm:text-sm"
                     onChange={(event) => update(item.key, { note: event.target.value })}
                   />
                   {errors[`items.${index}.name`] || errors[`items.${index}.note`] ? (

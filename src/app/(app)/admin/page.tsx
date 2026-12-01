@@ -7,6 +7,7 @@ import { MarketSearch } from '@/components/admin/MarketSearch';
 import { Panel, StatusPill, TimeAgo } from '@/components/admin/bits';
 import { placeLabel, roleLabel } from '@/components/admin/format';
 import { cn } from '@/lib/utils';
+import { cachedReviewQueue, cachedVendorQueue, vendorWaitingCount, waitingCount } from './_lib/queue';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,8 +43,20 @@ function activityDetail(item: Overview['activity'][number]): string {
 
 export default async function AdminOverviewPage() {
   await requireAdmin();
-  const { counts, activity, recentAccounts, markets } = await adminOverview();
-  const waiting = counts.claimsPending + counts.changesPending + counts.photosPending;
+  // The same queues the sidebar count reads, so the two numbers always agree.
+  const [{ counts, activity, recentAccounts, markets }, queue, vendorQueue] = await Promise.all([
+    adminOverview(),
+    cachedReviewQueue(),
+    cachedVendorQueue(),
+  ]);
+  const waiting = waitingCount(queue) + vendorWaitingCount(vendorQueue);
+  const waitingParts = [
+    [queue.claims.length + queue.legacyClaims.length, 'claim', 'claims'],
+    [queue.changes.length, 'update', 'updates'],
+    [queue.photos.length, 'photo', 'photos'],
+    [queue.botRequests.length, 'bot request', 'bot requests'],
+    [vendorQueue.profiles.length + vendorQueue.applications.length, 'vendor review', 'vendor reviews'],
+  ] as const;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -73,11 +86,10 @@ export default async function AdminOverviewPage() {
           className="sm:col-span-2 xl:col-span-1"
         >
           {waiting > 0
-            ? [
-                plural(counts.claimsPending, 'claim', 'claims'),
-                plural(counts.changesPending, 'update', 'updates'),
-                plural(counts.photosPending, 'photo', 'photos'),
-              ].join(', ')
+            ? waitingParts
+                .filter(([count]) => count > 0)
+                .map(([count, one, many]) => plural(count, one, many))
+                .join(', ')
             : 'All caught up'}
         </StatCard>
         <StatCard href="/admin/organizers" icon={Users} label="Organizer accounts" value={counts.accounts}>

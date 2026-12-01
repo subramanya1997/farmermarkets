@@ -15,3 +15,13 @@ export function needsDocument(application: VendorApplicationView): boolean {
   if (application.status !== 'pending' && application.status !== 'approved') return false;
   return application.progress.missingRequired > 0 || application.progress.rejected > 0;
 }
+
+/**
+ * Where "a market needs a document" should lead: straight to that market's
+ * document list when there is only one, the markets page when there are several.
+ */
+export function documentFixHref(applications: readonly VendorApplicationView[]): string {
+  const waiting = applications.filter(needsDocument);
+  const only = waiting.length === 1 ? waiting[0].market : null;
+  return only ? `/vendor/markets/apply?market=${only.slug}#documents` : '/vendor/markets';
+}

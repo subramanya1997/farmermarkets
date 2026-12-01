@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { marketService } from '@/app/api/markets/data';
 import { searchMarkets } from '@/lib/marketSearch';
 import { decideBotAction } from '@/lib/botActions';
+import { nextReviewHref } from './_lib/next';
 import type { ListingSection } from '@/lib/listingEdits';
 import {
   addManagerByEmail,
@@ -26,26 +27,29 @@ async function admin() {
   return isAdmin(user) ? user! : null;
 }
 
+/** A decision, plus where the next thing waiting for review is (null when the queue is clear). */
+type Decided = ActionResult & { next?: string | null };
+
 const NOT_ALLOWED: ActionResult = { ok: false, error: 'Not allowed.' };
 
 function cleanNote(note: unknown): string | undefined {
   return typeof note === 'string' ? note.trim().slice(0, 1000) || undefined : undefined;
 }
 
-export async function decideClaimAction(id: string, approve: boolean, note?: string): Promise<ActionResult> {
+export async function decideClaimAction(id: string, approve: boolean, note?: string): Promise<Decided> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
   const result = await decideClaim(user, id, approve, cleanNote(note));
   revalidatePath('/admin');
-  return result;
+  return result.ok ? { ...result, next: await nextReviewHref() } : result;
 }
 
-export async function decideChangeAction(id: string, approve: boolean, note?: string): Promise<ActionResult> {
+export async function decideChangeAction(id: string, approve: boolean, note?: string): Promise<Decided> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
   const result = await decideChange(user, id, approve, cleanNote(note));
   revalidatePath('/admin');
-  return result;
+  return result.ok ? { ...result, next: await nextReviewHref() } : result;
 }
 
 export async function decidePhotoAction(photoId: string, approve: boolean): Promise<ActionResult> {

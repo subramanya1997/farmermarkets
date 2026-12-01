@@ -6,7 +6,7 @@ import { vendorPreview } from '@/lib/vendors';
 import { Button } from '@/components/ui/button';
 import { endVendorPreviewAction } from './actions';
 import { DashboardShell, type DashboardArea, type DashboardNavGroup, type DashboardNavItem } from '@/components/dashboard/DashboardShell';
-import { cachedVendorOverview, needsDocument } from './_lib/overview';
+import { cachedVendorOverview, documentFixHref, needsDocument } from './_lib/overview';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,12 +30,12 @@ export default async function VendorLayout({ children }: { children: ReactNode }
   const groups: DashboardNavGroup[] = [
     {
       items: [
-        { href: '/vendor', label: 'Overview', icon: <LayoutDashboard />, exact: true },
-        { href: '/vendor/profile', label: 'Profile', icon: <Store /> },
-        { href: '/vendor/markets', label: 'Markets', icon: <MapPin />, count: attention },
-        ...(listed ? [{ href: '/vendor/offerings', label: 'This week', icon: <ShoppingBasket /> }] : []),
+        { href: '/vendor', label: 'Overview', icon: <LayoutDashboard />, exact: true, tab: 'Home' },
+        { href: '/vendor/profile', label: 'Profile', icon: <Store />, tab: 'Profile' },
+        { href: '/vendor/markets', label: 'Markets', icon: <MapPin />, count: attention, tab: 'Markets' },
+        ...(listed ? [{ href: '/vendor/offerings', label: 'This week', icon: <ShoppingBasket />, tab: 'This week' }] : []),
         ...(overview.publicPath ? [{ href: '/vendor/footprint', label: 'Footprint', icon: <Footprints /> }] : []),
-        ...(asked || overview.documents.length > 0 ? [{ href: '/vendor/documents', label: 'Documents', icon: <FileText /> }] : []),
+        ...(asked || overview.documents.length > 0 ? [{ href: '/vendor/documents', label: 'Documents', icon: <FileText />, tab: 'Documents' }] : []),
       ],
     },
   ];
@@ -54,8 +54,8 @@ export default async function VendorLayout({ children }: { children: ReactNode }
       areas={areas}
       user={{ name: user.name, email: user.email }}
       settingsHref="/vendor/settings"
-      helpHref="/vendor"
-      mobileLink={attention > 0 ? { href: '/vendor/markets', label: attention === 1 ? '1 needs a document' : `${attention} need a document`, icon: <FileText /> } : undefined}
+      helpHref="/for-vendors"
+      mobileLink={attention > 0 ? { href: documentFixHref(overview.applications), label: attention === 1 ? '1 needs a document' : `${attention} need a document`, icon: <FileText /> } : undefined}
     >
       {preview ? (
         <div className="mb-6 flex flex-col gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 sm:flex-row sm:items-center sm:justify-between dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-100">

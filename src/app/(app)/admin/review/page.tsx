@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Inbox } from 'lucide-react';
+import { ArrowRight, Inbox } from 'lucide-react';
 import { getMarketsByIds, requireAdmin, type reviewQueue } from '@/lib/organizer';
 import { LISTING_SECTIONS, SECTION_LABELS } from '@/lib/listingEdits';
 import type { FarmerMarket } from '@/app/api/markets/data';
 import { Muted, Panel, TimeAgo } from '@/components/admin/bits';
+import { DoneNotice } from '@/components/admin/DoneNotice';
 import { PhotoReviewCard } from '@/components/admin/PhotoReviewCard';
 import { LegacyHandledButton } from '@/components/admin/LegacyHandledButton';
 import { formatTimestamp, placeLabel, roleLabel, timeAgo } from '@/components/admin/format';
@@ -20,22 +21,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const DONE_MESSAGES: Record<string, string> = {
-  'claim-approved': 'Claim approved. The organizer can now edit the listing.',
-  'claim-rejected': 'Claim rejected.',
-  'change-published': 'Published. The live page updates within a minute.',
-  'change-rejected': 'Update rejected.',
-  'vendor-published': 'Vendor profile published. The vendor has been emailed.',
-  'vendor-rejected': 'Vendor profile rejected. The vendor has been emailed your note.',
-};
-
 type Queue = Awaited<ReturnType<typeof reviewQueue>>;
 type VendorQueue = Awaited<ReturnType<typeof cachedVendorQueue>>;
 
 export default async function AdminQueuePage({ searchParams }: { searchParams: Promise<{ done?: string | string[] }> }) {
   await requireAdmin();
   const [{ done }, queue, vendorQueue] = await Promise.all([searchParams, cachedReviewQueue(), cachedVendorQueue()]);
-  const notice = typeof done === 'string' ? DONE_MESSAGES[done] : undefined;
 
   const legacyIds = queue.legacyClaims.map((row) => row.marketId).filter((id): id is string => Boolean(id));
   const legacyMarkets = new Map((await getMarketsByIds(legacyIds)).map((market) => [market.id, market]));
@@ -60,31 +51,26 @@ export default async function AdminQueuePage({ searchParams }: { searchParams: P
         </div>
       </div>
 
-      {notice ? (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-900 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-100"
-        >
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-            {notice}
-          </span>
-          <Link href="/admin/review" className="text-xs underline-offset-2 hover:underline">
-            Dismiss
-          </Link>
-        </div>
-      ) : null}
+      <DoneNotice done={done} />
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-zinc-200 sm:grid-cols-4 lg:grid-cols-7 dark:bg-zinc-800">
-        {counts.map((item) => (
-          <a key={item.id} href={`#${item.id}`} className="bg-white px-4 py-3 hover:bg-zinc-50 dark:bg-zinc-900 dark:hover:bg-zinc-800/60">
-            <dt className="text-xs text-zinc-500 dark:text-zinc-400">{item.label}</dt>
-            <dd className={`text-2xl font-semibold tabular-nums ${item.count ? '' : 'text-zinc-400 dark:text-zinc-600'}`}>
-              {item.count}
-            </dd>
-          </a>
-        ))}
-      </dl>
+      {waiting > 0 ? (
+        <nav aria-label="Jump to a section" className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
+          {counts
+            .filter((item) => item.count > 0)
+            .map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border bg-white px-4 text-sm font-medium hover:bg-zinc-50 sm:h-9 dark:bg-zinc-900 dark:hover:bg-zinc-800/60"
+              >
+                {item.label}
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900 tabular-nums dark:bg-amber-900/40 dark:text-amber-200">
+                  {item.count}
+                </span>
+              </a>
+            ))}
+        </nav>
+      ) : null}
 
       {waiting === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed bg-white px-6 py-14 text-center dark:bg-zinc-900">
@@ -94,13 +80,14 @@ export default async function AdminQueuePage({ searchParams }: { searchParams: P
         </div>
       ) : (
         <>
-          <ClaimsSection queue={queue} />
-          <ChangesSection queue={queue} />
-          <PhotosSection queue={queue} />
-          <BotRequestsSection queue={queue} />
-          <LegacySection rows={queue.legacyClaims} markets={legacyMarkets} />
-          <VendorProfilesSection queue={vendorQueue} />
-          <VendorApplicationsSection queue={vendorQueue} />
+          {/* Only the kinds with something waiting, so the first screen is work. */}
+          {queue.claims.length > 0 ? <ClaimsSection queue={queue} /> : null}
+          {queue.changes.length > 0 ? <ChangesSection queue={queue} /> : null}
+          {queue.photos.length > 0 ? <PhotosSection queue={queue} /> : null}
+          {queue.botRequests.length > 0 ? <BotRequestsSection queue={queue} /> : null}
+          {queue.legacyClaims.length > 0 ? <LegacySection rows={queue.legacyClaims} markets={legacyMarkets} /> : null}
+          {vendorQueue.profiles.length > 0 ? <VendorProfilesSection queue={vendorQueue} /> : null}
+          {vendorQueue.applications.length > 0 ? <VendorApplicationsSection queue={vendorQueue} /> : null}
         </>
       )}
     </div>
@@ -141,7 +128,7 @@ function Row({ children, href }: { children: ReactNode; href: string }) {
       {children}
       <Link
         href={href}
-        className="inline-flex items-center gap-1 justify-self-start text-sm font-medium text-green-700 hover:underline md:justify-self-end dark:text-green-400"
+        className="inline-flex min-h-11 items-center gap-1 justify-self-start text-sm font-medium text-green-700 hover:underline md:min-h-0 md:justify-self-end dark:text-green-400"
       >
         Review
         <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -388,7 +375,7 @@ function VendorApplicationsSection({ queue }: { queue: VendorQueue }) {
                 )}
               </div>
               <TimeAgo date={application.createdAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
-              <ReviewLink href={`/admin/vendors/${application.vendorId}`} />
+              <ReviewLink href={`/admin/vendors/${application.vendorId}#app-${application.id}`} />
             </li>
           ))}
         </ul>

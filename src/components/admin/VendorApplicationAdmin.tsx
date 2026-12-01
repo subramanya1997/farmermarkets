@@ -103,7 +103,7 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
 
   const { market } = application;
   return (
-    <article className="space-y-3 px-4 py-4 text-sm">
+    <article id={`app-${application.id}`} className="scroll-mt-4 space-y-3 px-4 py-4 text-sm target:bg-amber-50/60 dark:target:bg-amber-950/20">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {market ? (
           <Link href={`/markets/${market.slug}`} className="font-medium break-words text-green-700 hover:underline dark:text-green-400">

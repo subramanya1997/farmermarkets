@@ -36,6 +36,11 @@ export interface DashboardNavItem {
   count?: number;
   /** A small amber dot on the right; the text is what screen readers hear. */
   dot?: string;
+  /**
+   * One short word. Items with it sit in the tab bar along the bottom of a
+   * phone screen (the first four), so the main pages are one tap away.
+   */
+  tab?: string;
 }
 
 export interface DashboardNavGroup {
@@ -249,7 +254,7 @@ function NavLink({ item, active, onNavigate }: { item: DashboardNavItem; active:
       onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-green-600',
+        'group flex h-11 items-center gap-2.5 rounded-md px-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-green-600 lg:h-8 lg:text-[13px]',
         active
           ? 'bg-white text-zinc-900 shadow-xs ring-1 ring-zinc-900/5 dark:bg-zinc-800 dark:text-zinc-50 dark:ring-white/5'
           : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100',
@@ -310,9 +315,11 @@ function NavBody({ title, groups, footer, areas, user, settingsHref, helpHref, o
       <nav aria-label={title} className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2">
         {groups.map((group, index) =>
           group.items.length > 0 ? (
-            <div key={group.label ?? index} className={cn(index > 0 && 'mt-5')}>
+            <div key={index} className={cn(index > 0 && 'mt-5')}>
               {group.label ? (
-                <p className="px-2 pb-1 text-[11px] font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-500">{group.label}</p>
+                <p className="truncate px-2 pb-1 text-xs font-medium text-zinc-500 dark:text-zinc-500" title={group.label}>
+                  {group.label}
+                </p>
               ) : null}
               <NavList items={group.items} path={path} onNavigate={onNavigate} />
             </div>
@@ -342,15 +349,13 @@ export function DashboardSidebar(props: DashboardNavProps) {
 }
 
 /**
- * The bar at the top of the page panel: the menu button on phones, then
- * "Area > Page" with the page's icon, and Help and the public site on the
- * right.
+ * The bar at the top of the page panel: "Area > Page" with the page's icon,
+ * and Help and the public site on the right. On phones the menu lives in the
+ * tab bar at the bottom instead.
  */
 export function DashboardTopBar(props: DashboardNavProps) {
-  const [open, setOpen] = useState(false);
   const path = usePathname() ?? '';
   const current = [...props.groups.flatMap((group) => group.items), ...props.footer].find((item) => isActive(item, path));
-  const area = props.title.toLowerCase();
   const home = props.areas.find((item) => item.current)?.href;
   // On a page below a sidebar item (one market, one claim), the item's name
   // in the breadcrumb is the way back to it.
@@ -358,20 +363,7 @@ export function DashboardTopBar(props: DashboardNavProps) {
   const crumbLink = 'rounded-sm hover:text-zinc-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 dark:hover:text-zinc-50';
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-200/80 px-2 sm:px-4 dark:border-zinc-800">
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" aria-label={`Open ${area} menu`} className="size-8 lg:hidden">
-            <Menu aria-hidden="true" />
-          </Button>
-        </SheetTrigger>
-        <SheetContent side="left" showClose={false} className="w-72 gap-0 bg-zinc-100 p-0 dark:bg-zinc-950">
-          <SheetTitle className="sr-only">{props.title} menu</SheetTitle>
-          <SheetDescription className="sr-only">Pages of the {area} area</SheetDescription>
-          <NavBody {...props} onNavigate={() => setOpen(false)} />
-        </SheetContent>
-      </Sheet>
-
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-200/80 px-4 dark:border-zinc-800">
       <nav aria-label="Breadcrumb" className="min-w-0">
         <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
           <li className="hidden shrink-0 text-zinc-500 sm:block dark:text-zinc-400">
@@ -424,7 +416,7 @@ export function DashboardTopBar(props: DashboardNavProps) {
         {props.mobileLink ? (
           <Link
             href={props.mobileLink.href}
-            className="mr-1 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 ring-1 ring-amber-200 lg:hidden dark:bg-amber-900/30 dark:text-amber-200 dark:ring-amber-800 [&_svg]:size-3.5"
+            className="mr-1 inline-flex h-9 items-center gap-1.5 rounded-full bg-amber-50 px-3 text-xs font-medium text-amber-900 ring-1 ring-amber-200 lg:hidden dark:bg-amber-900/30 dark:text-amber-200 dark:ring-amber-800 [&_svg]:size-3.5"
           >
             {props.mobileLink.icon ? <span aria-hidden="true" className="flex">{props.mobileLink.icon}</span> : null}
             {props.mobileLink.label}
@@ -444,5 +436,64 @@ export function DashboardTopBar(props: DashboardNavProps) {
         </Button>
       </div>
     </header>
+  );
+}
+
+/**
+ * Phones only: the main pages as tabs along the bottom, where a thumb reaches
+ * them, the way seller apps do it. "More" opens the whole sidebar (other
+ * pages, the area switch, the account) as a sheet.
+ */
+export function DashboardTabBar(props: DashboardNavProps) {
+  const [open, setOpen] = useState(false);
+  const path = usePathname() ?? '';
+  const area = props.title.toLowerCase();
+  const all = [...props.groups.flatMap((group) => group.items), ...props.footer];
+  const tabs = all.filter((item) => item.tab).slice(0, 4);
+  const elsewhere = all.some((item) => !tabs.includes(item) && isActive(item, path));
+  const tabClass = (active: boolean) =>
+    cn(
+      'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium outline-none focus-visible:bg-zinc-100 dark:focus-visible:bg-zinc-800 [&_svg]:size-5',
+      active ? 'text-green-700 dark:text-green-400' : 'text-zinc-500 dark:text-zinc-400',
+    );
+
+  return (
+    <nav
+      aria-label={`${props.title} tabs`}
+      className="flex shrink-0 border-t border-zinc-200/80 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden dark:border-zinc-800 dark:bg-zinc-900"
+    >
+      {tabs.map((item) => {
+        const active = isActive(item, path);
+        return (
+          <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} className={tabClass(active)}>
+            <span aria-hidden="true" className="relative flex">
+              {item.icon}
+              {item.count || item.dot ? (
+                <span className="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] leading-none font-semibold text-white tabular-nums">
+                  {item.count || ''}
+                </span>
+              ) : null}
+            </span>
+            <span className="max-w-full truncate">{item.tab}</span>
+            {item.count ? <span className="sr-only">, {item.count} waiting</span> : null}
+            {item.dot ? <span className="sr-only">, {item.dot}</span> : null}
+          </Link>
+        );
+      })}
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetTrigger asChild>
+          {/* A tab like the others; the sheet it opens holds shadcn controls. */}
+          <Button type="button" variant="ghost" aria-label={`Open ${area} menu`} className={cn(tabClass(elsewhere), 'h-auto rounded-none hover:bg-transparent')}>
+            <Menu aria-hidden="true" />
+            <span>More</span>
+          </Button>
+        </SheetTrigger>
+        <SheetContent side="left" showClose={false} className="w-72 gap-0 bg-zinc-100 p-0 dark:bg-zinc-950">
+          <SheetTitle className="sr-only">{props.title} menu</SheetTitle>
+          <SheetDescription className="sr-only">Pages of the {area} area</SheetDescription>
+          <NavBody {...props} onNavigate={() => setOpen(false)} />
+        </SheetContent>
+      </Sheet>
+    </nav>
   );
 }

@@ -4,9 +4,20 @@
     {
       "name": "dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000,
       "autoPort": true
+    },
+    {
+      "name": "dev-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        ".claude/dev-test.mjs"
+      ],
+      "port": 3100
     }
   ]
 }

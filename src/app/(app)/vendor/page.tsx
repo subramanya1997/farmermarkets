@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Check, ChevronRight, FileText, MapPin, Store } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, FileText, MapPin, QrCode, ShoppingBasket, Store } from 'lucide-react';
 import { StartForm, type StartMarket } from '@/components/vendor/StartForm';
 import { SuggestedList } from '@/components/vendor/SuggestedMarkets';
 import { getPublishedMarket, isAdmin, requireOrganizer } from '@/lib/organizer';
@@ -13,7 +13,7 @@ import type { MarketRef, VendorOverview } from '@/lib/vendors';
 import { buttonVariants } from '@/components/ui/button';
 import { Callout, LINK, NoteFrom, plural } from '@/components/vendor/bits';
 import { cn } from '@/lib/utils';
-import { cachedVendorOverview, needsDocument } from './_lib/overview';
+import { cachedVendorOverview, documentFixHref, needsDocument } from './_lib/overview';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,9 +73,21 @@ function marketsStep(overview: VendorOverview): Step {
   }
   const parts = [listed ? `Listed at ${plural(listed, 'market', 'markets')}` : null, waiting ? `${waiting} waiting` : null].filter(Boolean);
   if (missing > 0) {
-    return { ...base, status: `${parts.join(', ')}. ${missing === 1 ? '1 needs a document.' : `${missing} need a document.`}`, tone: 'attention' };
+    return {
+      ...base,
+      // One market waiting on a document: go straight to its document list.
+      href: documentFixHref(overview.applications),
+      status: `${parts.join(', ')}. ${missing === 1 ? '1 needs a document.' : `${missing} need a document.`}`,
+      tone: 'attention',
+    };
   }
-  return { ...base, status: `${parts.join(', ')}.`, tone: listed > 0 && waiting === 0 ? 'done' : 'waiting' };
+  // Markets only hear about an application once the vendor's page is approved.
+  const held = open.some((application) => application.waitingOnProfile);
+  return {
+    ...base,
+    status: `${parts.join(', ')}.${held ? ' Markets see your application once we approve your page.' : ''}`,
+    tone: listed > 0 && waiting === 0 ? 'done' : 'waiting',
+  };
 }
 
 function documentsStep(overview: VendorOverview): Step {
@@ -139,7 +151,35 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
 
   // Documents only matter once a market asks for one, or the vendor already keeps some.
   const asked = overview.applications.some((application) => application.progress.active > 0 && (application.status === 'pending' || application.status === 'approved'));
-  const steps = [profileStep(overview), marketsStep(overview), ...(asked || overview.documents.length > 0 ? [documentsStep(overview)] : [])];
+  const listed = overview.applications.some((application) => application.market && application.status === 'approved');
+  // The weekly jobs show up here the moment they unlock, not only in the menu.
+  const steps: Step[] = [
+    profileStep(overview),
+    marketsStep(overview),
+    ...(asked || overview.documents.length > 0 ? [documentsStep(overview)] : []),
+    ...(listed
+      ? [
+          {
+            href: '/vendor/offerings',
+            title: 'This week',
+            icon: <ShoppingBasket />,
+            status: 'Tell shoppers what you are bringing to market.',
+            tone: 'todo' as const,
+          },
+        ]
+      : []),
+    ...(overview.publicPath
+      ? [
+          {
+            href: '/vendor/footprint',
+            title: 'Your QR code',
+            icon: <QrCode />,
+            status: 'Print it for your stall so shoppers can follow you.',
+            tone: 'todo' as const,
+          },
+        ]
+      : []),
+  ];
   const thin = overview.draft.photos.length === 0 && !overview.draft.description;
 
   return (
