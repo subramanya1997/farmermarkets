@@ -23,7 +23,7 @@ import { BadgeSnippet } from '@/components/organizer/editor/BadgeSnippet';
 import { StatusBadge } from '@/components/organizer/dashboard/StatusBadge';
 import { MarketHomeLinks } from '@/components/organizer/dashboard/MarketHomeLinks';
 import { marketUpdatesFor } from '@/lib/marketUpdates';
-import { pendingApplicationCounts } from '@/lib/vendors';
+import { cachedOrganizerOverview } from '../../_lib/overview';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,20 +38,23 @@ const formatDate = (date: Date) =>
 export default async function EditMarketPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const user = await requireOrganizer(`/dashboard/markets/${slug}`);
-  const market = await getPublishedMarket(slug);
+  // The layout already read the overview for this request, so the role and
+  // the vendor count come from it instead of more round trips.
+  const [market, overview] = await Promise.all([getPublishedMarket(slug), cachedOrganizerOverview(user)]);
   if (!market) notFound();
-  if (!(await canEditMarket(user, market.id))) notFound();
+  const mine = overview.find((summary) => summary.market.id === market.id);
+  // An admin can open any market without managing it.
+  if (!mine && !(await canEditMarket(user, market.id))) notFound();
   // Not a manager yet: the claim is still being checked.
-  const awaitingClaim = !(await canManageMarket(user, market.id));
+  const awaitingClaim = mine ? mine.awaitingClaim : !(await canManageMarket(user, market.id));
 
-  const [published, pending, recent, photoRows, updates, waiting] = await Promise.all([
+  const [published, pending, recent, photoRows, updates] = await Promise.all([
     editorValuesFor(market),
     pendingChangeFor(user.id, market.id),
     recentChangesFor(market.id),
     photosFor(market.id),
     // Updates and vendors are for confirmed managers only.
     awaitingClaim ? Promise.resolve(null) : marketUpdatesFor(user, market),
-    awaitingClaim ? Promise.resolve(new Map<string, number>()) : pendingApplicationCounts([market.id]),
   ]);
 
   // Organizers pick up where they left off: what they sent, over what is live.
@@ -129,7 +132,7 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
           slug={market.slug}
           liveUpdates={updates?.filter((row) => row.state === 'live').length ?? 0}
           scheduledUpdates={updates?.filter((row) => row.state === 'scheduled').length ?? 0}
-          vendorsWaiting={waiting.get(market.id) ?? 0}
+          vendorsWaiting={mine?.vendorsWaiting ?? 0}
           listingPending={Boolean(pending)}
         />
       )}

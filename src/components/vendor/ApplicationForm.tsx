@@ -222,6 +222,8 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
         </SectionCard>
 
         {showDocuments ? (
+          // The overview and the top bar link straight here when a market is waiting on a document.
+          <div id="documents" className="scroll-mt-4">
           <SectionCard
             title="Documents"
             description={
@@ -254,6 +256,7 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
               ))}
             </ul>
           </SectionCard>
+          </div>
         ) : null}
 
         <p className="flex items-start gap-2 px-1 text-sm text-zinc-600 dark:text-zinc-400">

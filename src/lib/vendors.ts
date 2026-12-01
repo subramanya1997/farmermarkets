@@ -240,7 +240,7 @@ export async function getChecklist(marketId: string): Promise<MarketChecklist> {
   return readChecklist(row?.items, row?.settings);
 }
 
-async function checklistsFor(marketIds: readonly string[]): Promise<Map<string, MarketChecklist>> {
+export async function checklistsFor(marketIds: readonly string[]): Promise<Map<string, MarketChecklist>> {
   if (marketIds.length === 0) return new Map();
   const rows = await getDb().select().from(marketVendorChecklists).where(inArray(marketVendorChecklists.marketId, [...marketIds]));
   return new Map(rows.map((row) => [row.marketId, readChecklist(row.items, row.settings)]));
@@ -1416,6 +1416,25 @@ export async function decideDocument(
   }
   capture(row.vendor.id, approve ? 'Vendor Document Approved' : 'Vendor Document Denied', { market_id: row.application.marketId });
   return { ok: true, message: approve ? 'Document approved.' : 'Document denied. The vendor was emailed your note.' };
+}
+
+/** The oldest application still waiting on a market, so a decision can lead straight to the next one. */
+export async function nextPendingApplicationId(marketId: string): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ id: vendorApplications.id })
+    .from(vendorApplications)
+    .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
+    .where(
+      and(
+        eq(vendorApplications.marketId, marketId),
+        eq(vendorApplications.status, 'pending'),
+        isNotNull(vendors.profile),
+        isNull(vendors.suspendedAt),
+      ),
+    )
+    .orderBy(asc(vendorApplications.createdAt))
+    .limit(1);
+  return row?.id ?? null;
 }
 
 /** Applications waiting on each market's organizers, for the dashboard nav. */

@@ -67,8 +67,9 @@ export default async function AdminVendorsPage() {
         </div>
       </div>
 
-      <VendorInviteForm />
+      {/* The list first: finding a vendor is the common job, inviting one the rare one. */}
       <VendorsTable rows={rows} />
+      <VendorInviteForm />
     </div>
   );
 }

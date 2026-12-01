@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Eye, Info, LayoutDashboard, LifeBuoy, Plus, Settings, Store } from 'lucide-react';
+import { Eye, Info, LayoutDashboard, LifeBuoy, PencilLine, Plus, Settings, Users } from 'lucide-react';
 import { isAdmin, organizerPreviewMarket, requireOrganizer } from '@/lib/organizer';
-import { getVendorForUser, pendingApplicationCounts } from '@/lib/vendors';
+import { getVendorForUser } from '@/lib/vendors';
 import { Button } from '@/components/ui/button';
 import { endOrganizerPreviewAction } from './actions';
 import { DashboardShell, type DashboardArea, type DashboardNavGroup, type DashboardNavItem } from '@/components/dashboard/DashboardShell';
@@ -22,36 +22,47 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     organizerPreviewMarket(user),
     getVendorForUser(user.id),
   ]);
-  // Vendor applications waiting on each market this account manages.
-  const waiting = await pendingApplicationCounts(markets.map(({ market }) => market.id));
+  // On a phone the tab bar holds the two places an organizer with one market
+  // works in; with several markets they are picked from the home screen.
+  const single = markets.length === 1;
+  const waiting = markets.filter((summary) => summary.vendorsWaiting > 0);
+  const waitingTotal = waiting.reduce((sum, summary) => sum + summary.vendorsWaiting, 0);
 
   const groups: DashboardNavGroup[] = [
     {
       items: [
-        { href: '/dashboard', label: 'Overview', icon: <LayoutDashboard />, exact: true },
-        { href: '/dashboard/claim', label: 'Claim a market', icon: <Plus /> },
+        { href: '/dashboard', label: 'Overview', icon: <LayoutDashboard />, exact: true, tab: 'Home' },
+        { href: '/dashboard/claim', label: 'Claim a market', icon: <Plus />, tab: markets.length === 0 ? 'Claim' : undefined },
       ],
     },
-    {
-      label: markets.length === 1 ? 'Your market' : 'Your markets',
-      items: markets.map(({ market, pending }) => ({
-        href: `/dashboard/markets/${market.slug}`,
-        label: market.name,
-        // The vendor desk below is its own entry, so only the market home and its updates light this one.
-        exact: true,
-        also: [`/dashboard/markets/${market.slug}/updates`],
-        dot: pending ? 'Update waiting for review' : undefined,
-      })),
-    },
-    {
-      label: 'Vendors',
-      items: markets.map(({ market }) => ({
-        href: `/dashboard/markets/${market.slug}/vendors`,
-        label: markets.length === 1 ? 'Applications' : market.name,
-        icon: <Store />,
-        count: waiting.get(market.id) || undefined,
-      })),
-    },
+    // One group per market, so each market is listed once with its two desks under it.
+    ...markets.map(({ market, pending, awaitingClaim, vendorsWaiting }) => ({
+      label: market.name,
+      items: [
+        {
+          href: `/dashboard/markets/${market.slug}`,
+          label: 'Listing',
+          icon: <PencilLine />,
+          // The vendor desk below is its own entry, so only the market home and its updates light this one.
+          exact: true,
+          also: [`/dashboard/markets/${market.slug}/updates`],
+          dot: pending ? 'Update waiting for review' : undefined,
+          tab: single ? 'Listing' : undefined,
+        },
+        // A claimant gets the vendor desk once the claim is approved.
+        ...(awaitingClaim
+          ? []
+          : [
+              {
+                href: `/dashboard/markets/${market.slug}/vendors`,
+                label: 'Vendors',
+                icon: <Users />,
+                count: vendorsWaiting || undefined,
+                tab: single ? 'Vendors' : undefined,
+              },
+            ]),
+      ],
+    })),
   ];
 
   const footer: DashboardNavItem[] = [
@@ -76,6 +87,16 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       user={{ name: user.name, email: user.email }}
       settingsHref="/dashboard/settings"
       helpHref="/dashboard/help"
+      mobileLink={
+        // With one market the Vendors tab already carries the count.
+        waitingTotal > 0 && !single
+          ? {
+              href: `/dashboard/markets/${waiting[0].market.slug}/vendors`,
+              label: waitingTotal === 1 ? '1 application' : `${waitingTotal} applications`,
+              icon: <Users />,
+            }
+          : undefined
+      }
     >
       {preview ? (
         <div className="mb-6 flex flex-col gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 sm:flex-row sm:items-center sm:justify-between dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-100">

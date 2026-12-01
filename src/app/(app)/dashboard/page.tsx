@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowUpRight, CheckCircle2, Clock, Eye, Images, MapPin, MessageSquareWarning, Pencil, Plus, ShieldCheck, Stamp } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock, Eye, Images, MapPin, MessageSquareWarning, Pencil, Plus, ShieldCheck, Stamp, Users } from 'lucide-react';
 import {
   VISITS_WINDOW_DAYS,
   claimsForUser,
@@ -10,7 +10,6 @@ import {
   isAdmin,
   organizerPreviewMarket,
   requireOrganizer,
-  type OrganizerMarketSummary,
 } from '@/lib/organizer';
 import { SECTION_LABELS } from '@/lib/listingEdits';
 import { getVendorForUser } from '@/lib/vendors';
@@ -19,7 +18,7 @@ import { Panel } from '@/components/admin/bits';
 import { StatusBadge } from '@/components/organizer/dashboard/StatusBadge';
 import { ClaimSearch } from '@/components/organizer/dashboard/ClaimSearch';
 import { cn } from '@/lib/utils';
-import { cachedOrganizerOverview } from './_lib/overview';
+import { cachedOrganizerOverview, type OrganizerHomeMarket } from './_lib/overview';
 
 export const dynamic = 'force-dynamic';
 
@@ -172,8 +171,55 @@ export default async function DashboardPage() {
   );
 }
 
-function MarketCard({ summary }: { summary: OrganizerMarketSummary }) {
+interface Todo {
+  href: string;
+  icon: ReactNode;
+  title: string;
+  detail: string;
+  /** Someone is waiting on this one, so it leads the list in amber. */
+  urgent?: boolean;
+}
+
+/** What is left to do for one market, most pressing first. Empty once it is all set up. */
+function todosFor(summary: OrganizerHomeMarket): Todo[] {
+  const { market, pending, lastRejected, photos, awaitingClaim, vendorsWaiting, hasChecklist } = summary;
+  const base = `/dashboard/markets/${market.slug}`;
+  const todos: Todo[] = [];
+  if (vendorsWaiting > 0) {
+    todos.push({
+      href: `${base}/vendors`,
+      icon: <Users />,
+      title: vendorsWaiting === 1 ? 'Review 1 vendor application' : `Review ${vendorsWaiting} vendor applications`,
+      detail: 'Vendors are waiting to hear from you.',
+      urgent: true,
+    });
+  }
+  if (!pending && lastRejected) {
+    todos.push({
+      href: base,
+      icon: <MessageSquareWarning />,
+      title: 'Fix your last update and send it again',
+      detail: 'It was not approved. The note above says why.',
+      urgent: true,
+    });
+  }
+  if (photos.live + photos.waiting === 0) {
+    todos.push({ href: `${base}#photos`, icon: <Images />, title: 'Add photos', detail: 'Listings with photos get more visits.' });
+  }
+  if (!awaitingClaim && !hasChecklist) {
+    todos.push({
+      href: `${base}/vendors?tab=checklist`,
+      icon: <ClipboardList />,
+      title: 'Take vendor applications',
+      detail: 'List the documents you need, then share your apply link.',
+    });
+  }
+  return todos;
+}
+
+function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
   const { market, recentVisits, pending, lastApprovedAt, lastRejected, photos, awaitingClaim } = summary;
+  const todos = todosFor(summary);
   const where = place(market);
   const sections = pending?.sections.map((section) => SECTION_LABELS[section]) ?? [];
   // A rejection only matters until the next update is sent.
@@ -239,6 +285,39 @@ function MarketCard({ summary }: { summary: OrganizerMarketSummary }) {
           </div>
         ) : null}
       </div>
+
+      {todos.length > 0 ? (
+        <section aria-label={`To do for ${market.name}`} className="border-t">
+          <h3 className="px-4 pt-3 text-xs font-medium text-zinc-500 sm:px-5 dark:text-zinc-400">To do</h3>
+          <ul className="divide-y">
+            {todos.map((todo) => (
+              <li key={todo.href}>
+                <Link
+                  href={todo.href}
+                  className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-zinc-50 focus-visible:bg-zinc-50 sm:px-5 dark:hover:bg-zinc-800/50 dark:focus-visible:bg-zinc-800/50"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'flex size-9 shrink-0 items-center justify-center rounded-full [&_svg]:size-4',
+                      todo.urgent
+                        ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'
+                        : 'bg-green-50 text-green-800 dark:bg-green-950/50 dark:text-green-300',
+                    )}
+                  >
+                    {todo.icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{todo.title}</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">{todo.detail}</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <dl className="grid divide-y border-t sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <Stat icon={<Eye />} label="Visitors" value={recentVisits}>

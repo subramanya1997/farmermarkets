@@ -23,8 +23,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function VendorApplicationPage({ params }: { params: Promise<{ slug: string; applicationId: string }> }) {
-  const { slug, applicationId } = await params;
+export default async function VendorApplicationPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string; applicationId: string }>;
+  searchParams: Promise<{ done?: string | string[] }>;
+}) {
+  const [{ slug, applicationId }, { done }] = await Promise.all([params, searchParams]);
   const user = await requireOrganizer(`/dashboard/markets/${slug}/vendors/${applicationId}`);
   const market = await getPublishedMarket(slug);
   if (!market) notFound();
@@ -170,8 +176,16 @@ export default async function VendorApplicationPage({ params }: { params: Promis
           </Card>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-6">
+        {/* First on a phone, like the approve and reject buttons at the top of a
+            request in banking apps: the call is one tap away, the details below. */}
+        <div className="order-first flex min-w-0 flex-col gap-5 lg:sticky lg:top-6 lg:order-none">
+          {done === 'approved' || done === 'denied' ? (
+            <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-900 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-100">
+              {done === 'approved' ? 'Approved.' : 'Denied.'} We emailed the vendor. Here is the next application waiting.
+            </p>
+          ) : null}
           <ApplicationDecision
+            key={application.id}
             slug={market.slug}
             applicationId={application.id}
             vendorName={vendor.name}

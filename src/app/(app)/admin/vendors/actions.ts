@@ -6,6 +6,7 @@
  */
 import { revalidatePath } from 'next/cache';
 import { getPublishedMarket, getSessionUser, isAdmin } from '@/lib/organizer';
+import { nextReviewHref } from '../_lib/next';
 import { resolveMarketSlug } from '@/lib/marketSlug';
 import {
   decideApplication,
@@ -41,12 +42,13 @@ export async function decideVendorProfileAction(
   approve: boolean,
   note: string | undefined,
   reviewedSubmittedAt: string,
-): Promise<VendorActionResult> {
+): Promise<VendorActionResult & { next?: string | null }> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
   const result = await decideVendorProfile(user, String(vendorId), Boolean(approve), cleanNote(note), String(reviewedSubmittedAt ?? ''));
-  if (result.ok) refresh(vendorId);
-  return result;
+  if (!result.ok) return result;
+  refresh(vendorId);
+  return { ...result, next: await nextReviewHref() };
 }
 
 export async function adminDecideApplicationAction(vendorId: string, applicationId: string, approve: boolean, note?: string): Promise<VendorActionResult> {

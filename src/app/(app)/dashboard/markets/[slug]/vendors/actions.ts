@@ -8,7 +8,7 @@
  */
 import { revalidatePath } from 'next/cache';
 import { getPublishedMarket, getSessionUser } from '@/lib/organizer';
-import { decideApplication, decideDocument, saveChecklist, type VendorActionResult } from '@/lib/vendors';
+import { decideApplication, decideDocument, nextPendingApplicationId, saveChecklist, type VendorActionResult } from '@/lib/vendors';
 
 async function context(slug: string) {
   const user = await getSessionUser();
@@ -30,12 +30,20 @@ export async function saveChecklistAction(slug: string, checklist: unknown): Pro
   return result;
 }
 
-export async function decideApplicationAction(slug: string, applicationId: string, approve: boolean, note?: string): Promise<VendorActionResult> {
+/** `next` is the path of the next application waiting on this market, when there is one. */
+export async function decideApplicationAction(
+  slug: string,
+  applicationId: string,
+  approve: boolean,
+  note?: string,
+): Promise<VendorActionResult & { next?: string | null }> {
   const found = await context(slug);
   if ('error' in found) return found.error!;
   const result = await decideApplication(found.user, String(applicationId), Boolean(approve), cleanNote(note), found.market.id);
-  if (result.ok) revalidatePath('/dashboard', 'layout');
-  return result;
+  if (!result.ok) return result;
+  revalidatePath('/dashboard', 'layout');
+  const nextId = await nextPendingApplicationId(found.market.id);
+  return { ...result, next: nextId ? `/dashboard/markets/${found.market.slug}/vendors/${nextId}` : null };
 }
 
 export async function decideDocumentAction(slug: string, submissionId: string, approve: boolean, note?: string): Promise<VendorActionResult> {

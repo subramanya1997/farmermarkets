@@ -26,8 +26,8 @@ const DENY_BUTTON =
   'h-11 w-full text-red-700 hover:bg-red-50 hover:text-red-800 sm:h-10 sm:w-auto dark:text-red-400 dark:hover:bg-red-950/40';
 
 /**
- * The organizer's call on one application. Pending: approve or deny with an
- * optional note. Approved: remove from the market, after a confirm. Denied or
+ * The organizer's call on one application. Pending: approve, or deny after a
+ * confirm, with an optional note; then on to the next one waiting. Approved: remove from the market, after a confirm. Denied or
  * withdrawn: nothing left to do. Every decision emails the vendor; after one,
  * the server's message shows here and the page refreshes in place.
  */
@@ -56,6 +56,7 @@ export function ApplicationDecision({
   const [notice, setNotice] = useState<string | null>(null);
   const [choice, setChoice] = useState<'approve' | 'deny' | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [denyOpen, setDenyOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function decide(approve: boolean) {
@@ -70,7 +71,14 @@ export function ApplicationDecision({
         return;
       }
       setConfirmOpen(false);
+      setDenyOpen(false);
       setNote('');
+      // Deciding a waiting application leads to the next one waiting, so a
+      // stack of them clears without going back to the list each time.
+      if (status === 'pending' && result.next) {
+        router.push(`${result.next}?done=${approve ? 'approved' : 'denied'}`);
+        return;
+      }
       setNotice(result.message ?? 'Saved.');
       router.refresh();
     });
@@ -125,17 +133,64 @@ export function ApplicationDecision({
               </p>
             ) : null}
 
-            {error ? <FormAlert>{error}</FormAlert> : null}
+            {error && !denyOpen ? <FormAlert>{error}</FormAlert> : null}
 
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button type="button" onClick={() => decide(true)} disabled={isPending} className={cn(PRIMARY_BUTTON, 'sm:w-auto sm:px-5')}>
+            <div className="flex gap-2">
+              <Button type="button" onClick={() => decide(true)} disabled={isPending} className={cn(PRIMARY_BUTTON, 'flex-1 sm:w-auto sm:flex-none sm:px-5')}>
                 {spinner('approve') ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Check aria-hidden="true" />}
                 Approve
               </Button>
-              <Button type="button" variant="outline" onClick={() => decide(false)} disabled={isPending} className={DENY_BUTTON}>
-                {spinner('deny') ? <Loader2 aria-hidden="true" className="animate-spin" /> : <X aria-hidden="true" />}
-                Deny
-              </Button>
+              <Dialog
+                open={denyOpen}
+                onOpenChange={(open) => {
+                  if (isPending) return;
+                  setDenyOpen(open);
+                  if (!open) setError(null);
+                }}
+              >
+                <DialogTrigger asChild>
+                  <Button type="button" variant="outline" disabled={isPending} className={cn(DENY_BUTTON, 'w-auto flex-1 sm:flex-none')}>
+                    <X aria-hidden="true" />
+                    Deny
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle className="break-words">Deny {vendorName}?</DialogTitle>
+                    <DialogDescription>We email them your decision. It cannot be changed afterwards; they would have to apply again.</DialogDescription>
+                  </DialogHeader>
+                  <Field label="Note to the vendor" optional hint="Included in the email.">
+                    {(control) => (
+                      <TextArea
+                        {...control}
+                        value={note}
+                        maxLength={MAX_NOTE}
+                        rows={3}
+                        className="min-h-24"
+                        disabled={isPending}
+                        onChange={(event) => setNote(event.target.value)}
+                      />
+                    )}
+                  </Field>
+                  {error ? <FormAlert>{error}</FormAlert> : null}
+                  <DialogFooter className="gap-2">
+                    <DialogClose asChild>
+                      <Button type="button" variant="outline" disabled={isPending} className="h-11 w-full sm:h-10 sm:w-auto">
+                        Cancel
+                      </Button>
+                    </DialogClose>
+                    <Button
+                      type="button"
+                      onClick={() => decide(false)}
+                      disabled={isPending}
+                      className="h-11 w-full bg-red-700 text-white hover:bg-red-800 sm:h-10 sm:w-auto dark:bg-red-700 dark:hover:bg-red-600"
+                    >
+                      {spinner('deny') ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+                      Deny
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
             </div>
           </>
         ) : null}

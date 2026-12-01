@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Inbox, LayoutDashboard, LifeBuoy, Settings, Store, Users } from 'lucide-react';
+import { Inbox, LayoutDashboard, LifeBuoy, MapPin, Settings, Store, Users } from 'lucide-react';
 import { requireAdmin } from '@/lib/organizer';
 import { DashboardShell, type DashboardNavGroup } from '@/components/dashboard/DashboardShell';
 import { cachedReviewQueue, cachedVendorQueue, vendorWaitingCount, waitingCount } from './_lib/queue';
@@ -21,11 +21,11 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const groups: DashboardNavGroup[] = [
     {
       items: [
-        { href: '/admin', label: 'Overview', icon: <LayoutDashboard />, exact: true },
-        { href: '/admin/review', label: 'Review queue', icon: <Inbox />, also: ['/admin/claims', '/admin/changes'], count: pending },
-        { href: '/admin/markets', label: 'Markets', icon: <Store /> },
+        { href: '/admin', label: 'Overview', icon: <LayoutDashboard />, exact: true, tab: 'Home' },
+        { href: '/admin/review', label: 'Review queue', icon: <Inbox />, also: ['/admin/claims', '/admin/changes'], count: pending, tab: 'Review' },
+        { href: '/admin/markets', label: 'Markets', icon: <MapPin />, tab: 'Markets' },
         { href: '/admin/organizers', label: 'Organizers', icon: <Users /> },
-        { href: '/admin/vendors', label: 'Vendors', icon: <Store /> },
+        { href: '/admin/vendors', label: 'Vendors', icon: <Store />, tab: 'Vendors' },
       ],
     },
   ];
@@ -46,7 +46,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       user={{ name: admin.name, email: admin.email }}
       settingsHref="/admin/settings"
       helpHref="/admin/help"
-      mobileLink={pending > 0 ? { href: '/admin/review', label: `${pending} waiting`, icon: <Inbox /> } : undefined}
     >
       {children}
     </DashboardShell>

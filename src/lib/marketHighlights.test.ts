@@ -59,7 +59,7 @@ test('counts alone do not create vendor sections, and supported named details re
       directory_url: { value: 'https://official.example/vendors', ...evidence },
       attendance_is_dynamic: { value: true, ...evidence },
     },
-  });
+  }, new Date('2026-10-01T12:00:00Z'));
   assert.equal(rich.events[0].value.start, '2026-11-22');
   assert.equal(rich.vendorLinks[0].label, 'Full vendor list');
   assert.equal(rich.programs.length, 1);
