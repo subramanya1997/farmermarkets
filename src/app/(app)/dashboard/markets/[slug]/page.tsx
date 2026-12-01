@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { ArrowUpRight, CheckCircle2, Clock, MessageSquareWarning, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Clock, MessageSquareWarning, ShieldCheck } from 'lucide-react';
 import {
   MAX_PHOTOS_PER_MARKET,
   MAX_PHOTO_BYTES,
@@ -61,6 +61,12 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
   const pendingEdits = pending ? listingEditsSchema.safeParse(pending.changes) : null;
   const initialValues = pendingEdits?.success ? mergeListingEdits(published, pendingEdits.data) : published;
 
+  // `pending` is this account's own waiting update (the editor picks up from it).
+  // A market can have more than one manager, so the home card, the sidebar dot
+  // and the Listing tile follow any manager's waiting update; say whose it is.
+  const anyPending = mine?.pending ?? (pending ? { createdAt: pending.createdAt } : null);
+  const othersPending = anyPending && !pending ? anyPending : null;
+
   const latest = recent[0];
   const rejection = latest?.status === 'rejected' ? latest : null;
   const history = recent.filter((row) => row.status !== 'pending').slice(0, 3);
@@ -99,19 +105,14 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
             <ArrowUpRight aria-hidden="true" className="size-3.5" />
           </a>
         </div>
-        <div className="pt-1">
-          {awaitingClaim ? null : pending ? (
-            <p className="inline-flex items-start gap-1.5 text-sm text-amber-900 dark:text-amber-200">
-              <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              Your last update is waiting for review, sent {formatDate(pending.createdAt)}.
-            </p>
-          ) : (
-            <p className="inline-flex items-center gap-1.5 text-sm text-green-800 dark:text-green-300">
-              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-              Live
-            </p>
-          )}
-        </div>
+        {awaitingClaim || !anyPending ? null : (
+          <p className="flex items-start gap-1.5 pt-1 text-sm text-amber-900 dark:text-amber-200">
+            <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {othersPending
+              ? `An update from another manager of this market is waiting for review, sent ${formatDate(othersPending.createdAt)}.`
+              : `Your last update is waiting for review, sent ${formatDate((pending ?? anyPending).createdAt)}.`}
+          </p>
+        )}
       </header>
 
       {awaitingClaim ? (
@@ -133,7 +134,7 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
           liveUpdates={updates?.filter((row) => row.state === 'live').length ?? 0}
           scheduledUpdates={updates?.filter((row) => row.state === 'scheduled').length ?? 0}
           vendorsWaiting={mine?.vendorsWaiting ?? 0}
-          listingPending={Boolean(pending)}
+          listingPending={Boolean(anyPending)}
         />
       )}
 
@@ -142,7 +143,7 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
           <MessageSquareWarning aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-zinc-500" />
           <div>
             <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-              Your last update was not approved
+              The last update was not approved
               {rejection.reviewedAt ? <span className="font-normal text-zinc-500"> on {formatDate(rejection.reviewedAt)}</span> : null}
             </p>
             {rejection.reviewNote ? (
@@ -181,9 +182,9 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
         </section>
 
         <aside aria-label="More for this market" className="flex min-w-0 flex-col gap-6">
-          <Panel title="Recent updates">
+          <Panel title="Review history">
             {history.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">Reviewed updates show up here.</p>
+              <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">Listing updates show up here once we review them.</p>
             ) : (
               <ul className="divide-y">
                 {history.map((row) => {

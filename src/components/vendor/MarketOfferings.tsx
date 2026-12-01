@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { EyeOff, Loader2, Pencil, Plus } from 'lucide-react';
+import { CheckCircle2, EyeOff, Loader2, Pencil, Plus } from 'lucide-react';
 import { withdrawOfferingAction } from '@/app/(app)/vendor/actions';
 import { useLocalDay } from '@/hooks/useLocalDay';
 import { offeringDates, offeringIsCurrent } from '@/lib/offeringDays';
@@ -41,19 +41,32 @@ export function MarketOfferings({ market, posts, lastItems, serverToday }: Marke
   const today = useLocalDay(serverToday);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(posts.length === 0);
+  // The form closes once it posts, so the confirmation lives here.
+  const [posted, setPosted] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
+      <div aria-live="polite" className={posted ? 'text-sm' : 'sr-only'}>
+        {posted ? (
+          <p className="flex items-start gap-2 font-medium text-green-800 dark:text-green-300">
+            <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0 break-words">{posted}</span>
+          </p>
+        ) : null}
+      </div>
       {posts.length > 0 ? (
-        <ul className="flex flex-col gap-3">
+        <ul className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {posts.map((post) => (
-            <li key={post.id} className="rounded-lg border border-zinc-200 bg-zinc-50/60 p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-950/40">
+            <li key={post.id} className="py-4">
               {editing === post.id ? (
                 <OfferingForm
                   market={market}
                   serverToday={serverToday}
                   existing={post}
-                  onDone={() => setEditing(null)}
+                  onDone={(message) => {
+                    setEditing(null);
+                    setPosted(message);
+                  }}
                   onCancel={() => setEditing(null)}
                 />
               ) : (
@@ -64,6 +77,7 @@ export function MarketOfferings({ market, posts, lastItems, serverToday }: Marke
                   onEdit={() => {
                     setEditing(post.id);
                     setAdding(false);
+                    setPosted(null);
                   }}
                 />
               )}
@@ -78,7 +92,10 @@ export function MarketOfferings({ market, posts, lastItems, serverToday }: Marke
           market={market}
           serverToday={serverToday}
           startItems={lastItems}
-          onDone={() => setAdding(false)}
+          onDone={(message) => {
+            setAdding(false);
+            setPosted(message);
+          }}
           onCancel={posts.length > 0 ? () => setAdding(false) : undefined}
         />
       ) : (
@@ -88,6 +105,7 @@ export function MarketOfferings({ market, posts, lastItems, serverToday }: Marke
           onClick={() => {
             setAdding(true);
             setEditing(null);
+            setPosted(null);
           }}
           className="h-11 self-start border-dashed px-4 text-green-800 hover:bg-green-50 hover:text-green-900 dark:text-green-400 dark:hover:bg-green-950/30"
         >

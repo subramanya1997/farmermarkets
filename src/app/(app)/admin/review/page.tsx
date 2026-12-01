@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Inbox } from 'lucide-react';
-import { getMarketsByIds, requireAdmin, type reviewQueue } from '@/lib/organizer';
+import { ArrowRight, Inbox, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { emailDomainHint, getMarketsByIds, requireAdmin, type reviewQueue } from '@/lib/organizer';
 import { LISTING_SECTIONS, SECTION_LABELS } from '@/lib/listingEdits';
 import type { FarmerMarket } from '@/app/api/markets/data';
 import { Muted, Panel, TimeAgo } from '@/components/admin/bits';
@@ -13,6 +13,8 @@ import { formatTimestamp, placeLabel, roleLabel, timeAgo } from '@/components/ad
 import { cachedReviewQueue, cachedVendorQueue } from '../_lib/queue';
 import { describeBotAction } from '@/lib/botActions';
 import { BotRequestDecision } from '@/components/admin/BotRequestDecision';
+import { ApprovePhotosButton } from '@/components/admin/ApprovePhotosButton';
+import { ClaimQuickDecision } from '@/components/admin/ClaimQuickDecision';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,12 +46,8 @@ export default async function AdminQueuePage({ searchParams }: { searchParams: P
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="sr-only">Review queue</h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">Oldest first. Approving publishes right away.</p>
-        </div>
-      </div>
+      <h1 className="sr-only">Review queue</h1>
+      {waiting > 0 ? <p className="text-sm text-zinc-600 dark:text-zinc-400">Oldest first. Approving publishes right away.</p> : null}
 
       <DoneNotice done={done} />
 
@@ -137,30 +135,62 @@ function Row({ children, href }: { children: ReactNode; href: string }) {
   );
 }
 
-function Empty({ children }: { children: ReactNode }) {
-  return <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">{children}</p>;
+/** Edits and photos sent by someone whose claim is still waiting: approving the claim publishes them. */
+function claimWork(queue: Queue, userId: string, marketId: string): string[] {
+  const edits = queue.changes.filter(({ change }) => change.userId === userId && change.marketId === marketId).length;
+  const photos = queue.photos.filter((photo) => photo.uploadedBy === userId && photo.marketId === marketId).length;
+  return [edits ? (edits === 1 ? 'an update' : `${edits} updates`) : '', photos ? (photos === 1 ? 'a photo' : `${photos} photos`) : ''].filter(Boolean);
 }
 
 function ClaimsSection({ queue }: { queue: Queue }) {
   return (
     <Panel id="claims" title={`Claims (${queue.claims.length})`}>
-      {queue.claims.length === 0 ? (
-        <Empty>No claims waiting.</Empty>
-      ) : (
-        <ul className="divide-y">
-          {queue.claims.map(({ claim, user }) => (
-            <Row key={claim.id} href={`/admin/claims/${claim.id}`}>
-              <MarketCell market={queue.markets.get(claim.marketId)} fallbackId={claim.marketId} />
+      <ul className="divide-y">
+        {queue.claims.map(({ claim, user }) => {
+          const market = queue.markets.get(claim.marketId);
+          const work = claimWork(queue, claim.userId, claim.marketId);
+          const matches = market ? emailDomainHint(user.email, market).includes(' matches ') : false;
+          return (
+            <li
+              key={claim.id}
+              className="grid items-center gap-x-4 gap-y-2 px-4 py-3 text-sm md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)_6.5rem_auto]"
+            >
+              <MarketCell market={market} fallbackId={claim.marketId} />
               <PersonCell name={user.name} email={user.email} />
-              <div className="min-w-0 text-zinc-700 dark:text-zinc-300">
-                Role: {roleLabel(claim.role)}
-                {claim.evidenceUrl ? <Muted>, proof link</Muted> : null}
+              <div className="min-w-0 space-y-0.5 text-zinc-700 dark:text-zinc-300">
+                <div>
+                  {roleLabel(claim.role)}
+                  {claim.evidenceUrl ? <Muted>, proof link</Muted> : null}
+                </div>
+                {market ? (
+                  <div
+                    className={`flex items-center gap-1 text-xs ${matches ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400'}`}
+                  >
+                    {matches ? <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" /> : <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />}
+                    {matches ? 'Email matches the website' : 'Email does not match the website'}
+                  </div>
+                ) : null}
+                {work.length ? <div className="text-xs text-zinc-500 dark:text-zinc-400">Also sent {work.join(' and ')}</div> : null}
               </div>
               <TimeAgo date={claim.createdAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
-            </Row>
-          ))}
-        </ul>
-      )}
+              {/* A claim that carries edits or photos needs its full page, so the admin sees what approving publishes. */}
+              {work.length || !market ? (
+                <ReviewLink href={`/admin/claims/${claim.id}`} />
+              ) : (
+                <div className="flex flex-col gap-1 md:items-end">
+                  <ClaimQuickDecision id={claim.id} marketName={market.name} />
+                  <Link
+                    href={`/admin/claims/${claim.id}`}
+                    className="inline-flex min-h-11 items-center self-start text-xs font-medium text-green-700 hover:underline md:min-h-0 md:self-end dark:text-green-400"
+                  >
+                    Details
+                  </Link>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </Panel>
   );
 }
@@ -173,54 +203,58 @@ function sectionsOf(changes: unknown): string[] {
 function ChangesSection({ queue }: { queue: Queue }) {
   return (
     <Panel id="updates" title={`Listing updates (${queue.changes.length})`}>
-      {queue.changes.length === 0 ? (
-        <Empty>No listing updates waiting.</Empty>
-      ) : (
-        <ul className="divide-y">
-          {queue.changes.map(({ change, user }) => {
-            const sections = sectionsOf(change.changes);
-            return (
-              <Row key={change.id} href={`/admin/changes/${change.id}`}>
-                <MarketCell market={queue.markets.get(change.marketId)} fallbackId={change.marketId} />
-                <PersonCell name={user.name} email={user.email} />
-                <div className="min-w-0 text-zinc-700 dark:text-zinc-300">{sections.length ? sections.join(', ') : 'No sections'}</div>
-                <TimeAgo date={change.createdAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
-              </Row>
-            );
-          })}
-        </ul>
-      )}
+      <ul className="divide-y">
+        {queue.changes.map(({ change, user }) => {
+          const sections = sectionsOf(change.changes);
+          // Decided together with the sender's claim, which is still waiting.
+          const withClaim = queue.claims.some(({ claim }) => claim.userId === change.userId && claim.marketId === change.marketId);
+          return (
+            <Row key={change.id} href={`/admin/changes/${change.id}`}>
+              <MarketCell market={queue.markets.get(change.marketId)} fallbackId={change.marketId} />
+              <PersonCell name={user.name} email={user.email} />
+              <div className="min-w-0 text-zinc-700 dark:text-zinc-300">
+                {sections.length ? sections.join(', ') : 'No sections'}
+                {withClaim ? <div className="text-xs text-zinc-500 dark:text-zinc-400">Goes with their claim above</div> : null}
+              </div>
+              <TimeAgo date={change.createdAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
+            </Row>
+          );
+        })}
+      </ul>
     </Panel>
   );
 }
 
 function PhotosSection({ queue }: { queue: Queue }) {
+  // Photos from someone whose claim is still waiting are decided with that claim, not in bulk.
+  const claimed = new Set(queue.claims.map(({ claim }) => `${claim.userId}:${claim.marketId}`));
+  const free = queue.photos.filter((photo) => !claimed.has(`${photo.uploadedBy}:${photo.marketId}`)).map((photo) => photo.id);
   return (
-    <Panel id="photos" title={`Photos (${queue.photos.length})`}>
-      {queue.photos.length === 0 ? (
-        <Empty>No photos waiting.</Empty>
-      ) : (
-        <ul className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-          {queue.photos.map((photo) => {
-            const market = queue.markets.get(photo.marketId);
-            return (
-              <PhotoReviewCard
-                key={photo.id}
-                photo={{
-                  id: photo.id,
-                  url: photo.blobUrl,
-                  alt: photo.alt,
-                  caption: photo.caption,
-                  uploaded: timeAgo(photo.createdAt),
-                  uploadedTitle: formatTimestamp(photo.createdAt),
-                  uploader: queue.photoUploaders.get(photo.id) ?? null,
-                }}
-                market={market ? { name: market.name, place: placeLabel(market), slug: market.slug } : null}
-              />
-            );
-          })}
-        </ul>
-      )}
+    <Panel
+      id="photos"
+      title={`Photos (${queue.photos.length})`}
+      action={free.length > 1 ? <ApprovePhotosButton ids={free} /> : null}
+    >
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-5 p-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
+        {queue.photos.map((photo) => {
+          const market = queue.markets.get(photo.marketId);
+          return (
+            <PhotoReviewCard
+              key={photo.id}
+              photo={{
+                id: photo.id,
+                url: photo.blobUrl,
+                alt: photo.alt,
+                caption: photo.caption,
+                uploaded: timeAgo(photo.createdAt),
+                uploadedTitle: formatTimestamp(photo.createdAt),
+                uploader: queue.photoUploaders.get(photo.id) ?? null,
+              }}
+              market={market ? { name: market.name, place: placeLabel(market), slug: market.slug } : null}
+            />
+          );
+        })}
+      </ul>
     </Panel>
   );
 }
@@ -231,33 +265,29 @@ function BotRequestsSection({ queue }: { queue: Queue }) {
       <p className="border-b px-4 py-2 text-xs text-zinc-500 dark:text-zinc-400">
         The outreach bot publishes edits and photos itself. Removals and closures wait for you.
       </p>
-      {queue.botRequests.length === 0 ? (
-        <Empty>No bot requests waiting.</Empty>
-      ) : (
-        <ul className="divide-y">
-          {queue.botRequests.map((row) => {
-            const { title, detail, approveLabel } = describeBotAction(row);
-            return (
-              <li
-                key={row.id}
-                className="grid items-start gap-x-4 gap-y-2 px-4 py-3 text-sm md:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)_6.5rem_auto]"
-              >
-                <MarketCell market={queue.markets.get(row.marketId)} fallbackId={row.marketId} />
-                <div className="min-w-0 space-y-1">
-                  <div className="font-medium">
-                    {title}
-                    {detail ? <Muted> · {detail}</Muted> : null}
-                  </div>
-                  <p className="whitespace-pre-line text-zinc-700 dark:text-zinc-300">{row.note}</p>
-                  {row.operatorEmail ? <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">From {row.operatorEmail}</p> : null}
+      <ul className="divide-y">
+        {queue.botRequests.map((row) => {
+          const { title, detail, approveLabel } = describeBotAction(row);
+          return (
+            <li
+              key={row.id}
+              className="grid items-start gap-x-4 gap-y-2 px-4 py-3 text-sm md:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)_6.5rem_auto]"
+            >
+              <MarketCell market={queue.markets.get(row.marketId)} fallbackId={row.marketId} />
+              <div className="min-w-0 space-y-1">
+                <div className="font-medium">
+                  {title}
+                  {detail ? <Muted> · {detail}</Muted> : null}
                 </div>
-                <TimeAgo date={row.createdAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
-                <BotRequestDecision id={row.id} approveLabel={approveLabel} />
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                <p className="whitespace-pre-line text-zinc-700 dark:text-zinc-300">{row.note}</p>
+                {row.operatorEmail ? <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">From {row.operatorEmail}</p> : null}
+              </div>
+              <TimeAgo date={row.createdAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
+              <BotRequestDecision id={row.id} approveLabel={approveLabel} />
+            </li>
+          );
+        })}
+      </ul>
     </Panel>
   );
 }
@@ -274,48 +304,44 @@ function LegacySection({ rows, markets }: { rows: Queue['legacyClaims']; markets
       <p className="border-b px-4 py-2 text-xs text-zinc-500 dark:text-zinc-400">
         Sent through the contact form before accounts existed. Reply by email, then mark each one handled.
       </p>
-      {rows.length === 0 ? (
-        <Empty>No older requests.</Empty>
-      ) : (
-        <ul className="divide-y">
-          {rows.map((row) => {
-            const name = payloadText(row.payload, 'name');
-            const message = payloadText(row.payload, 'message');
-            const source = payloadText(row.payload, 'source');
-            const payloadSlug = payloadText(row.payload, 'market_slug');
-            const market = row.marketId ? markets.get(row.marketId) : undefined;
-            const slug = market?.slug ?? (payloadSlug && /^[a-z0-9-]{1,200}$/.test(payloadSlug) ? payloadSlug : undefined);
-            return (
-              <li key={row.id} className="grid gap-x-4 gap-y-1.5 px-4 py-3 text-sm md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_6.5rem_auto]">
-                <div className="min-w-0">
-                  <div className="truncate">{name ?? 'No name'}</div>
-                  {row.email ? (
-                    <a href={`mailto:${row.email}`} className="block truncate text-xs text-green-700 underline-offset-2 hover:underline dark:text-green-400">
-                      {row.email}
-                    </a>
-                  ) : (
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400">No email</div>
-                  )}
-                </div>
-                <div className="min-w-0 space-y-1">
-                  {slug ? (
-                    <Link href={`/markets/${slug}`} className="font-medium hover:underline">
-                      {market?.name ?? slug}
-                    </Link>
-                  ) : (
-                    <div className="text-zinc-500 dark:text-zinc-400">No market named</div>
-                  )}
-                  {market && placeLabel(market) ? <Muted> {placeLabel(market)}</Muted> : null}
-                  {message ? <p className="whitespace-pre-line text-zinc-700 dark:text-zinc-300">{message}</p> : null}
-                  {source ? <p className="text-xs text-zinc-500 dark:text-zinc-400">From {source}</p> : null}
-                </div>
-                <TimeAgo date={row.createdAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
-                <LegacyHandledButton id={row.id} />
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul className="divide-y">
+        {rows.map((row) => {
+          const name = payloadText(row.payload, 'name');
+          const message = payloadText(row.payload, 'message');
+          const source = payloadText(row.payload, 'source');
+          const payloadSlug = payloadText(row.payload, 'market_slug');
+          const market = row.marketId ? markets.get(row.marketId) : undefined;
+          const slug = market?.slug ?? (payloadSlug && /^[a-z0-9-]{1,200}$/.test(payloadSlug) ? payloadSlug : undefined);
+          return (
+            <li key={row.id} className="grid gap-x-4 gap-y-1.5 px-4 py-3 text-sm md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_6.5rem_auto]">
+              <div className="min-w-0">
+                <div className="truncate">{name ?? 'No name'}</div>
+                {row.email ? (
+                  <a href={`mailto:${row.email}`} className="block truncate text-xs text-green-700 underline-offset-2 hover:underline dark:text-green-400">
+                    {row.email}
+                  </a>
+                ) : (
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">No email</div>
+                )}
+              </div>
+              <div className="min-w-0 space-y-1">
+                {slug ? (
+                  <Link href={`/markets/${slug}`} className="font-medium hover:underline">
+                    {market?.name ?? slug}
+                  </Link>
+                ) : (
+                  <div className="text-zinc-500 dark:text-zinc-400">No market named</div>
+                )}
+                {market && placeLabel(market) ? <Muted> {placeLabel(market)}</Muted> : null}
+                {message ? <p className="whitespace-pre-line text-zinc-700 dark:text-zinc-300">{message}</p> : null}
+                {source ? <p className="text-xs text-zinc-500 dark:text-zinc-400">From {source}</p> : null}
+              </div>
+              <TimeAgo date={row.createdAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
+              <LegacyHandledButton id={row.id} />
+            </li>
+          );
+        })}
+      </ul>
     </Panel>
   );
 }
@@ -323,28 +349,24 @@ function LegacySection({ rows, markets }: { rows: Queue['legacyClaims']; markets
 function VendorProfilesSection({ queue }: { queue: VendorQueue }) {
   return (
     <Panel id="vendor-profiles" title={`Vendor profiles (${queue.profiles.length})`}>
-      {queue.profiles.length === 0 ? (
-        <Empty>No vendor profiles waiting.</Empty>
-      ) : (
-        <ul className="divide-y">
-          {queue.profiles.map((profile) => (
-            <li
-              key={profile.id}
-              className="grid items-center gap-x-4 gap-y-1.5 px-4 py-3 text-sm md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_6rem_6.5rem_auto]"
-            >
-              <div className="min-w-0 truncate font-medium">{profile.name}</div>
-              <div className="min-w-0 truncate text-zinc-700 dark:text-zinc-300">{profile.email}</div>
-              <div className="text-zinc-700 dark:text-zinc-300">{profile.firstTime ? 'New vendor' : 'Update'}</div>
-              {profile.submittedAt ? (
-                <TimeAgo date={profile.submittedAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
-              ) : (
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">Unknown</span>
-              )}
-              <ReviewLink href={`/admin/vendors/${profile.id}`} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="divide-y">
+        {queue.profiles.map((profile) => (
+          <li
+            key={profile.id}
+            className="grid items-center gap-x-4 gap-y-1.5 px-4 py-3 text-sm md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_6rem_6.5rem_auto]"
+          >
+            <div className="min-w-0 truncate font-medium">{profile.name}</div>
+            <div className="min-w-0 truncate text-zinc-700 dark:text-zinc-300">{profile.email}</div>
+            <div className="text-zinc-700 dark:text-zinc-300">{profile.firstTime ? 'New vendor' : 'Update'}</div>
+            {profile.submittedAt ? (
+              <TimeAgo date={profile.submittedAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
+            ) : (
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">Unknown</span>
+            )}
+            <ReviewLink href={`/admin/vendors/${profile.id}`} />
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }
@@ -355,31 +377,27 @@ function VendorApplicationsSection({ queue }: { queue: VendorQueue }) {
       <p className="border-b px-4 py-2 text-xs text-zinc-500 dark:text-zinc-400">
         These markets have no organizer on the site, so the decision is yours.
       </p>
-      {queue.applications.length === 0 ? (
-        <Empty>No vendor applications waiting.</Empty>
-      ) : (
-        <ul className="divide-y">
-          {queue.applications.map((application) => (
-            <li
-              key={application.id}
-              className="grid items-center gap-x-4 gap-y-1.5 px-4 py-3 text-sm md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_6.5rem_auto]"
-            >
-              <div className="min-w-0 truncate font-medium">{application.vendorName || 'No name yet'}</div>
-              <div className="min-w-0">
-                {application.market ? (
-                  <Link href={`/markets/${application.market.slug}`} className="block truncate hover:underline">
-                    {application.market.name}
-                  </Link>
-                ) : (
-                  <span className="text-zinc-500 dark:text-zinc-400">Unknown market</span>
-                )}
-              </div>
-              <TimeAgo date={application.createdAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
-              <ReviewLink href={`/admin/vendors/${application.vendorId}#app-${application.id}`} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="divide-y">
+        {queue.applications.map((application) => (
+          <li
+            key={application.id}
+            className="grid items-center gap-x-4 gap-y-1.5 px-4 py-3 text-sm md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_6.5rem_auto]"
+          >
+            <div className="min-w-0 truncate font-medium">{application.vendorName || 'No name yet'}</div>
+            <div className="min-w-0">
+              {application.market ? (
+                <Link href={`/markets/${application.market.slug}`} className="block truncate hover:underline">
+                  {application.market.name}
+                </Link>
+              ) : (
+                <span className="text-zinc-500 dark:text-zinc-400">Unknown market</span>
+              )}
+            </div>
+            <TimeAgo date={application.createdAt} className="text-xs text-zinc-500 dark:text-zinc-400" />
+            <ReviewLink href={`/admin/vendors/${application.vendorId}#app-${application.id}`} />
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }

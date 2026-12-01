@@ -26,7 +26,7 @@ export default async function VendorSettingsPage() {
           <div className="flex flex-col gap-5 p-5 sm:p-6">
             <div className="space-y-1.5">
               <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Sign-in email</p>
-              <p className="flex h-11 items-center gap-2 rounded-md border border-dashed border-zinc-300 bg-zinc-50 px-3 text-sm text-zinc-700 dark:border-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-300">
+              <p className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
                 <Mail aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
                 <span className="min-w-0 truncate">{user.email}</span>
               </p>

@@ -2,7 +2,7 @@ import { Eye } from 'lucide-react';
 import { startVendorPreviewAction, startVendorPreviewFormAction } from '@/app/(app)/vendor/actions';
 import { VENDOR_PREVIEW_NEW, type AdminVendorRow } from '@/lib/vendors';
 import { Panel } from '@/components/admin/bits';
-import { Button } from '@/components/ui/button';
+import { SubmitButton } from './SubmitButton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 /**
@@ -30,18 +30,17 @@ export function VendorPreviewPicker({ vendors }: { vendors: Pick<AdminVendorRow,
                 ))}
               </SelectContent>
             </Select>
-            <Button type="submit" className="h-11 bg-green-700 hover:bg-green-800 sm:h-9">
-              <Eye aria-hidden="true" />
+            <SubmitButton className="h-11 bg-green-700 hover:bg-green-800 sm:h-9" icon={<Eye aria-hidden="true" />}>
               Preview
-            </Button>
+            </SubmitButton>
           </form>
         ) : (
           <p className="text-sm text-zinc-600 dark:text-zinc-400">No vendors have signed up yet.</p>
         )}
         <form action={startVendorPreviewAction.bind(null, VENDOR_PREVIEW_NEW)}>
-          <Button type="submit" variant="outline" className="h-11 w-full sm:h-9 sm:w-auto">
+          <SubmitButton variant="outline" className="h-11 w-full sm:h-9 sm:w-auto">
             See what a new vendor sees
-          </Button>
+          </SubmitButton>
         </form>
       </div>
     </Panel>

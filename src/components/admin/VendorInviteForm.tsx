@@ -145,8 +145,8 @@ export function VendorInviteForm() {
               role={result.ok ? 'status' : 'alert'}
               className={
                 result.ok
-                  ? 'space-y-2 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-100'
-                  : 'rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-200'
+                  ? 'space-y-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-900 dark:bg-green-950/40 dark:text-green-100'
+                  : 'rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200'
               }
             >
               <p>{result.text}</p>

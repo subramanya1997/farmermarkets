@@ -48,21 +48,21 @@ export function LegacyHandledButton({ id }: { id: string }) {
             onChange={(event) => setNote(event.target.value)}
             maxLength={1000}
             disabled={isPending}
-            className="h-8"
+            className="h-11 sm:h-9"
             placeholder="Replied by email"
           />
           <div className="flex gap-2">
-            <Button size="sm" onClick={markHandled} disabled={isPending}>
+            <Button size="sm" onClick={markHandled} disabled={isPending} className="h-11 flex-1 sm:h-8 md:flex-none">
               {isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
               Mark handled
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setOpen(false)} disabled={isPending}>
+            <Button size="sm" variant="ghost" onClick={() => setOpen(false)} disabled={isPending} className="h-11 flex-1 sm:h-8 md:flex-none">
               Cancel
             </Button>
           </div>
         </div>
       ) : (
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)} className="h-11 sm:h-8">
           Mark handled
         </Button>
       )}

@@ -19,8 +19,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   const { market: raw } = await searchParams;
   const slug = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
   if (!slug) redirect('/vendor/markets');
-  const user = await requireOrganizer(`/vendor/markets/apply?market=${encodeURIComponent(slug)}`);
-  const market = await getPublishedMarket(slug);
+  const [user, market] = await Promise.all([requireOrganizer(`/vendor/markets/apply?market=${encodeURIComponent(slug)}`), getPublishedMarket(slug)]);
   if (!market) notFound();
   const form = await applicationFormFor(user, market);
   // Someone who has not started yet gets the one-screen start, with this market already picked.

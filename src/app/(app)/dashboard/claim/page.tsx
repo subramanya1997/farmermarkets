@@ -60,9 +60,7 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
               We could not find that market. Search for it below.
             </Notice>
           ) : null}
-          <div className="rounded-lg border bg-white p-4 sm:p-5 dark:bg-zinc-900">
-            <ClaimSearch />
-          </div>
+          <ClaimSearch />
         </>
       )}
     </div>

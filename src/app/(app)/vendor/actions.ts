@@ -10,6 +10,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getPublishedMarket, getSessionUser, isAdmin } from '@/lib/organizer';
 import {
+  attachApplicationDocument,
   adminVendor,
   inVendorPreview,
   PREVIEW_ERROR,
@@ -49,7 +50,7 @@ export async function submitVendorProfileAction(profile: unknown): Promise<Vendo
 }
 
 /** The first screen: name, what you sell and markets, sent together. */
-export async function startVendorAction(input: unknown): Promise<VendorActionResult> {
+export async function startVendorAction(input: unknown): Promise<VendorActionResult & { skippedSlugs?: string[] }> {
   const user = await verifiedUser();
   if (!user) return SIGN_IN_ERROR;
   if (await inVendorPreview(user)) return PREVIEW_ERROR;
@@ -73,6 +74,18 @@ export async function submitApplicationAction(slug: string, input: ApplicationIn
         ? Object.fromEntries(Object.entries(input.documents).filter(([, id]) => typeof id === 'string').slice(0, 60))
         : {},
   });
+  if (result.ok) refresh();
+  return result;
+}
+
+/** One document for an application the market already has; nothing else changes. */
+export async function attachApplicationDocumentAction(slug: string, itemId: string, documentId: string): Promise<VendorActionResult> {
+  const user = await verifiedUser();
+  if (!user) return SIGN_IN_ERROR;
+  if (await inVendorPreview(user)) return PREVIEW_ERROR;
+  const market = await getPublishedMarket(slug);
+  if (!market) return { ok: false, error: 'We could not find that market.' };
+  const result = await attachApplicationDocument(user, market, String(itemId), String(documentId));
   if (result.ok) refresh();
   return result;
 }

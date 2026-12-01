@@ -162,7 +162,7 @@ export function VendorPhotos({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 rounded-lg border border-dashed border-zinc-300 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-700">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm">
           <p className="font-medium text-zinc-900 dark:text-zinc-100">
             {photos.length} of {maxPhotos} photos
@@ -194,7 +194,7 @@ export function VendorPhotos({
       <FieldError message={listError} />
 
       {uploads.length > 0 ? (
-        <ul className="flex flex-col gap-2" aria-label="Uploads">
+        <ul className="flex flex-col gap-3" aria-label="Uploads">
           {uploads.map((item) => (
             <UploadRow key={item.key} item={item} onDismiss={() => setUploads((all) => all.filter((other) => other.key !== item.key))} />
           ))}
@@ -206,7 +206,7 @@ export function VendorPhotos({
       ) : null}
 
       {photos.length > 0 ? (
-        <ol className="grid gap-4 sm:grid-cols-2">
+        <ol className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
           {photos.map((photo, index) => (
             <PhotoCard
               key={photo.url}
@@ -227,12 +227,7 @@ export function VendorPhotos({
 function UploadRow({ item, onDismiss }: { item: UploadItem; onDismiss: () => void }) {
   const failed = item.state === 'error';
   return (
-    <li
-      className={cn(
-        'rounded-lg border p-3 text-sm',
-        failed ? 'border-red-200 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30' : 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950/40',
-      )}
-    >
+    <li className="text-sm">
       <div className="flex items-center gap-2">
         {failed ? (
           <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-red-700 dark:text-red-400" />
@@ -279,19 +274,19 @@ function PhotoCard({
   const cardError = useFieldError(`photos.${index}`);
   const name = photo.alt || `photo ${index + 1}`;
   return (
-    <li
-      className={cn(
-        'flex flex-col overflow-hidden rounded-lg border bg-white dark:bg-zinc-950',
-        cardError ? 'border-red-300 dark:border-red-800' : 'border-zinc-200 dark:border-zinc-800',
-      )}
-    >
-      <div className="relative aspect-[4/3] bg-zinc-100 dark:bg-zinc-900">
+    <li className="flex flex-col gap-3">
+      <div
+        className={cn(
+          'relative aspect-[4/3] overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-900',
+          cardError && 'ring-2 ring-red-300 dark:ring-red-800',
+        )}
+      >
         <Image src={photo.url} alt={photo.alt ?? ''} fill sizes="(min-width: 640px) 360px, 100vw" className="object-cover" />
         {index === 0 ? (
           <span className="absolute top-2 left-2 rounded-full bg-zinc-900/75 px-2 py-0.5 text-xs font-medium text-white">Cover photo</span>
         ) : null}
       </div>
-      <div className="flex flex-col gap-3 p-3">
+      <div className="flex flex-col gap-3">
         <FieldError message={cardError} />
         <Field label="Describe the photo" hint="For people using screen readers." path={`photos.${index}.alt`}>
           {(control) => (

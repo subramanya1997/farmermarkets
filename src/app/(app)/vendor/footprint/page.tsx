@@ -35,7 +35,7 @@ export default async function VendorFootprintPage() {
   const live = vendor ? vendorPagePublic({ hasLiveProfile: vendor.profile !== null, suspended: vendor.suspendedAt !== null }) : false;
   const [footprint, svg] = await Promise.all([vendorFootprint(user), vendor && live ? qrSvg(vendor.slug) : Promise.resolve(null)]);
   const url = vendor && live ? scanUrl(vendor.slug) : null;
-  const download = cn(buttonVariants({ variant: 'outline' }), 'h-12 flex-1 text-base sm:h-10 sm:flex-none sm:text-sm');
+  const download = cn(buttonVariants({ variant: 'outline' }), 'h-12 w-full text-base sm:h-10 sm:w-auto sm:text-sm');
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -47,7 +47,7 @@ export default async function VendorFootprintPage() {
             <div
               role="img"
               aria-label="Your stall QR code"
-              className="size-48 shrink-0 overflow-hidden rounded-lg border border-zinc-200 bg-white [&>svg]:size-full dark:border-zinc-700"
+              className="size-48 shrink-0 overflow-hidden rounded-lg bg-white [&>svg]:size-full"
               // Generated on this server by the qrcode library from our own URL; no user text inside.
               dangerouslySetInnerHTML={{ __html: svg }}
             />
@@ -56,17 +56,17 @@ export default async function VendorFootprintPage() {
                 Your stall QR code
               </h2>
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                Print it and put it on your table. A scan opens your page with what you are bringing and a Follow button. Print it at least 2 inches wide.
+                Print it at least 2 inches wide and put it on your table. A scan opens your page, with what you are bringing and a Follow button.
               </p>
               <p className="text-sm break-all text-zinc-500 dark:text-zinc-400">{url.replace(/^https?:\/\//, '')}</p>
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <a href="/vendor/footprint/qr?format=png" download className={download}>
                   <Download aria-hidden="true" />
-                  PNG
+                  Download PNG
                 </a>
                 <a href="/vendor/footprint/qr?format=svg" download className={download}>
                   <Download aria-hidden="true" />
-                  SVG
+                  Download SVG
                 </a>
               </div>
             </div>

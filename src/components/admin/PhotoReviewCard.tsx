@@ -50,12 +50,12 @@ export function PhotoReviewCard({
   }
 
   return (
-    <li className="flex flex-col overflow-hidden rounded-lg border bg-white dark:bg-zinc-900">
+    <li className="flex min-w-0 flex-col gap-2">
       <a
         href={photo.url}
         target="_blank"
         rel="noopener noreferrer"
-        className="relative block aspect-[4/3] bg-zinc-100 dark:bg-zinc-800"
+        className="relative block aspect-[4/3] overflow-hidden rounded-md bg-zinc-100 dark:bg-zinc-800"
         title="Open full size"
       >
         <Image
@@ -66,7 +66,7 @@ export function PhotoReviewCard({
           className="object-cover"
         />
       </a>
-      <div className="flex flex-1 flex-col gap-2 p-3 text-sm">
+      <div className="flex flex-1 flex-col gap-2 text-sm">
         {market ? (
           <div className="min-w-0">
             <Link href={`/admin/markets/${market.slug}`} className="block truncate font-medium hover:underline">

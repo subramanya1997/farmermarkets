@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { startVendorPreviewAction } from '@/app/(app)/vendor/actions';
-import { Button } from '@/components/ui/button';
 import { requireAdmin } from '@/lib/organizer';
 import { adminVendor } from '@/lib/vendors';
 import { attendanceLabel } from '@/lib/vendorRules';
@@ -13,6 +12,7 @@ import { VendorApplicationAdmin, type AdminApplicationProps } from '@/components
 import { VendorDangerZone } from '@/components/admin/VendorDangerZone';
 import { VendorDecisionForm } from '@/components/admin/VendorDecisionForm';
 import { DoneNotice } from '@/components/admin/DoneNotice';
+import { SubmitButton } from '@/components/admin/SubmitButton';
 import { ProfileDiff, ProfileReadOnly } from '@/components/admin/VendorProfileView';
 import { SOURCE_LABELS, VENDOR_STATUS_LABELS, VendorStatusPill, vendorStatus } from '@/components/admin/VendorStatus';
 
@@ -81,10 +81,10 @@ export default async function AdminVendorPage({
           <VendorStatusPill status={status} />
         </div>
         <form action={startVendorPreviewAction.bind(null, vendor.id)}>
-          <Button type="submit" variant="link" className="h-auto gap-1 p-0 text-green-700 has-[>svg]:px-0 dark:text-green-400">
+          <SubmitButton variant="link" className="h-11 gap-1 p-0 text-green-700 has-[>svg]:px-0 sm:h-auto dark:text-green-400">
             Preview as vendor
             <ArrowRight aria-hidden="true" className="size-3.5" />
-          </Button>
+          </SubmitButton>
         </form>
       </div>
 

@@ -6,6 +6,7 @@ import { ChevronRight, Loader2, MapPin, Search } from 'lucide-react';
 import { searchMarketsAction, startOrganizerPreviewAction, type MarketSearchHit } from '@/app/(app)/dashboard/actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { TEXT_LINK } from '@/components/organizer/auth/FormBits';
 
@@ -20,7 +21,7 @@ interface SearchResult {
 }
 
 const ROW =
-  'flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-green-50 focus-visible:bg-green-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-green-700 dark:hover:bg-green-950/30 dark:focus-visible:bg-green-950/30';
+  'flex min-h-14 w-full items-center gap-3 px-2 py-3 text-left hover:bg-green-50 focus-visible:bg-green-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-green-700 dark:hover:bg-green-950/30 dark:focus-visible:bg-green-950/30';
 
 interface ClaimSearchProps {
   initialQuery?: string;
@@ -104,9 +105,7 @@ export function ClaimSearch({
 
   return (
     <div className="flex flex-col gap-3">
-      <label htmlFor={inputId} className="text-sm font-medium">
-        {purpose === 'preview' ? 'Search for any market' : 'Search for your market'}
-      </label>
+      <Label htmlFor={inputId}>{purpose === 'preview' ? 'Search for any market' : 'Search for your market'}</Label>
       <div className="relative">
         <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
         <Input
@@ -131,7 +130,8 @@ export function ClaimSearch({
       </p>
 
       {results.length > 0 ? (
-        <ul className="divide-y divide-zinc-200 overflow-hidden rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        // Hairlines, not a box: the search often sits inside a card already.
+        <ul className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {results.map((market, index) => (
             <li key={market.slug}>
               {purpose === 'preview' ? (

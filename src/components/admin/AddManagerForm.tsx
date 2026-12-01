@@ -12,6 +12,7 @@ export function AddManagerForm({ slug }: { slug: string }) {
   const router = useRouter();
   const inputId = useId();
   const hintId = useId();
+  const resultId = useId();
   const [email, setEmail] = useState('');
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -49,10 +50,11 @@ export function AddManagerForm({ slug }: { slug: string }) {
           onChange={(event) => setEmail(event.target.value)}
           disabled={isPending}
           placeholder="name@example.org"
-          aria-describedby={hintId}
-          className="h-8"
+          aria-describedby={result && !result.ok ? `${resultId} ${hintId}` : hintId}
+          aria-invalid={(result && !result.ok) || undefined}
+          className="h-11 sm:h-9"
         />
-        <Button type="submit" size="sm" variant="outline" disabled={isPending || !email.trim()}>
+        <Button type="submit" variant="outline" disabled={isPending || !email.trim()} className="h-11 sm:h-9">
           {isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
           Add
         </Button>
@@ -62,6 +64,7 @@ export function AddManagerForm({ slug }: { slug: string }) {
       </p>
       {result ? (
         <p
+          id={resultId}
           role={result.ok ? 'status' : 'alert'}
           className={result.ok ? 'text-xs text-green-700 dark:text-green-400' : 'text-xs text-red-700 dark:text-red-400'}
         >

@@ -868,6 +868,54 @@ async function notifyHeldApplications(vendor: VendorRow) {
   }
 }
 
+/**
+ * Attach one document to an application the market already has, without
+ * touching anything else. Unlike `submitApplication` it never reopens a denied
+ * or withdrawn application, never rewrites days or notes, and never emails the
+ * market: the vendor is only handing over a paper the market asked for.
+ */
+export async function attachApplicationDocument(
+  user: SessionUser,
+  market: FarmerMarket,
+  requirementKey: string,
+  documentId: string,
+): Promise<VendorActionResult> {
+  const vendor = await ensureVendor(user);
+  const db = getDb();
+  const [checklist, [existing], [document]] = await Promise.all([
+    getChecklist(market.id),
+    db
+      .select()
+      .from(vendorApplications)
+      .where(and(eq(vendorApplications.vendorId, vendor.id), eq(vendorApplications.marketId, market.id)))
+      .limit(1),
+    db
+      .select({ id: vendorDocuments.id })
+      .from(vendorDocuments)
+      .where(and(eq(vendorDocuments.id, documentId), eq(vendorDocuments.vendorId, vendor.id)))
+      .limit(1),
+  ]);
+  if (!existing || (existing.status !== 'pending' && existing.status !== 'approved')) {
+    return { ok: false, error: 'This application is no longer open. Reload the page to see where it stands.' };
+  }
+  if (!checklist.items.some((item) => item.id === requirementKey && !item.archived)) {
+    return { ok: false, error: 'The market no longer asks for this document. Reload the page.' };
+  }
+  if (!document) return { ok: false, error: 'That document is no longer in your locker. Pick it again.' };
+  const now = new Date();
+  // A new or swapped document starts over as "waiting"; sending the same one again changes nothing.
+  await db
+    .insert(vendorDocumentSubmissions)
+    .values({ applicationId: existing.id, requirementKey, documentId })
+    .onConflictDoUpdate({
+      target: [vendorDocumentSubmissions.applicationId, vendorDocumentSubmissions.requirementKey],
+      set: { documentId, status: 'pending', note: null, decidedBy: null, decidedAt: null, createdAt: now },
+      setWhere: ne(vendorDocumentSubmissions.documentId, documentId),
+    });
+  capture(vendor.id, 'Vendor Application Document Sent', { market_id: market.id });
+  return { ok: true, message: 'Sent to the market.' };
+}
+
 export async function submitApplication(user: SessionUser, market: FarmerMarket, input: ApplicationInput): Promise<VendorActionResult> {
   const parsed = applicationDetailsSchema.safeParse({ days: input.days, stall_note: input.stall_note ?? '', message: input.message ?? '' });
   if (!parsed.success) {
@@ -989,7 +1037,7 @@ export async function submitApplication(user: SessionUser, market: FarmerMarket,
  * Only for an account that has never sent a profile; after that the profile
  * editor and the markets page take over.
  */
-export async function startVendor(user: SessionUser, input: unknown): Promise<VendorActionResult> {
+export async function startVendor(user: SessionUser, input: unknown): Promise<VendorActionResult & { skippedSlugs?: string[] }> {
   const parsed = vendorStartSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -1009,16 +1057,20 @@ export async function startVendor(user: SessionUser, input: unknown): Promise<Ve
   if (!sent.ok) return sent;
 
   const skipped: string[] = [];
+  const skippedSlugs: string[] = [];
   let applied = 0;
   for (const slug of [...new Set(start.markets)]) {
     const market = await getPublishedMarket(slug);
     const result = market ? await submitApplication(user, market, { days: [] }) : null;
     if (result?.ok) applied += 1;
-    else skipped.push(market?.name ?? slug);
+    else {
+      skipped.push(market?.name ?? slug);
+      if (market) skippedSlugs.push(market.slug);
+    }
   }
   const where = applied === 0 ? '' : applied === 1 ? ' and applied to 1 market' : ` and applied to ${applied} markets`;
   const problems = skipped.length ? ` We could not add ${skipped.join(', ')}; try from Markets.` : '';
-  return { ok: true, message: `Sent for review${where}. We will email you, usually within two business days.${problems}` };
+  return { ok: true, message: `Sent for review${where}. We will email you, usually within two business days.${problems}`, skippedSlugs };
 }
 
 export async function withdrawApplication(user: SessionUser, applicationId: string): Promise<VendorActionResult> {

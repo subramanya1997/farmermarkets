@@ -107,7 +107,7 @@ export function ContactSection({
     set({ social_profiles: socials.map((row, i) => (i === index ? { ...row, ...patch } : row)) });
 
   return (
-    <SectionCard id="section-contact" title="Links and contact" description="How visitors and vendors can reach you.">
+    <SectionCard id="section-contact" title="Links and contact">
       <FieldGroup legend="Website" hint="Your own site first. Up to 3.">
         <StringList
           values={contact.websites}

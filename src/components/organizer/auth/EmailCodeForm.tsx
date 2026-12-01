@@ -187,7 +187,7 @@ export function EmailCodeForm({ next, surface }: EmailCodeFormProps) {
             setNotice(null);
             setFieldError(undefined);
           }}
-          className="h-auto p-0 text-zinc-600 underline underline-offset-2 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+          className="h-auto min-h-11 p-0 text-zinc-600 underline underline-offset-2 hover:text-zinc-900 sm:min-h-0 dark:text-zinc-400 dark:hover:text-zinc-100"
         >
           Use a different email
         </Button>
@@ -196,7 +196,7 @@ export function EmailCodeForm({ next, surface }: EmailCodeFormProps) {
           variant="link"
           disabled={pending}
           onClick={() => void sendCode(true)}
-          className="h-auto gap-1.5 p-0 text-green-700 underline underline-offset-2 hover:text-green-800 has-[>svg]:px-0 dark:text-green-400"
+          className="h-auto min-h-11 gap-1.5 p-0 text-green-700 underline underline-offset-2 hover:text-green-800 has-[>svg]:px-0 sm:min-h-0 dark:text-green-400"
         >
           {pending ? <Loader2 aria-hidden="true" className="size-3.5 animate-spin" /> : null}
           Send a new code

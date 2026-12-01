@@ -6,7 +6,7 @@ import { ArrowUpRight, Download, FileText } from 'lucide-react';
 import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
 import { deskApplication, type ChecklistLine } from '@/lib/vendors';
 import { attendanceLabel } from '@/lib/vendorRules';
-import { PageHeader } from '@/components/dashboard/DocBits';
+import { buttonVariants } from '@/components/ui/button';
 import { ExternalA, Fact, Facts, Muted, TimeAgo } from '@/components/admin/bits';
 import { safeHttpUrl } from '@/components/admin/format';
 import { TEXT_LINK } from '@/components/organizer/auth/FormBits';
@@ -51,12 +51,13 @@ export default async function VendorApplicationPage({
 
   return (
     <div className="mx-auto flex max-w-6xl min-w-0 flex-col gap-5">
-      <PageHeader title={`Application from ${vendor.name}`} />
-
       <header className="flex min-w-0 items-center gap-3 sm:gap-4">
         <VendorThumb url={vendor.cover?.url} />
         <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-xl leading-7 font-semibold tracking-tight break-words text-zinc-900 dark:text-zinc-50">{vendor.name}</p>
+          <h1 className="text-2xl font-semibold tracking-tight break-words">
+            <span className="sr-only">Application from </span>
+            {vendor.name}
+          </h1>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-600 dark:text-zinc-400">
             <ApplicationStatusPill status={application.status} />
             {application.status === 'approved' && application.confirmed ? <ConfirmedPill /> : null}
@@ -80,7 +81,6 @@ export default async function VendorApplicationPage({
               />
             ) : null}
             <Facts>
-              <Fact label="Business name">{vendor.name}</Fact>
               <Fact label="What they sell">{sells || <Muted>Not given</Muted>}</Fact>
               {profile.items.length ? <Fact label="Specialties">{profile.items.join(', ')}</Fact> : null}
               {profile.description ? (
@@ -138,13 +138,8 @@ export default async function VendorApplicationPage({
           </Card>
 
           <Card title="The application">
+            {/* Status and the applied date are in the header above. */}
             <Facts>
-              <Fact label="Status">
-                <ApplicationStatusPill status={application.status} />
-              </Fact>
-              <Fact label="Applied">
-                <TimeAgo date={application.createdAt} />
-              </Fact>
               {application.decidedAt ? (
                 <Fact label="Decided">
                   <TimeAgo date={application.decidedAt} />
@@ -232,7 +227,7 @@ function DocumentLine({ line, slug, canDecide }: { line: ChecklistLine; slug: st
 
       {submission ? (
         <>
-          <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 sm:flex-row sm:items-center dark:border-zinc-800 dark:bg-zinc-950/40">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
             <div className="flex min-w-0 flex-1 items-start gap-2">
               <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-500" />
               <div className="flex min-w-0 flex-col gap-1">
@@ -242,10 +237,10 @@ function DocumentLine({ line, slug, canDecide }: { line: ChecklistLine; slug: st
             </div>
             <a
               href={`/api/vendor/documents/${submission.documentId}`}
-              className="inline-flex h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-md border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-900 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 sm:h-10 sm:w-auto dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full shrink-0 sm:h-9 sm:w-auto')}
               aria-label={`Open ${submission.documentLabel}`}
             >
-              <Download aria-hidden="true" className="size-4" />
+              <Download aria-hidden="true" />
               Open
             </a>
           </div>

@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
 import { marketUpdatesFor } from '@/lib/marketUpdates';
 import { MAX_OPEN_UPDATES, MAX_UPDATE_LENGTH } from '@/lib/marketUpdateRules';
-import { PageHeader } from '@/components/dashboard/DocBits';
 import { UpdatesManager } from '@/components/organizer/updates/UpdatesManager';
 
 export const dynamic = 'force-dynamic';
@@ -24,13 +23,15 @@ export default async function MarketUpdatesPage({ params }: { params: Promise<{ 
 
   return (
     <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-5">
-      <PageHeader title={`Shopper updates for ${market.name}`} />
-      <div className="min-w-0">
-        <p className="text-xl font-semibold tracking-tight break-words text-zinc-900 dark:text-zinc-50">Shopper updates</p>
+      <header className="min-w-0">
+        <h1 className="text-2xl font-semibold tracking-tight break-words">
+          Shopper updates<span className="sr-only"> for {market.name}</span>
+        </h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          A short note at the top of your market page, like a closure or a special day. It comes down on its own after the end date.
+          A short note at the top of your market page, like a closure or a special day. No review needed: it goes up on the
+          first day you pick and comes down on its own after the last day.
         </p>
-      </div>
+      </header>
       <UpdatesManager
         slug={market.slug}
         updates={updates}

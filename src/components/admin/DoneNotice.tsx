@@ -29,7 +29,7 @@ export function DoneNotice({ done, next = false }: { done: string | string[] | u
           {next ? ' Here is the next one waiting.' : ''}
         </span>
       </span>
-      <Link href="/admin/review" className="shrink-0 text-xs underline-offset-2 hover:underline">
+      <Link href="/admin/review" className="inline-flex min-h-11 shrink-0 items-center text-xs underline-offset-2 hover:underline sm:min-h-0">
         {next ? 'Back to queue' : 'Dismiss'}
       </Link>
     </div>

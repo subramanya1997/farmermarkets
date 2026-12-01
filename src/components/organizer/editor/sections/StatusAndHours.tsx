@@ -41,7 +41,7 @@ export function StatusSection({
         : null;
 
   return (
-    <SectionCard id="section-status" title="Market status" description="Let visitors know if the market is open right now.">
+    <SectionCard id="section-status" title="Market status">
       <Field label="Status" path="status.value">
         {(control) => (
           <SelectInput
@@ -111,7 +111,7 @@ export function SeasonSection({
 }) {
   const kind = value?.kind;
   return (
-    <SectionCard id="section-season" title="Season" description="When in the year the market runs.">
+    <SectionCard id="section-season" title="Season">
       <FieldGroup legend="When are you open?" path="season.kind">
         <RadioGroup
           aria-label="When are you open?"

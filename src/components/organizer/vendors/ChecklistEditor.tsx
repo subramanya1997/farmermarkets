@@ -21,6 +21,7 @@ import { FormAlert, PRIMARY_BUTTON } from '@/components/organizer/auth/FormBits'
 import { CHECKLIST_PRESETS, MAX_CHECKLIST_ITEMS, checklistItemId, checklistSchema, type MarketChecklist } from '@/lib/vendorProfile';
 import { saveChecklistAction } from '@/app/(app)/dashboard/markets/[slug]/vendors/actions';
 import { cn } from '@/lib/utils';
+import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 
 interface Row {
   /** Stable React key. */
@@ -205,7 +206,7 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
           description="Vendors attach these when they apply. A document you add later never unlists an approved vendor; we ask them for it."
         >
           {state.rows.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-zinc-300 px-4 py-5 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
               You do not ask for any documents yet. Add your own, or start from a common one below.
             </p>
           ) : (
@@ -312,11 +313,13 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
             {isPending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
             {isPending ? 'Saving' : 'Save checklist'}
           </Button>
-          {!changed && !notice ? (
-            <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">Make a change to save.</p>
-          ) : null}
         </div>
       </form>
+      <LeaveGuard
+        when={changed}
+        title="Leave without saving?"
+        description="Your checklist changes are not saved yet. They will be lost if you leave this page."
+      />
     </FieldErrorsContext.Provider>
   );
 }

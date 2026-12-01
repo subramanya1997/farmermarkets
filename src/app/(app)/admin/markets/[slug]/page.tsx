@@ -20,13 +20,14 @@ import { SECTION_LABELS, changedSections, listingEditsSchema } from '@/lib/listi
 import { ListingEditor } from '@/components/organizer/editor/ListingEditor';
 import { PhotoManager, type EditorPhoto } from '@/components/organizer/editor/PhotoManager';
 import { AddManagerForm } from '@/components/admin/AddManagerForm';
+import { ApprovePhotosButton } from '@/components/admin/ApprovePhotosButton';
+import { SubmitButton } from '@/components/admin/SubmitButton';
 import { PhotoReviewCard } from '@/components/admin/PhotoReviewCard';
 import { ResetSectionButton } from '@/components/admin/ResetSectionButton';
 import { RevokeManagerButton } from '@/components/admin/RevokeManagerButton';
 import { Muted, Panel, StatusPill, TimeAgo } from '@/components/admin/bits';
 import { formatTimestamp, placeLabel, timeAgo } from '@/components/admin/format';
 import { startOrganizerPreviewAction } from '@/app/(app)/dashboard/actions';
-import { Button } from '@/components/ui/button';
 import { botActionsFor, describeBotAction } from '@/lib/botActions';
 
 export const dynamic = 'force-dynamic';
@@ -49,7 +50,7 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
   if (!market) notFound();
 
   const [values, edited, changes, photoRows, managers, botRows] = await Promise.all([
-    editorValuesFor(market, { admin: true }),
+    editorValuesFor(market),
     editedSectionsFor(market.id),
     recentChangesFor(market.id, 20),
     photosFor(market.id, ['pending', 'approved']),
@@ -85,25 +86,24 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
             <h1 className="text-2xl font-semibold tracking-tight">{market.name}</h1>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">{place || 'No city on file'}</p>
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <a
               href={`/markets/${market.slug}`}
               target="_blank"
               rel="noopener"
-              className="inline-flex items-center gap-1 font-medium text-green-700 hover:underline dark:text-green-400"
+              className="inline-flex min-h-11 items-center gap-1 font-medium sm:min-h-0 text-green-700 hover:underline dark:text-green-400"
             >
               Public page
               <ArrowUpRight aria-hidden="true" className="size-3.5" />
             </a>
             <form action={startOrganizerPreviewAction.bind(null, market.slug)}>
-              <Button
-                type="submit"
+              <SubmitButton
                 variant="link"
-                className="h-auto gap-1 p-0 text-green-700 has-[>svg]:px-0 dark:text-green-400"
+                className="h-11 gap-1 p-0 text-green-700 has-[>svg]:px-0 sm:h-auto dark:text-green-400"
               >
                 Preview as organizer
                 <ArrowRight aria-hidden="true" className="size-3.5" />
-              </Button>
+              </SubmitButton>
             </form>
           </div>
         </div>
@@ -120,8 +120,11 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
             photos={
               <div className="flex flex-col gap-4">
                 {waiting.length > 0 ? (
-                  <Panel title={`Waiting for review (${waiting.length})`}>
-                    <ul className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3">
+                  <Panel
+                    title={`Waiting for review (${waiting.length})`}
+                    action={waiting.length > 1 ? <ApprovePhotosButton ids={waiting.map((photo) => photo.id)} /> : null}
+                  >
+                    <ul className="grid grid-cols-2 gap-x-3 gap-y-5 p-4 sm:grid-cols-3">
                       {waiting.map((photo) => (
                         <PhotoReviewCard
                           key={photo.id}
@@ -161,9 +164,7 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
               </p>
             ) : (
               <>
-                <p className="border-b px-4 py-2 text-xs text-zinc-500 dark:text-zinc-400">
-                  These sections differ from the original data. Resetting one shows the original values again.
-                </p>
+                <p className="border-b px-4 py-2 text-xs text-zinc-500 dark:text-zinc-400">These differ from the original data.</p>
                 <ul className="divide-y text-sm">
                   {edited.map((section) => (
                     <li key={section} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
@@ -216,7 +217,7 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
                       </span>
                       <span className="block line-clamp-3 text-xs text-zinc-600 dark:text-zinc-400">{row.note}</span>
                       {row.status === 'pending' ? (
-                        <Link href="/admin/review#bot" className="block text-xs font-medium text-green-700 hover:underline dark:text-green-400">
+                        <Link href="/admin/review#bot" className="inline-flex min-h-11 items-center text-xs font-medium sm:min-h-0 text-green-700 hover:underline dark:text-green-400">
                           Review in the queue
                         </Link>
                       ) : null}

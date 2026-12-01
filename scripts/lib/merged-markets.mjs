@@ -12,10 +12,14 @@
  *
  * Entries are keyed by stable market ID and carry the dropped row's name as a
  * guard, so a refresh that reassigns an ID fails instead of hiding a market.
+ * The guard ignores letter case and typography: a publisher respelling
+ * "Downtown Slo" as "Downtown SLO" has not reassigned the ID, and in December
+ * 2026 that one change stopped the whole official refresh.
  */
 
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { normalizeMarketNameTypography } from './market-name-equivalence.mjs';
 
 export const MERGED_MARKETS_PATH = 'data/overrides/merged-markets.json';
 export const SLUG_REDIRECTS_PATH = 'data/slug-redirects.json';
@@ -27,6 +31,12 @@ async function readJsonIfPresent(filePath, fallback) {
     if (error?.code === 'ENOENT') return fallback;
     throw error;
   }
+}
+
+function sameMarketName(left, right) {
+  const a = normalizeMarketNameTypography(left)?.toLowerCase();
+  const b = normalizeMarketNameTypography(right)?.toLowerCase();
+  return Boolean(a && b && a === b);
 }
 
 export async function readMarketMerges(root) {
@@ -68,7 +78,7 @@ export function applyMarketMerges(markets, merges, redirects, { skipStale = fals
       }
       throw new Error(`${label} does not name exactly one row`);
     }
-    if (market.name !== merge.name) {
+    if (!sameMarketName(market.name, merge.name)) {
       throw new Error(`${label} is named ${JSON.stringify(market.name)}, expected ${JSON.stringify(merge.name)}`);
     }
     const survivor = byId.get(String(merge.into));

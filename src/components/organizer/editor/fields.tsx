@@ -165,6 +165,7 @@ export function SelectInput<T extends string | number>({
   placeholder,
   emptyLabel,
   className,
+  disabled,
   ...control
 }: {
   value: T | undefined;
@@ -173,12 +174,14 @@ export function SelectInput<T extends string | number>({
   placeholder?: string;
   emptyLabel?: string;
   className?: string;
+  disabled?: boolean;
   'aria-label'?: string;
 } & Partial<ControlProps>) {
   const selected = value === undefined ? (emptyLabel ? NO_CHOICE : '') : String(value);
   return (
     <Select
       value={selected}
+      disabled={disabled}
       onValueChange={(next) => onChange(options.find((option) => String(option.value) === next)?.value)}
     >
       <SelectTrigger
@@ -255,6 +258,10 @@ export function ChipGroup<T extends string>({
  * Repeating rows
  * ------------------------------------------------------------------ */
 
+/**
+ * One repeating row (a set of hours, an event, a document). It sits inside a
+ * section card, so it is set off by a hairline above it, not a second box.
+ */
 export function RowCard({
   title,
   onRemove,
@@ -267,8 +274,8 @@ export function RowCard({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-zinc-200 bg-zinc-50/60 p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-950/40">
-      <div className="mb-3 flex items-center justify-between gap-2">
+    <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+      <div className="mb-2 flex items-center justify-between gap-2">
         <p className="min-w-0 truncate text-sm font-semibold text-zinc-800 dark:text-zinc-200">{title}</p>
         <RemoveButton onClick={onRemove} label={removeLabel} />
       </div>

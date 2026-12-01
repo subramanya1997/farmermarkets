@@ -43,7 +43,7 @@ export function VendorsSection({
   const roster = vendors.roster;
 
   return (
-    <SectionCard id="section-vendors" title="Vendors" description="Who sells at your market.">
+    <SectionCard id="section-vendors" title="Vendors">
       <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
         <Field label="Number of vendors" optional path="vendors.count" hint="On a typical market day.">
           {(control) => (
@@ -139,8 +139,7 @@ export function EventsSection({
   const update = (index: number, patch: Partial<MarketEvent>) => onChange(patchAt(rows, index, patch));
 
   return (
-    <SectionCard id="section-events" title="Events" description="Special days worth marking on the calendar. Past events drop off on their own.">
-      {rows.length === 0 ? <p className="text-sm text-zinc-500 dark:text-zinc-400">No upcoming events.</p> : null}
+    <SectionCard id="section-events" title="Events" description="Special days worth marking on the calendar. Past events come off on their own.">
       {rows.map((row, index) => (
         <RowCard
           key={index}

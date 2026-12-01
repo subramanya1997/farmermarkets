@@ -19,7 +19,7 @@ interface SearchResult {
 }
 
 const ROW =
-  'flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-green-50 focus-visible:bg-green-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-green-700 dark:hover:bg-green-950/30 dark:focus-visible:bg-green-950/30';
+  'flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left sm:px-6 hover:bg-green-50 focus-visible:bg-green-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-green-700 dark:hover:bg-green-950/30 dark:focus-visible:bg-green-950/30';
 
 /**
  * Find a market to sell at. By default each result opens its application.
@@ -72,7 +72,7 @@ export function MarketPicker({
   const results = current?.hits ?? [];
 
   const status = searching
-    ? 'Searching...'
+    ? 'Searching'
     : current?.failed
       ? 'Search is not working right now. Try again in a moment.'
       : current
@@ -112,7 +112,8 @@ export function MarketPicker({
       )}
 
       {results.length > 0 ? (
-        <ul className="divide-y divide-zinc-200 overflow-hidden rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        // Full bleed inside the card around it (both callers pad p-4 sm:p-6), split by hairlines: no box in a box.
+        <ul className="-mx-4 divide-y divide-zinc-200 border-y border-zinc-200 sm:-mx-6 dark:divide-zinc-800 dark:border-zinc-800">
           {results.map((market) => {
             const where = [market.city, market.state].filter(Boolean).join(', ');
             const body = (

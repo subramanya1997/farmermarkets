@@ -15,7 +15,7 @@ import { toErrorMap } from './StickyBar';
 export function DocumentList({ documents }: { documents: LockerDocument[] }) {
   if (documents.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+      <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
         Nothing here yet. Add a permit or an insurance certificate and you can attach it to any market.
       </p>
     );
