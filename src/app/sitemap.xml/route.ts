@@ -19,6 +19,10 @@ import { absoluteUrl } from '@/lib/site';
  */
 export const revalidate = 86400;
 export const dynamic = 'force-static';
+// Rebuilding a file reads the whole dataset and several database tables on a
+// cold function. The project default of 15 seconds leaves no room for a slow
+// start, and a timeout here is a 504 to Googlebot.
+export const maxDuration = 60;
 
 function escapeXml(value: string): string {
   return value

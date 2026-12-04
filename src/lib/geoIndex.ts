@@ -195,6 +195,17 @@ async function getPlacementLookup(): Promise<Map<string, MarketPlacement>> {
  * The city page a market belongs on, or null for the ~2,200 records whose city
  * never resolved (`uncategorized_slugs`) and the ones with no location at all.
  */
+/**
+ * The whole slug → city map, for code that places every market in one pass
+ * (the sitemap, the retired state URL tally). Outside a page render each
+ * `getCityForMarketSlug` call re-reads the bot-created markets from the
+ * database, so calling it once per market means thousands of queries: read
+ * the map once and look slugs up in it instead.
+ */
+export function getMarketPlacements(): Promise<ReadonlyMap<string, MarketPlacement>> {
+  return getPlacementLookup();
+}
+
 export async function getCityForMarketSlug(slug: string): Promise<MarketPlacement | null> {
   const key = slug?.trim();
   if (!key) return null;

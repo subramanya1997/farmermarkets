@@ -33,7 +33,7 @@
 import 'server-only';
 import { getAllPosts, blogPath } from './blog';
 import { getMarkets } from './data';
-import { getGeoIndex, getCityForMarketSlug } from './geoIndex';
+import { getGeoIndex, getMarketPlacements } from './geoIndex';
 import { getTotalMarketPages, marketsPagePath } from './marketsIndex';
 import { cityPath } from './cityPage';
 import { statePath } from './statePage';
@@ -94,11 +94,15 @@ async function vendorEntries(absolute: (path: string) => string): Promise<Sitema
 }
 
 async function buildEntries(): Promise<SitemapEntry[]> {
-  const [markets, geoIndex, totalPages, topics] = await Promise.all([
+  // The placement map is read once, not once per market: in a route handler
+  // every geo-index read queries the database for bot-created markets, and
+  // 9,000 of those in a row ran the sitemap past the function time limit.
+  const [markets, geoIndex, totalPages, topics, placements] = await Promise.all([
     getMarkets(),
     getGeoIndex(),
     getTotalMarketPages(),
     getTopicSitemapEntries(),
+    getMarketPlacements(),
   ]);
 
   // One pass over the dataset fills in both derived date sets: `lastmod` for
@@ -113,7 +117,7 @@ async function buildEntries(): Promise<SitemapEntry[]> {
     const date = toIsoInstant(market.last_updated);
     if (date) marketDates.set(market.slug, date);
 
-    const placement = await getCityForMarketSlug(market.slug);
+    const placement = placements.get(market.slug.trim());
     if (!placement || !date) continue;
 
     const cityKey = `${placement.state.slug}/${placement.city.slug}`;

@@ -19,7 +19,7 @@
  */
 
 import 'server-only';
-import { getCityForMarketSlug, getStateByCode } from './geoIndex';
+import { getMarketPlacements, getStateByCode } from './geoIndex';
 import { getMarkets } from './data';
 import { isCountryToken, provinceAbbreviation, stateAbbreviation, toSlug } from './geo';
 import { toStateSlug } from './marketsIndex';
@@ -37,13 +37,13 @@ let tallyPromise: Promise<Map<string, string>> | null = null;
 function getPlacementTally(): Promise<Map<string, string>> {
   if (!tallyPromise) {
     tallyPromise = (async () => {
-      const markets = await getMarkets();
+      const [markets, placements] = await Promise.all([getMarkets(), getMarketPlacements()]);
       const tallies = new Map<string, Map<string, number>>();
 
       for (const market of markets) {
         const raw = market.state?.trim();
         if (!raw || !market.slug) continue;
-        const placement = await getCityForMarketSlug(market.slug);
+        const placement = placements.get(market.slug.trim());
         if (!placement) continue;
 
         // Indexed under both the exact old slug ("auvergne-rhône-alpes") and
