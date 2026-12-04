@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-25T18:29:53.460Z",
-  "market_count": 9121,
+  "generated_at": "2026-12-04T01:26:43.746Z",
+  "market_count": 9122,
   "states": [
     {
       "code": "NY",
@@ -4364,7 +4364,7 @@
       "name": "California",
       "country_code": "US",
       "slug": "california",
-      "market_count": 953,
+      "market_count": 954,
       "city_count": 407,
       "cities": [
         {
@@ -4570,12 +4570,13 @@
         {
           "name": "Oakland",
           "slug": "oakland",
-          "market_count": 12,
+          "market_count": 13,
           "market_slugs": [
             "freedom-farmers-market-oakland-ca",
             "fruitvale-farmers-market",
             "grand-lake-fm-oakland-5fcf3feb",
             "grand-lake-oakland-farmers-market",
+            "jack-london-square-farmers-market-oakland-ca",
             "kaiser-permanente-oakland-cfm-oakland-c1d596ea",
             "kaiser-permanente-oakland-farmers-market",
             "montclair-cfm-oakland-6147395b",

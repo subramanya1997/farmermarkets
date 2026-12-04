@@ -832,5 +832,53 @@
       "retrieved_at": "2026-11-25"
     },
     "visitor_note": "The outdoor market runs Sundays 8:30 am to 3 pm. The indoor market runs Saturdays 10 am to 2 pm from November 28, 2026 to March 27, 2027 at Avondale Collective, 2800 N. Milwaukee Ave."
+  },
+  {
+    "id": "added:jack-london-square-farmers-market-oakland-ca",
+    "slug": "jack-london-square-farmers-market-oakland-ca",
+    "name": "Jack London Square Farmers Market",
+    "country": "United States",
+    "country_code": "US",
+    "location": {
+      "address": "435 Water St, Oakland, CA 94607",
+      "city": "Oakland",
+      "state": "California",
+      "zip_code": "94607",
+      "description": "On the Oakland waterfront at Jack London Square."
+    },
+    "organization": {
+      "types": [
+        "Independently researched listing"
+      ],
+      "description": "Operated by the Golden State Farmers Market Association. Local produce, food and craft vendors."
+    },
+    "contact": {
+      "websites": [
+        "https://jacklondonsquare.com/events/jack-london-sq-farmer-s-market-86e80450-0915-4454-9ad4-83021bd1507a/"
+      ]
+    },
+    "operations": {
+      "days": [
+        "Sunday 11:00 am - 04:00 pm"
+      ]
+    },
+    "payment": {
+      "methods": [
+        "SNAP/EBT"
+      ],
+      "food_assistance": {
+        "snap": true,
+        "snap_option": "CalFresh EBT accepted at the market info booth during market hours; no match offers at this market"
+      }
+    },
+    "provenance": {
+      "official": false,
+      "source_id": "added",
+      "publisher": "Jack London Square",
+      "dataset_name": "Farmer's Market | Jack London Sq | Oakland, with the Sunday hours, operator and skipped dates from that page, and the 435 Water St address and CalFresh EBT details from the operator's page at https://gsfma.org/jack-london-square/",
+      "catalog_url": "https://jacklondonsquare.com/events/jack-london-sq-farmer-s-market-86e80450-0915-4454-9ad4-83021bd1507a/",
+      "retrieved_at": "2026-12-03"
+    },
+    "visitor_note": "No market on December 20 and December 27, 2026. Free yoga on the lawn near Scott's Seafood every Sunday from 2 pm to 3 pm; bring a mat."
   }
 ]
