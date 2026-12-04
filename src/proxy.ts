@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import { getSessionCookie } from 'better-auth/cookies';
 import { runtimeRedirectTarget } from '@/lib/redirectCache';
 
@@ -47,7 +47,7 @@ function withSignedInHint(request: NextRequest, response: NextResponse): NextRes
   return response;
 }
 
-export async function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const { pathname } = request.nextUrl;
   const normalized = pathname.toLowerCase().replace(/(?!^)\/+$/, '');
 
@@ -55,7 +55,7 @@ export async function proxy(request: NextRequest) {
   // answer with a 301, like the build-time merges in next.config.ts.
   const market = MARKET_PAGE.exec(normalized);
   if (market) {
-    const target = await runtimeRedirectTarget(market[1]);
+    const target = await runtimeRedirectTarget(market[1], (promise) => event.waitUntil(promise));
     if (target && target !== market[1]) {
       const url = new URL(request.url);
       url.pathname = `/markets/${target}${market[2] ?? ''}`;

@@ -189,7 +189,8 @@ export default async function MarketDetailPage({
       }
     }
 
-    console.error(`No market found with slug: ${slug}`);
+    // An ordinary 404 (mostly crawlers guessing slugs), not an error.
+    console.log(`No market found with slug: ${slug}`);
     notFound();
   }
 
