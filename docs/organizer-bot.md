@@ -8,7 +8,8 @@ The outreach bot (Grok) talks to market operators by email. It can:
   ([`POST /api/bot/listing-edits`](#listing-edits)),
 - publish photos an operator sends ([`POST /api/bot/photos`](#photos)),
 - ask an admin to take photos down ([`POST /api/bot/photo-removals`](#photo-removals)),
-- read the scoreboard ([`GET /api/bot/metrics`](#metrics)).
+- read the scoreboard ([`GET /api/bot/metrics`](#metrics)),
+- read the live totals and claimed markets ([`GET /api/bot/stats`](#stats)).
 
 Every call uses the same token and error shapes ([Auth and errors](#auth-and-errors)).
 The operator-growth bot's fuller listing API (field-level PATCH, structured
@@ -325,6 +326,60 @@ What the numbers mean:
 
 Fields may be added; existing ones keep their names and meaning while
 `schema_version` is 1. Errors: `401` bad token, `503` database down.
+
+## Stats
+
+Live totals for a status report, plus the public listing of every claimed
+market. Read only. No emails, account names or tokens.
+
+```
+GET https://www.farmermarkets.app/api/bot/stats
+Authorization: Bearer $ORGANIZER_BOT_TOKEN
+```
+
+Response `200`, sent with `Cache-Control: no-store`:
+
+```json
+{
+  "asOf": "2026-12-03T12:00:00.000Z",
+  "operators": {
+    "accountsTotal": 12,
+    "marketsClaimedTotal": 9,
+    "claimsPending": 2,
+    "claimsApproved": 11,
+    "claimedMarkets": [
+      { "slug": "heart-of-the-city-market", "name": "Heart of the City Market", "city": "San Francisco", "state": "California", "claimedAt": "2026-11-20T10:00:00.000Z" }
+    ]
+  },
+  "listingEdits": { "submittedTotal": 15, "pendingReview": 1, "approvedTotal": 14 },
+  "vendors": { "accountsTotal": 5, "waitlistedTotal": 2, "activeListingsTotal": 6 },
+  "dataFreshness": { "lastGovernmentRefreshAt": "2026-12-01T08:00:00.000Z" }
+}
+```
+
+What the numbers mean:
+
+- `operators.accountsTotal` is distinct accounts that manage a market or have
+  asked to (any claim, whatever its status). Vendor and admin accounts with
+  neither are not counted.
+- `claimedMarkets` has one entry per published market with at least one
+  manager, newest first; `claimedAt` is when its first manager was added.
+  `marketsClaimedTotal` is the length of that list. `city` and `state` are `""`
+  when the listing has none.
+- `claimsPending` and `claimsApproved` count rows in `market_claims`. Approved
+  includes the grants from `POST /api/bot/organizer-access`.
+- `listingEdits` counts organizer change requests (`market_change_requests`).
+  Edits the bot published itself are in `bot.by_action.listing_edit` of
+  [Metrics](#metrics).
+- `vendors.accountsTotal` is vendor accounts. `waitlistedTotal` is the ones
+  with no approved profile yet, so nothing of theirs is public.
+  `activeListingsTotal` is vendor and market pairs shown on the site: an
+  approved application from a vendor with a live profile who is not suspended.
+- `lastGovernmentRefreshAt` is when the official data refresh last ran
+  (`generated_at` in `data/sources/government_markets.manifest.json`), as of the
+  current deploy; `null` if the manifest has no date.
+
+Errors: `401` without a valid token, `503` when the database is unavailable.
 
 ## The deletion rule
 
