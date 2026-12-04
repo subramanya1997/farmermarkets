@@ -726,6 +726,8 @@ export const directoryVendors = pgTable(
     photosSyncedAt: timestamp('photos_synced_at', { withTimezone: true }),
     /** Rich enough for search engines (src/lib/directoryVendorRules.ts). */
     indexable: boolean('indexable').notNull().default(false),
+    /** Lowercase name, place, type and product names in one string, for the vendor search (trigram index). */
+    searchText: text('search_text'),
     claimedVendorId: uuid('claimed_vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
     /** Set when an admin takes the listing down. */
     hiddenAt: timestamp('hidden_at', { withTimezone: true }),
@@ -739,5 +741,6 @@ export const directoryVendors = pgTable(
     index('directory_vendors_geo_idx').on(t.lat, t.lon),
     index('directory_vendors_indexable_idx').on(t.indexable, t.slug),
     index('directory_vendors_claimed_idx').on(t.claimedVendorId),
+    index('directory_vendors_search_idx').using('gin', t.searchText.op('gin_trgm_ops')),
   ],
 );

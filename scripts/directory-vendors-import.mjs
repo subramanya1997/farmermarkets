@@ -232,6 +232,17 @@ async function main() {
       if (batch.length >= BATCH) await flush();
     }
     await flush();
+    // The vendor search reads one lowercase string per listing (trigram index).
+    if (client) {
+      await client.query(
+        `update directory_vendors
+            set search_text = lower(concat_ws(' ', name, city, state, vendor_type,
+                  (select string_agg(p->>'name', ' ') from jsonb_array_elements(products) p)))
+          where source = $1`,
+        [SOURCE],
+      );
+      console.log('  search text refreshed');
+    }
   } finally {
     if (client) await client.end().catch(() => {});
   }

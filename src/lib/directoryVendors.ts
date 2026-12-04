@@ -14,7 +14,7 @@ import { cache } from 'react';
 import { and, asc, count, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { directoryVendors } from '@/db/schema';
-import { haversineKm, provinceFullName, stateFullName, toSlug } from './geo';
+import { haversineKm, provinceAbbreviation, provinceFullName, stateAbbreviation, stateFullName, toSlug } from './geo';
 import { MONTHS } from './directoryVendorRules';
 import type {
   DirectoryFarm,
@@ -494,4 +494,151 @@ export async function countListedDirectoryVendors(): Promise<number> {
     console.error('Could not count listed directory vendors:', error);
     return 0;
   }
+}
+
+/* ------------------------------- search ------------------------------- */
+
+export type VendorSort = 'recommended' | 'distance' | 'name';
+
+export interface VendorSearchOptions {
+  q?: string;
+  /** The reader's (approximate) position, for distance and "near you" ordering. */
+  lat?: number;
+  lon?: number;
+  /** Only listings inside this box: west, south, east, north. */
+  bbox?: [number, number, number, number];
+  codes?: DirectoryProductCode[];
+  organic?: boolean;
+  sort?: VendorSort;
+  offset?: number;
+  limit?: number;
+}
+
+export interface VendorSearchHit extends VendorCardData {
+  distanceKm: number | null;
+}
+
+export interface VendorSearchResult {
+  total: number;
+  /** Matches within NEAR_VENDOR_KM of the reader; 0 without a position. */
+  near: number;
+  vendors: VendorSearchHit[];
+}
+
+/** "Near Austin, TX: 236 vendors within 50 mi": the radius that line counts. */
+export const NEAR_VENDOR_KM = 80;
+const MAX_SEARCH_LIMIT = 60;
+
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+
+/** The WHERE clause every search shares, and the squared-degree distance when a position is known. */
+function searchParts(opts: VendorSearchOptions) {
+  const where = [listed()];
+  const q = (opts.q ?? '').trim().toLowerCase().slice(0, 80);
+  // A whole query that is a state or province name ("oregon") means "in that state".
+  const stateCode = q ? (stateAbbreviation(q) ?? provinceAbbreviation(q)) : undefined;
+  const tokens = stateCode && q.length > 2 ? [] : q.split(/\s+/).filter(Boolean).slice(0, 6);
+  if (stateCode && q.length > 2) where.push(eq(directoryVendors.state, stateCode));
+  for (const token of tokens) {
+    where.push(sql`${directoryVendors.searchText} like ${`%${token.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}`);
+  }
+  if (opts.codes?.length) where.push(sql`${directoryVendors.productCodes} @> ${JSON.stringify(opts.codes)}::jsonb`);
+  if (opts.organic) where.push(sql`(${directoryVendors.farm}->>'certifiedOrganic' = 'true' or ${directoryVendors.farm}->>'organic' = 'true')`);
+  if (opts.bbox) {
+    const [west, south, east, north] = opts.bbox;
+    where.push(gte(directoryVendors.lat, south), lte(directoryVendors.lat, north), gte(directoryVendors.lon, west), lte(directoryVendors.lon, east));
+  }
+  const located = finite(opts.lat) && finite(opts.lon);
+  const cos = located ? Math.max(0.1, Math.cos(((opts.lat as number) * Math.PI) / 180)) : 1;
+  const d2 = located
+    ? sql`(power(${directoryVendors.lat} - ${opts.lat}, 2) + power((${directoryVendors.lon} - ${opts.lon}) * ${cos}, 2))`
+    : null;
+  const nameMatch = tokens.length ? sql`(case when lower(${directoryVendors.name}) like ${`%${tokens.join(' ').replace(/[\\%_]/g, (c) => `\\${c}`)}%`} then 0 else 1 end)` : null;
+  return { where: and(...where), d2, nameMatch, hasQuery: tokens.length > 0 };
+}
+
+/**
+ * Search the listed vendors: words match the name, town, type and product
+ * names; a position orders by distance; a box limits to a map view.
+ */
+export async function searchDirectoryVendors(opts: VendorSearchOptions): Promise<VendorSearchResult> {
+  const { where, d2, nameMatch, hasQuery } = searchParts(opts);
+  const limit = Math.min(MAX_SEARCH_LIMIT, Math.max(1, Math.floor(opts.limit ?? VENDORS_PER_PAGE)));
+  const offset = Math.min(20_000, Math.max(0, Math.floor(opts.offset ?? 0)));
+  const r2 = (NEAR_VENDOR_KM / KM_PER_LAT_DEGREE) ** 2;
+  const products = sql`jsonb_array_length(${directoryVendors.products})`;
+
+  const sort = opts.sort ?? 'recommended';
+  const order =
+    sort === 'name'
+      ? [sql`lower(${directoryVendors.name})`, asc(directoryVendors.slug)]
+      : sort === 'distance' && d2
+        ? [sql`${d2} asc nulls last`, asc(directoryVendors.slug)]
+        : d2 && hasQuery
+          ? // Best match: the name first, then whatever is closest.
+            [sql`${nameMatch}`, sql`${d2} asc nulls last`, asc(directoryVendors.slug)]
+          : d2
+            ? // The reader's area first, and inside it the fullest listings.
+              [
+                sql`(case when ${d2} <= ${r2} then 0 else 1 end)`,
+                sql`(case when ${d2} <= ${r2} then -(${richness}) else 0 end)`,
+                // Then the close band (about 15 miles) before the rest, fuller listings first in each.
+                sql`(case when ${d2} <= ${r2 / 10} then 0 else 1 end)`,
+                sql`(case when ${d2} <= ${r2} then -least(${products}, 8) else 0 end)`,
+                sql`${d2} asc nulls last`,
+                asc(directoryVendors.slug),
+              ]
+            : [...(nameMatch ? [sql`${nameMatch}`] : []), sql`${richness} desc`, sql`${products} desc`, asc(directoryVendors.slug)];
+
+  const db = getDb();
+  const [rows, counts] = await Promise.all([
+    db
+      .select({ ...cardColumns(), lat: directoryVendors.lat, lon: directoryVendors.lon })
+      .from(directoryVendors)
+      .where(where)
+      .orderBy(...order)
+      .offset(offset)
+      .limit(limit),
+    db
+      .select({
+        total: count(),
+        near: d2 ? sql<number>`count(*) filter (where ${d2} <= ${r2})` : sql<number>`0`,
+      })
+      .from(directoryVendors)
+      .where(where),
+  ]);
+
+  return {
+    total: Number(counts[0]?.total ?? 0),
+    near: Number(counts[0]?.near ?? 0),
+    vendors: rows.map((row) => ({
+      ...toCard(row as CardRow),
+      distanceKm:
+        finite(opts.lat) && finite(opts.lon) && row.lat !== null && row.lon !== null
+          ? haversineKm(opts.lat, opts.lon, Number(row.lat), Number(row.lon))
+          : null,
+    })),
+  };
+}
+
+/** One dot on the vendor map: slug, name, latitude, longitude. */
+export type VendorPoint = [slug: string, name: string, lat: number, lon: number];
+
+export const VENDOR_POINTS_PER_PART = 20_000;
+
+/**
+ * Map dots. With no search or filter it pages through every located listing
+ * (`part` 0, 1, 2...); with one it returns up to 5,000 matches.
+ */
+export async function getDirectoryVendorPoints(opts: VendorSearchOptions & { part?: number }): Promise<VendorPoint[]> {
+  const { where } = searchParts({ ...opts, bbox: undefined });
+  const filtered = Boolean(opts.q?.trim() || opts.codes?.length || opts.organic);
+  const rows = await getDb()
+    .select({ slug: directoryVendors.slug, name: directoryVendors.name, lat: directoryVendors.lat, lon: directoryVendors.lon })
+    .from(directoryVendors)
+    .where(and(where, sql`${directoryVendors.lat} is not null`, sql`${directoryVendors.lon} is not null`))
+    .orderBy(asc(directoryVendors.slug))
+    .offset(filtered ? 0 : Math.max(0, Math.floor(opts.part ?? 0)) * VENDOR_POINTS_PER_PART)
+    .limit(filtered ? 5000 : VENDOR_POINTS_PER_PART);
+  return rows.map((r) => [r.slug, r.name, Math.round(Number(r.lat) * 1e4) / 1e4, Math.round(Number(r.lon) * 1e4) / 1e4]);
 }

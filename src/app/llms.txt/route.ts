@@ -56,6 +56,7 @@ export async function GET(): Promise<Response> {
     '## Directory',
     '',
     `- [Browse all markets](${absoluteUrl('/markets')}): searchable, filterable index of every market, with a map view`,
+    `- [Farmers market vendors](${absoluteUrl('/vendors')}): searchable directory of farms, bakers and makers who sell at markets, with a map view and a page per state`,
     `- [Year-round markets](${absoluteUrl('/markets/year-round')}): markets that stay open through winter, by state and city`,
     `- [Markets that accept SNAP/EBT](${absoluteUrl('/markets/snap-ebt')}): every market that takes SNAP, WIC or FMNP benefits, by state`,
     `- [Markets with online ordering](${absoluteUrl('/markets/online')}): markets offering online ordering, delivery or CSA shares`,

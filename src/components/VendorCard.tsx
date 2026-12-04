@@ -47,16 +47,17 @@ function list(words: string[]): string {
  * is in season this month. A compact row on phones, a card from `sm` up. The
  * whole thing is one link to the vendor's page.
  */
-export function VendorCard({ vendor }: { vendor: VendorCardData }) {
+export function VendorCard({ vendor, row = false }: { vendor: VendorCardData & { distanceKm?: number | null }; /** Always the compact row, e.g. beside a map. */ row?: boolean }) {
   const name = clean(vendor.name);
   const sells = vendorSellsLine([], vendor.productNames, 4) || vendorSellsLine(vendor.productCodes, [], 4) || clean(vendor.vendorType ?? '');
   const more = vendor.productCount - Math.min(vendor.productNames.length, 4);
   const codes = vendor.productCodes.filter((code) => labels[code]);
+  const miles = typeof vendor.distanceKm === 'number' ? Math.max(1, Math.round(vendor.distanceKm * 0.621371)) : null;
   const inSeason = list(vendor.inSeason.map((n) => clean(n)).filter(Boolean));
 
   return (
-    <article className="group relative flex h-full overflow-hidden rounded-2xl border border-zinc-200 bg-white transition-shadow hover:shadow-md sm:flex-col dark:border-zinc-800 dark:bg-zinc-900">
-      <div className={cn('relative w-28 shrink-0 sm:aspect-[4/3] sm:w-auto', vendor.cover ? 'bg-zinc-100 dark:bg-zinc-800' : (TILE[codes[0] ?? ''] ?? TILE_DEFAULT))}>
+    <article className={cn('group relative flex h-full overflow-hidden rounded-2xl border border-zinc-200 bg-white transition-shadow hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900', !row && 'sm:flex-col')}>
+      <div className={cn('relative w-28 shrink-0', !row && 'sm:aspect-[4/3] sm:w-auto', vendor.cover ? 'bg-zinc-100 dark:bg-zinc-800' : (TILE[codes[0] ?? ''] ?? TILE_DEFAULT))}>
         {vendor.cover ? (
           <Image
             src={vendor.cover.url}
@@ -67,7 +68,7 @@ export function VendorCard({ vendor }: { vendor: VendorCardData }) {
           />
         ) : (
           <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-            <span className="text-3xl font-semibold tracking-tight sm:text-5xl">{initials(name)}</span>
+            <span className={cn('text-3xl font-semibold tracking-tight', !row && 'sm:text-5xl')}>{initials(name)}</span>
             <span className="flex gap-2 opacity-80">
               {(codes.length ? codes.slice(0, 3) : ['']).map((code) => (
                 <ProductCodeIcon key={code} code={code} className="size-4 sm:size-5" strokeWidth={1.75} />
@@ -76,7 +77,7 @@ export function VendorCard({ vendor }: { vendor: VendorCardData }) {
           </div>
         )}
         {vendor.photoCount > 1 && (
-          <span className="absolute right-2 bottom-2 hidden items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-medium text-white sm:inline-flex">
+          <span className={cn('absolute right-2 bottom-2 hidden items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-medium text-white', !row && 'sm:inline-flex')}>
             <Camera aria-hidden="true" className="size-3" />
             {vendor.photoCount}
           </span>
@@ -88,10 +89,10 @@ export function VendorCard({ vendor }: { vendor: VendorCardData }) {
             {name}
           </Link>
         </h3>
-        {vendor.place && (
+        {(vendor.place || miles !== null) && (
           <p className="inline-flex items-center gap-1 text-sm text-zinc-600 dark:text-zinc-400">
             <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
-            {vendor.place}
+            <span className="truncate">{[vendor.place, miles !== null ? `${miles.toLocaleString()} mi away` : ''].filter(Boolean).join(' · ')}</span>
           </p>
         )}
         {inSeason && (
@@ -107,7 +108,7 @@ export function VendorCard({ vendor }: { vendor: VendorCardData }) {
           </p>
         )}
         {(codes.length > 0 || vendor.organic || vendor.isFarm) && (
-          <ul className="mt-auto hidden flex-wrap gap-1.5 pt-1.5 sm:flex">
+          <ul className={cn('mt-auto hidden flex-wrap gap-1.5 pt-1.5', !row && 'sm:flex')}>
             {codes.slice(0, 4).map((code) => {
               const ChipIcon = productCodeIcon(code);
               return (

@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import { VendorGrid } from '@/components/VendorCard';
+import { VendorsExplorer } from '@/components/VendorsExplorer';
 import { VendorStateList } from '@/components/VendorStateList';
-import { countListedDirectoryVendors, getDirectoryStateSummaries, getFeaturedDirectoryVendors } from '@/lib/directoryVendors';
+import { countListedDirectoryVendors, getDirectoryStateSummaries } from '@/lib/directoryVendors';
 import { jsonLdHtml } from '@/lib/jsonLd';
 import { absoluteUrl } from '@/lib/site';
 import { SITE_FRAME } from '@/lib/ui';
 
 const TITLE = 'Farmers market vendors';
-const DESCRIPTION = 'Farms, bakers and makers who sell at farmers markets: what they grow and make, when it is in season, and where to find them.';
+const DESCRIPTION = 'Search farms, bakers and makers who sell at farmers markets by name, town or product, see who is closest to you, and browse them on a map.';
 
 export const revalidate = 86400;
 
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 };
 
 export default async function VendorsIndexPage() {
-  const [featured, states, total] = await Promise.all([getFeaturedDirectoryVendors(24), getDirectoryStateSummaries(), countListedDirectoryVendors()]);
+  const [states, total] = await Promise.all([getDirectoryStateSummaries(), countListedDirectoryVendors()]);
 
   const schema = {
     '@context': 'https://schema.org',
@@ -29,16 +29,7 @@ export default async function VendorsIndexPage() {
     name: TITLE,
     url: absoluteUrl('/vendors'),
     description: DESCRIPTION,
-    mainEntity: {
-      '@type': 'ItemList',
-      numberOfItems: featured.length,
-      itemListElement: featured.map((vendor, index) => ({
-        '@type': 'ListItem',
-        position: index + 1,
-        url: absoluteUrl(`/vendors/${vendor.slug}`),
-        name: vendor.name,
-      })),
-    },
+    numberOfItems: total,
   };
 
   return (
@@ -61,16 +52,7 @@ export default async function VendorsIndexPage() {
         </div>
       </section>
 
-      {featured.length > 0 && (
-        <section aria-labelledby="featured-vendors-heading" className="w-full py-8">
-          <div className={SITE_FRAME}>
-            <h2 id="featured-vendors-heading" className="mb-4 text-xl font-bold tracking-tight sm:text-2xl">
-              Vendors to meet
-            </h2>
-            <VendorGrid vendors={featured} />
-          </div>
-        </section>
-      )}
+      <VendorsExplorer />
 
       <VendorStateList states={states} />
     </>
