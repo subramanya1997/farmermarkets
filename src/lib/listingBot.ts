@@ -16,7 +16,7 @@ import { isIP } from 'node:net';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { put } from '@vercel/blob';
 import { dbSchema, getDb } from '@/db';
-import { marketFromRaw, marketService, type FarmerMarket, type RawMarketData } from '@/app/api/markets/data';
+import { forgetAddedMarkets, marketFromRaw, marketService, type FarmerMarket, type RawMarketData } from '@/app/api/markets/data';
 import type { BotIdentity } from './botAuth';
 import {
   MAX_PHOTOS_PER_MARKET,
@@ -220,7 +220,10 @@ export async function searchBotMarkets(input: { q?: string; city?: string; state
     marketService.getBotMarkets(),
     getRuntimeRedirects(),
   ]);
-  let markets = [...dataset, ...created];
+  // The list already holds the bot's markets; `created` has them with their
+  // organizer layer and is never a minute behind, so those copies win.
+  const createdSlugs = new Set(created.map((market) => market.slug));
+  let markets = [...dataset.filter((market) => !createdSlugs.has(market.slug)), ...created];
   if (input.state) {
     const state = normalized(await stateName(input.state));
     markets = markets.filter((market) => normalized(market.state) === state);
@@ -673,6 +676,7 @@ export async function createBotMarket(
     upsertOverride(id, parsed.edits, ctx.identity.actor, now),
     auditRow({ id, slug, name }, 'market_create', ctx, { record, sections, changes: diff }, 'applied', now),
   ]);
+  forgetAddedMarkets();
   await revalidateMarket(slug);
   return { ok: true, changed: true, dry_run: false, changes: diff, audit_id: audit[0]?.id ?? null, ...result };
 }

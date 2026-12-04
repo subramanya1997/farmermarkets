@@ -248,8 +248,18 @@ Also takes `phone`, `description`, `payments`, `location_description`,
   (`"created": false`).
 - `timezone` lets the page say "Open now".
 - The page is live at once at `url`, and `claim_url` works for organizer
-  access (`POST /api/bot/organizer-access`). It is not on the city page or in
-  the sitemap until the next data refresh folds it into the dataset.
+  access (`POST /api/bot/organizer-access`). No build or deploy is needed.
+- It is listed like any other market: on its city page and state page, in
+  search and the explorer, in nearby markets and in the sitemap. The city and
+  state pages refresh with the call; search and the sitemap catch up within a
+  minute or their next refresh.
+- Send `city` and `state` as they appear on the site (`GET
+  /api/bot/markets/search` shows them). A market in a city that has no city
+  page yet is listed on its state page until the next data build gives the
+  city a page; a state the site does not know leaves the market on its own
+  page only.
+- Send `lat` and `lng` when you have them: the map pin, distance sorting and
+  nearby markets need them.
 
 ## Merge a duplicate
 

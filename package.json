@@ -44,7 +44,7 @@
     "test:enrichment-merge": "bun test src/app/api/markets/data.test.ts",
     "test:website-audit": "node --test scripts/lib/website-audit.test.mjs scripts/lib/website-detail-audit.test.mjs scripts/lib/rich-enrichment-validation.test.mjs scripts/promote-website-audit.test.mjs",
     "test:indexnow": "node --test scripts/indexnow-ping.test.mjs",
-    "test:geo": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/build-geo-index.test.mjs",
+    "test:geo": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/build-geo-index.test.mjs src/lib/geoOverlay.test.ts",
     "test:market-routes": "node scripts/check-market-routes.mjs",
     "test:topic-routes": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/check-topic-pages.mjs",
     "test:popup": "node --test --experimental-strip-types src/components/leafletPopupHtml.test.ts",

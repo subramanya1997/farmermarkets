@@ -716,6 +716,42 @@ function loadMarketsData(): Promise<FarmerMarket[]> {
 }
 
 /**
+ * Markets the listing bot created (src/lib/botMarkets.ts), as base records
+ * like the dataset's: the organizer layer is applied where lists and pages
+ * apply it. Kept for a minute so the explorer does not query on every search;
+ * `forgetAddedMarkets` drops it after a write. No database means none.
+ */
+const ADDED_TTL_MS = 60_000;
+let addedMarkets: { at: number; markets: Promise<FarmerMarket[]> } | null = null;
+
+export function forgetAddedMarkets() {
+  addedMarkets = null;
+}
+
+function loadAddedMarkets(): Promise<FarmerMarket[]> {
+  if (!addedMarkets || Date.now() - addedMarkets.at > ADDED_TTL_MS) {
+    addedMarkets = {
+      at: Date.now(),
+      markets: import('@/lib/botMarkets')
+        .then(({ listedBotMarketRecords }) => listedBotMarketRecords())
+        .then((records) => records.map(marketFromRaw))
+        .catch((error) => {
+          if (process.env.NODE_ENV !== 'test') console.error('Bot markets unavailable:', error);
+          return [];
+        }),
+    };
+  }
+  return addedMarkets.markets;
+}
+
+/** The dataset plus the markets added at runtime: everything a list, search or sitemap should show. */
+async function loadListedMarkets(): Promise<FarmerMarket[]> {
+  const [dataset, added, slugs] = await Promise.all([loadMarketsData(), loadAddedMarkets(), getSlugIndex()]);
+  const fresh = added.filter((market) => market.slug && !slugs.has(market.slug));
+  return fresh.length ? [...dataset, ...fresh] : dataset;
+}
+
+/**
  * Slug → record map, so `getMarketBySlug` is O(1) instead of a linear scan over
  * 8,800+ records on every detail-page render. Built lazily from the memoized
  * dataset and reset whenever the dataset itself has to be reloaded.
@@ -860,8 +896,9 @@ export const marketService = {
     return map.get(id) ?? null;
   },
 
+  // Every listed market: the dataset and the ones the listing bot added.
   getAllMarkets: async () => {
-    return await loadMarketsData();
+    return await loadListedMarkets();
   },
 
   // Get all markets with optional filtering
@@ -885,7 +922,7 @@ export const marketService = {
     } = options;
     const page = normalizePositiveInteger(rawPage, DEFAULT_PAGE);
     const limit = normalizePositiveInteger(rawLimit, DEFAULT_LIMIT, MAX_LIMIT);
-    const markets = await loadMarketsData();
+    const markets = await loadListedMarkets();
 
     // Apply filters
     let filteredMarkets = markets;

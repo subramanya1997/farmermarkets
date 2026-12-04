@@ -9,13 +9,15 @@
  * during the build — keeps state and city page generation to a single 1.3 MB
  * parse per server process.
  *
- * Nothing is wired into a page yet; this is the interface the state and city
- * routes consume.
+ * Markets the listing bot created at runtime are placed on top of the file
+ * (geoOverlay.ts), so a new market shows on its city and state pages without
+ * a rebuild. Every reader here goes through that overlay.
  */
 
 import 'server-only';
 import { promises as fs } from 'fs';
 import path from 'path';
+import { placeAddedMarkets, type AddedPlacement } from './geoOverlay';
 
 export interface GeoCity {
   /** Display name — the most common spelling in the source data. */
@@ -73,8 +75,7 @@ async function readGeoIndex(): Promise<GeoIndex> {
   return parsed;
 }
 
-/** The whole index. */
-export function getGeoIndex(): Promise<GeoIndex> {
+function getBaseGeoIndex(): Promise<GeoIndex> {
   if (!geoIndexPromise) {
     geoIndexPromise = readGeoIndex().catch((error) => {
       geoIndexPromise = null;
@@ -85,7 +86,39 @@ export function getGeoIndex(): Promise<GeoIndex> {
   return geoIndexPromise;
 }
 
-let stateLookupPromise: Promise<Map<string, GeoState>> | null = null;
+/** Bot-created markets to place, or none when the database is not there. */
+async function addedPlacements(): Promise<AddedPlacement[]> {
+  try {
+    const { listedBotMarketRecords } = await import('./botMarkets');
+    return (await listedBotMarketRecords()).map((record) => ({
+      slug: record.slug ?? '',
+      city: record.location?.city,
+      state: record.location?.state,
+      countryCode: record.country_code,
+    }));
+  } catch (error) {
+    if (process.env.NODE_ENV !== 'test') console.error('Geo index: bot markets unavailable:', error);
+    return [];
+  }
+}
+
+/**
+ * The overlaid index for the current set of added markets. Rebuilt only when
+ * that set changes; the base index is used as is when there are none.
+ */
+let overlay: { key: string; index: GeoIndex } | null = null;
+
+/** The whole index, with markets added at runtime placed in it. */
+export async function getGeoIndex(): Promise<GeoIndex> {
+  const [base, added] = await Promise.all([getBaseGeoIndex(), addedPlacements()]);
+  if (added.length === 0) return base;
+  const key = JSON.stringify(added);
+  if (overlay?.key !== key) overlay = { key, index: placeAddedMarkets(base, added) };
+  return overlay.index;
+}
+
+/** Lookups are derived once per index object, so they follow the overlay. */
+const stateLookups = new WeakMap<GeoIndex, Map<string, GeoState>>();
 
 /**
  * Lookup by state code *and* by slug, so a route can resolve both `ny` and
@@ -94,24 +127,18 @@ let stateLookupPromise: Promise<Map<string, GeoState>> | null = null;
  * (the code 308s to it); the code lookup is what lets the retired
  * `/markets/state/{slug}` URLs find their target.
  */
-function getStateLookup(): Promise<Map<string, GeoState>> {
-  if (!stateLookupPromise) {
-    stateLookupPromise = getGeoIndex()
-      .then((index) => {
-        const lookup = new Map<string, GeoState>();
-        for (const state of index.states) {
-          if (state.code) lookup.set(state.code.toLowerCase(), state);
-          if (!lookup.has(state.slug)) lookup.set(state.slug, state);
-        }
-        return lookup;
-      })
-      .catch((error) => {
-        stateLookupPromise = null;
-        throw error;
-      });
+async function getStateLookup(): Promise<Map<string, GeoState>> {
+  const index = await getGeoIndex();
+  let lookup = stateLookups.get(index);
+  if (!lookup) {
+    lookup = new Map<string, GeoState>();
+    for (const state of index.states) {
+      if (state.code) lookup.set(state.code.toLowerCase(), state);
+      if (!lookup.has(state.slug)) lookup.set(state.slug, state);
+    }
+    stateLookups.set(index, lookup);
   }
-
-  return stateLookupPromise;
+  return lookup;
 }
 
 /** One state by its 2-letter code or its slug; null when it is not in the index. */
@@ -135,39 +162,33 @@ export interface MarketPlacement {
   city: GeoCity;
 }
 
-let placementLookupPromise: Promise<Map<string, MarketPlacement>> | null = null;
+const placementLookups = new WeakMap<GeoIndex, Map<string, MarketPlacement>>();
 
 /**
  * Reverse index: market slug → the city that holds it.
  *
  * The forward index lists market slugs per city, so answering "which city page
  * does this market belong on?" from it would mean scanning 4,870 cities on
- * every one of the 8,807 market pages. Inverting it once per server process
+ * every one of the 8,807 market pages. Inverting it once per index
  * (8,807 entries) turns that into a map lookup.
  */
-function getPlacementLookup(): Promise<Map<string, MarketPlacement>> {
-  if (!placementLookupPromise) {
-    placementLookupPromise = getGeoIndex()
-      .then((index) => {
-        const lookup = new Map<string, MarketPlacement>();
-        for (const state of index.states) {
-          for (const city of state.cities) {
-            for (const slug of city.market_slugs) {
-              // A slug is placed exactly once by the builder; first write wins
-              // if a data refresh ever breaks that invariant.
-              if (!lookup.has(slug)) lookup.set(slug, { state, city });
-            }
-          }
+async function getPlacementLookup(): Promise<Map<string, MarketPlacement>> {
+  const index = await getGeoIndex();
+  let lookup = placementLookups.get(index);
+  if (!lookup) {
+    lookup = new Map<string, MarketPlacement>();
+    for (const state of index.states) {
+      for (const city of state.cities) {
+        for (const slug of city.market_slugs) {
+          // A slug is placed exactly once by the builder; first write wins
+          // if a data refresh ever breaks that invariant.
+          if (!lookup.has(slug)) lookup.set(slug, { state, city });
         }
-        return lookup;
-      })
-      .catch((error) => {
-        placementLookupPromise = null;
-        throw error;
-      });
+      }
+    }
+    placementLookups.set(index, lookup);
   }
-
-  return placementLookupPromise;
+  return lookup;
 }
 
 /**
