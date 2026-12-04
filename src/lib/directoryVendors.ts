@@ -15,6 +15,7 @@ import { and, asc, count, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { directoryVendors } from '@/db/schema';
 import { haversineKm, provinceFullName, stateFullName, toSlug } from './geo';
+import { MONTHS } from './directoryVendorRules';
 import type {
   DirectoryFarm,
   DirectoryPhoto,
@@ -329,6 +330,8 @@ export interface VendorCardData {
   photoCount: number;
   organic: boolean;
   isFarm: boolean;
+  /** Things that grow (produce, fruit, flowers, plants) in season this month, not the all-year ones; up to three. */
+  inSeason: string[];
 }
 
 export const VENDORS_PER_PAGE = 48;
@@ -336,7 +339,10 @@ export const VENDORS_PER_PAGE = 48;
 /** Listed: not taken down, and not already moved to an owner's own page. */
 const listed = () => and(isNull(directoryVendors.hiddenAt), isNull(directoryVendors.claimedVendorId));
 
-const cardColumns = {
+/** This month as 'jan'..'dec'. Pages are cached for a day, so it is right to within a day. */
+const thisMonth = () => MONTHS[new Date().getUTCMonth()];
+
+const cardColumns = () => ({
   slug: directoryVendors.slug,
   name: directoryVendors.name,
   city: directoryVendors.city,
@@ -348,7 +354,14 @@ const cardColumns = {
   cover: sql<unknown>`${directoryVendors.photos}->0`.as('cover'),
   photoCount: sql<number>`jsonb_array_length(${directoryVendors.photos})`.as('photo_count'),
   farm: directoryVendors.farm,
-};
+  inSeason: sql<unknown>`(select coalesce(jsonb_agg(n), '[]'::jsonb) from (
+      select p->'name' n from jsonb_array_elements(${directoryVendors.products}) p
+       where jsonb_typeof(p->'months') = 'array'
+         and jsonb_array_length(p->'months') < 12
+         and p->>'category' ~* '(vegetable|herb|fruit|berr|flower|nursery|nut)'
+         and exists (select 1 from jsonb_array_elements_text(p->'months') m where lower(m) = ${thisMonth()})
+       limit 3) s)`.as('in_season'),
+});
 
 /** Richest first: photos, then a full listing, then the most products. */
 const richness = sql`(case when jsonb_array_length(${directoryVendors.photos}) > 0 then 2 else 0 end) + (case when ${directoryVendors.indexable} then 1 else 0 end)`;
@@ -365,6 +378,7 @@ type CardRow = {
   cover: unknown;
   photoCount: number;
   farm: unknown;
+  inSeason: unknown;
 };
 
 function toCard(row: CardRow): VendorCardData {
@@ -382,6 +396,7 @@ function toCard(row: CardRow): VendorCardData {
     photoCount: Number(row.photoCount) || 0,
     organic: Boolean(farm.certifiedOrganic || farm.organic),
     isFarm: Boolean(farm.isFarm),
+    inSeason: asArray<unknown>(row.inSeason).filter((n): n is string => typeof n === 'string'),
   };
 }
 
@@ -395,7 +410,7 @@ export async function getFeaturedDirectoryVendors(limit = 24): Promise<VendorCar
   try {
     const ranked = getDb()
       .select({
-        ...cardColumns,
+        ...cardColumns(),
         richness: sql<number>`${richness}`.as('richness'),
         rank: sql<number>`row_number() over (partition by ${directoryVendors.state} order by ${richness} desc, jsonb_array_length(${directoryVendors.products}) desc, ${directoryVendors.slug})`.as('rank'),
       })
@@ -457,7 +472,7 @@ export const getDirectoryStateSummaries = cache(async (): Promise<DirectoryState
 export async function getDirectoryVendorsInState(code: string, page: number): Promise<VendorCardData[]> {
   try {
     const rows = await getDb()
-      .select(cardColumns)
+      .select(cardColumns())
       .from(directoryVendors)
       .where(and(listed(), eq(directoryVendors.state, code)))
       .orderBy(sql`${richness} desc`, sql`jsonb_array_length(${directoryVendors.products}) desc`, asc(directoryVendors.slug))
