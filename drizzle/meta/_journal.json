@@ -71,6 +71,13 @@
       "when": 1795216861440,
       "tag": "0009_listing_bot",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796365265025,
+      "tag": "0010_directory_vendors",
+      "breakpoints": true
     }
   ]
 }

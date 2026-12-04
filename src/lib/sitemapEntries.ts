@@ -44,6 +44,7 @@ import { shownMarketPhotos } from './marketPhotos';
 import { SITE_URL } from './site';
 import { isMarketAlias } from './marketAliases';
 import { getPublishedVendors } from './vendorLayer';
+import { countIndexableDirectoryVendors, getDirectoryStateSummaries, getIndexableDirectoryVendors } from './directoryVendors';
 
 /**
  * URLs per chunk. The sitemap protocol caps a file at 50,000 URLs / 50 MB;
@@ -222,10 +223,38 @@ export function getSitemapEntries(): Promise<SitemapEntry[]> {
   return entriesPromise;
 }
 
-/** How many chunk files the index references. */
-export async function getSitemapChunkCount(): Promise<number> {
+/** Chunks holding the in-memory entries above. */
+async function mainChunkCount(): Promise<number> {
   const entries = await getSitemapEntries();
   return Math.max(1, Math.ceil(entries.length / SITEMAP_CHUNK_SIZE));
+}
+
+/**
+ * How many chunk files the index references: the site's own pages, then
+ * imported vendor listings (src/lib/directoryVendors.ts) in chunks of their
+ * own, paged from the database. Only listings rich enough to index are
+ * listed, the same rule their pages use for noindex.
+ */
+export async function getSitemapChunkCount(): Promise<number> {
+  const [main, listings] = await Promise.all([mainChunkCount(), countIndexableDirectoryVendors()]);
+  return main + Math.ceil(listings / SITEMAP_CHUNK_SIZE);
+}
+
+async function directoryChunk(index: number): Promise<SitemapEntry[]> {
+  const rows = await getIndexableDirectoryVendors(index * SITEMAP_CHUNK_SIZE, SITEMAP_CHUNK_SIZE);
+  // The first vendor chunk also carries the vendor index and its state pages.
+  const hubs: SitemapEntry[] =
+    index === 0 && rows.length
+      ? [
+          { url: new URL('/vendors', SITE_URL).toString() },
+          ...(await getDirectoryStateSummaries()).map((state) => ({ url: new URL(state.href, SITE_URL).toString() })),
+        ]
+      : [];
+  return [...hubs, ...rows.map((row) => ({
+    url: new URL(`/vendors/${row.slug}`, SITE_URL).toString(),
+    lastModified: toIsoInstant(row.updatedAt),
+    ...(row.cover && /^https:\/\//.test(row.cover) ? { images: [row.cover] } : {}),
+  }))];
 }
 
 /**
@@ -235,6 +264,8 @@ export async function getSitemapChunkCount(): Promise<number> {
 export async function getSitemapChunk(id: number): Promise<SitemapEntry[]> {
   const entries = await getSitemapEntries();
   if (!Number.isInteger(id) || id < 0) return [];
+  const main = await mainChunkCount();
+  if (id >= main) return directoryChunk(id - main);
   const chunk = entries.slice(id * SITEMAP_CHUNK_SIZE, (id + 1) * SITEMAP_CHUNK_SIZE);
 
   // No database (local builds without one) means no layers: plain entries.

@@ -2,10 +2,13 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronRight, Inbox, Users } from 'lucide-react';
+import { ChevronRight, Globe, Inbox, MapPinned, Users } from 'lucide-react';
 import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
 import { marketVendorDesk, type DeskApplication } from '@/lib/vendors';
 import { attendanceLabel } from '@/lib/vendorRules';
+import { getOutreachVendors, type OutreachVendor } from '@/lib/directoryVendors';
+import { ProductIconBadge, productCodeIcon } from '@/components/ProductIcon';
+import { SocialIcon } from '@/components/SocialIconLinks';
 import { TimeAgo } from '@/components/admin/bits';
 import { FormAlert } from '@/components/organizer/auth/FormBits';
 import { ApplyLink } from '@/components/organizer/vendors/ApplyLink';
@@ -43,6 +46,9 @@ export default async function VendorDeskPage({
   if (!desk) notFound();
 
   const base = `/dashboard/markets/${market.slug}/vendors`;
+  const lat = market.location?.lat;
+  const lon = market.location?.lon;
+  const nearby = typeof lat === 'number' && typeof lon === 'number' ? await getOutreachVendors(lat, lon) : [];
   const pending = desk.applications.filter((row) => row.status === 'pending');
   const approved = desk.applications.filter((row) => row.status === 'approved');
   const denied = desk.applications.filter((row) => row.status === 'denied');
@@ -109,6 +115,8 @@ export default async function VendorDeskPage({
                 </ul>
               )}
             </section>
+
+            <NearbyOutreach vendors={nearby} />
 
             {denied.length > 0 ? (
               <section aria-labelledby="denied-vendors" className="flex flex-col gap-2">
@@ -207,5 +215,81 @@ function VendorRow({ application, href, quiet = false }: { application: DeskAppl
       </span>
       <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
     </Link>
+  );
+}
+
+const SOCIAL_NAMES: Record<string, string> = { facebook: 'Facebook', instagram: 'Instagram', x: 'X' };
+const OUTREACH_LINK =
+  'inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-sm font-medium text-green-700 hover:bg-green-50 dark:text-green-400 dark:hover:bg-green-950/40';
+
+/**
+ * Vendors based near the market, from the imported directory, so an
+ * organizer can reach out and send their application link. Distance only:
+ * none of them has applied.
+ */
+function NearbyOutreach({ vendors }: { vendors: OutreachVendor[] }) {
+  return (
+    <section aria-labelledby="nearby-vendors" className="flex flex-col gap-3">
+      <div>
+        <h2 id="nearby-vendors" className="text-base font-semibold tracking-tight">
+          Vendors near you <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{vendors.length}</span>
+        </h2>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          Farms and makers based within about 30 miles. Reach out on their site or socials and send your application link.
+        </p>
+      </div>
+      {vendors.length === 0 ? (
+        <EmptyState icon={<MapPinned aria-hidden="true" className="size-6" />} title="No vendors listed nearby yet">
+          As more vendors join Farmer Markets, the ones close to you show up here.
+        </EmptyState>
+      ) : (
+        <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+          {vendors.map((vendor) => {
+            const sells = productsLabel(vendor.productCodes) || vendor.vendorType || '';
+            const miles = Math.max(1, Math.round(vendor.distanceKm * 0.621371));
+            const links = [
+              ...(vendor.website ? [{ label: 'Website', href: vendor.website, platform: 'other' as const }] : []),
+              ...vendor.socialProfiles.map((s) => ({ label: SOCIAL_NAMES[s.platform] ?? 'Social', href: s.url, platform: s.platform })),
+            ];
+            return (
+              <li key={vendor.slug} className="flex gap-3 px-3 py-3 sm:px-4">
+                {vendor.cover ? (
+                  <VendorThumb url={vendor.cover.url} className="size-11 sm:size-12" />
+                ) : (
+                  <ProductIconBadge icon={productCodeIcon(vendor.productCodes[0] ?? '')} className="size-11 sm:size-12" />
+                )}
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <Link
+                    href={`/vendors/${vendor.slug}`}
+                    target="_blank"
+                    className="text-sm font-semibold break-words text-zinc-900 hover:underline dark:text-zinc-50"
+                  >
+                    {vendor.name}
+                  </Link>
+                  {sells ? <span className="text-sm break-words text-zinc-600 dark:text-zinc-400">{sells}</span> : null}
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {[vendor.place, `${miles} mi away`, vendor.claimed ? 'On Farmer Markets' : null].filter(Boolean).join(' · ')}
+                  </span>
+                  {links.length ? (
+                    <div className="-ml-2 mt-1 flex flex-wrap gap-x-1">
+                      {links.map((link) => (
+                        <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer nofollow" className={OUTREACH_LINK}>
+                          {link.platform === 'other' ? (
+                            <Globe aria-hidden="true" className="size-3.5" />
+                          ) : (
+                            <SocialIcon platform={link.platform} className="size-3.5" />
+                          )}
+                          {link.label}
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

@@ -33,6 +33,8 @@ import { MarketShopperUpdates } from "@/components/MarketShopperUpdates";
 import { getShopperUpdates } from "@/lib/marketUpdatesLayer";
 import { MarketSourceNote } from "@/components/MarketSourceNote";
 import { NearbyMarkets } from "@/components/NearbyMarkets";
+import { NearbyVendors } from "@/components/NearbyVendors";
+import { getNearbyDirectoryVendors } from "@/lib/directoryVendors";
 import { MarketTopicLinks } from "@/components/MarketTopicLinks";
 import { TrackedMarketClaimLink } from "@/components/TrackedMarketClaimLink";
 import { SITE_FRAME } from "@/lib/ui";
@@ -256,6 +258,8 @@ export default async function MarketDetailPage({
   // built once per server process (see src/lib/nearby.ts) — a per-page scan of
   // all 8,451 geocoded records would be 74M distance calls across the build.
   const nearby = await getNearbyMarkets(market);
+  // Listings based near the market (src/lib/directoryVendors.ts): distance only.
+  const nearbyVendors = hasCoordinates ? await getNearbyDirectoryVendors(latitude, longitude, 6) : [];
 
   // Publisher, dataset and fetch date for the 1,975 official records; null for
   // the legacy ones, which name no publisher to credit.
@@ -503,6 +507,7 @@ export default async function MarketDetailPage({
                   <MarketFacts market={market} analyticsProperties={analyticsProperties} omitTerms={coveredTerms} hasPlanCard={Boolean(planView)} />
                   <MarketOffers offers={offers} />
                   <MarketHighlights market={market} analyticsProperties={analyticsProperties} />
+                  <NearbyVendors vendors={nearbyVendors} marketName={displayName(market.name)} />
                   <MarketWinter answer={winterAnswer} yearRound={yearRoundNearby} />
 
                   {/* Answers in the words searchers type, in the HTML itself:

@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
+import { getDirectoryVendorBySlug, type DirectoryVendor } from '@/lib/directoryVendors';
+import { getNearbyMarkets, type NearbyMarket } from '@/lib/nearby';
+import { DirectoryVendorView, directorySummary } from './DirectoryVendorView';
 import { Globe, Mail, MapPin, Phone } from 'lucide-react';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { MarketPhotos } from '@/components/MarketPhotos';
@@ -93,10 +96,50 @@ function telHref(value: string): string | undefined {
   return digits.replace(/\D/g, '').length >= 7 ? `tel:${digits}` : undefined;
 }
 
+/**
+ * An imported listing for a slug no account vendor owns. Once its owner's
+ * own profile is live, the listing hands over to that page.
+ */
+async function loadListing(slug: string): Promise<{ listing: DirectoryVendor; markets: NearbyMarket[] } | { movedTo: string } | null> {
+  const listing = await getDirectoryVendorBySlug(slug);
+  if (!listing) return null;
+  if (listing.claimedVendorId) {
+    const { bySlug } = await getPublishedVendors().catch(() => ({ bySlug: new Map<string, PublishedVendor>() }));
+    const owner = [...bySlug.values()].find((v) => v.id === listing.claimedVendorId);
+    if (owner) return { movedTo: owner.slug };
+  }
+  const markets =
+    listing.lat !== null && listing.lon !== null
+      ? (await getNearbyMarkets({ slug: `vendor:${listing.slug}`, location: { lat: listing.lat, lon: listing.lon } }, 5).catch(() => [])).sort(
+          (a, b) => a.distanceKm - b.distanceKm,
+        )
+      : [];
+  return { listing, markets };
+}
+
+function listingMetadata(listing: DirectoryVendor, markets: NearbyMarket[]): Metadata {
+  const title = vendorTitle(listing.name);
+  const description = directorySummary(listing, markets);
+  const path = `/vendors/${listing.slug}`;
+  const cover = listing.photos[0];
+  const images = cover ? [{ url: cover.url, width: cover.width, height: cover.height, alt: clean(cover.alt) || clean(listing.name) }] : undefined;
+  return {
+    title: { absolute: title },
+    description,
+    alternates: { canonical: path },
+    // Thin listings render for people who follow a link, but stay out of search.
+    ...(listing.indexable ? {} : { robots: { index: false, follow: true } }),
+    openGraph: { title, description, url: path, type: 'profile', ...(images ? { images } : {}) },
+    twitter: { card: images ? 'summary_large_image' : 'summary', title, description, ...(images ? { images: [images[0].url] } : {}) },
+  };
+}
+
 export async function generateMetadata({ params }: VendorPageProps): Promise<Metadata> {
   const { slug } = await params;
   const vendor = await loadVendor(slug);
   if (!vendor) {
+    const found = await loadListing(slug);
+    if (found && 'listing' in found) return listingMetadata(found.listing, found.markets);
     return {
       title: 'Vendor Not Found',
       robots: { index: false, follow: false, googleBot: { index: false, follow: false } },
@@ -132,7 +175,12 @@ const CONTACT_LINK =
 export default async function VendorPage({ params }: VendorPageProps) {
   const { slug } = await params;
   const vendor = await loadVendor(slug);
-  if (!vendor) notFound();
+  if (!vendor) {
+    const found = await loadListing(slug);
+    if (!found) notFound();
+    if ('movedTo' in found) permanentRedirect(`/vendors/${found.movedTo}`);
+    return <DirectoryVendorView vendor={found.listing} nearbyMarkets={found.markets} />;
+  }
 
   const { profile } = vendor;
   const name = clean(profile.name);

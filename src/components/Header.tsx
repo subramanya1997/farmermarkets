@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type CSSProperties } from "react";
+import { useState, useSyncExternalStore, type CSSProperties } from "react";
 import {
   BookOpen,
   CalendarDays,
@@ -10,6 +10,7 @@ import {
   Clock,
   CreditCard,
   Info,
+  LayoutDashboard,
   LocateFixed,
   LogIn,
   MapPin,
@@ -18,6 +19,7 @@ import {
   ShoppingBag,
   Snowflake,
   Store,
+  Tractor,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -36,18 +38,33 @@ interface HeaderProps {
 // Discover lives in the footer's Site column: the homepage IS the discovery
 // experience, so a header link to /markets would be a duplicate.
 const DESKTOP_NAV = [
+  { name: "Vendors", href: "/vendors" },
   { name: "Blog", href: "/blog" },
   { name: "About", href: "/about" },
 ];
 
-// One static link for everyone: the header renders on static pages, so it
-// never looks up a session. Sign-in sends an organizer who is already signed
-// in straight on to their dashboard.
+// The header renders on static pages, so it never looks up a session. The
+// proxy keeps a readable `fm_signed_in` hint cookie in step with the session
+// cookie; with it the button reads "Dashboard" (which sends a vendor on to
+// /vendor). Without JS, or before the check runs, everyone sees "Log in",
+// and sign-in sends a signed-in visitor straight on anyway.
 const SIGN_IN_HREF = "/sign-in";
+const DASHBOARD_HREF = "/dashboard";
+
+const noSubscribe = () => () => {};
+
+function useSignedInHint(): boolean {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => /(?:^|;\s*)fm_signed_in=1(?:;|$)/.test(document.cookie),
+    () => false,
+  );
+}
 
 const MENU_NAV: { name: string; hint: string; href: string; icon: LucideIcon }[] = [
   { name: "Find a market", hint: "Search 9,000+ markets near you", href: "/", icon: MapPin },
   { name: "Blog", hint: "Guides for shopping, storing, selling", href: "/blog", icon: BookOpen },
+  { name: "Vendors", hint: "Farms, bakers and makers near you", href: "/vendors", icon: Tractor },
   { name: "For market operators", hint: "Claim or add your listing", href: "/for-market-operators", icon: Store },
   { name: "About", hint: "What this is and where the data comes from", href: "/about", icon: Info },
 ];
@@ -69,6 +86,8 @@ function rise(index: number): CSSProperties {
 export function Header({ states, topics }: HeaderProps) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
+  const signedIn = useSignedInHint();
+  const accountHref = signedIn ? DASHBOARD_HREF : SIGN_IN_HREF;
 
   const go = (destination: string) => {
     setIsOpen(false);
@@ -106,14 +125,14 @@ export function Header({ states, topics }: HeaderProps) {
               ))}
             </nav>
 
-            {/* Organizer log in, at every width. */}
+            {/* Log in, or Dashboard once signed in, at every width. */}
             <Link
-              href={SIGN_IN_HREF}
-              onClick={() => trackEvent("Navigation Selected", { destination: SIGN_IN_HREF, location: "header_log_in" })}
+              href={accountHref}
+              onClick={() => trackEvent("Navigation Selected", { destination: accountHref, location: "header_log_in" })}
               className="inline-flex h-9 items-center gap-1.5 rounded-md border border-green-700/30 px-3 text-sm font-medium text-green-800 transition-colors hover:bg-green-50 hover:text-green-900 dark:border-green-400/30 dark:text-green-300 dark:hover:bg-green-900/30"
             >
-              <LogIn aria-hidden="true" className="h-4 w-4" />
-              Log in
+              {signedIn ? <LayoutDashboard aria-hidden="true" className="h-4 w-4" /> : <LogIn aria-hidden="true" className="h-4 w-4" />}
+              {signedIn ? "Dashboard" : "Log in"}
             </Link>
 
             {/* Mobile menu */}

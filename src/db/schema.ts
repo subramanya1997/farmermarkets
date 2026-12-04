@@ -678,3 +678,66 @@ export const marketRedirects = pgTable(
   },
   (t) => [index('market_redirects_to_idx').on(t.toSlug)],
 );
+
+/* ------------------------------------------------------------------ *
+ * Directory vendors (src/lib/directoryVendors.ts)
+ *
+ * Vendors imported in bulk from an outside vendor directory
+ * (scripts/directory-vendors-import.mjs). Each one gets a public, unclaimed
+ * page at /vendors/<slug> and may show as a nearby vendor on market pages.
+ * Separate from `vendors`, which are businesses with their own account:
+ * when an owner claims a listing, `claimed_vendor_id` points at their
+ * account vendor and the listing hands over to it once that profile is live.
+ * ------------------------------------------------------------------ */
+
+export const directoryVendors = pgTable(
+  'directory_vendors',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Where the record came from, e.g. 'tap4vendors', and its id there. */
+    source: text('source').notNull(),
+    sourceId: text('source_id').notNull(),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    description: text('description'),
+    vendorType: text('vendor_type'),
+    yearEstablished: integer('year_established'),
+    city: text('city'),
+    state: text('state'),
+    zip: text('zip'),
+    country: text('country'),
+    lat: doublePrecision('lat'),
+    lon: doublePrecision('lon'),
+    /** True when the coordinates only place the vendor near its zip or city. */
+    locationApproximate: boolean('location_approximate').notNull().default(true),
+    website: text('website'),
+    /** `{ platform, url }[]`, same platforms as vendor profiles. */
+    socialProfiles: jsonb('social_profiles').notNull().default([]),
+    /** `{ name, category?, organic?, months? }[]`. */
+    products: jsonb('products').notNull().default([]),
+    /** Broad product codes (PRODUCT_CODES in src/lib/listingEdits.ts). */
+    productCodes: jsonb('product_codes').notNull().default([]),
+    /** `{ isFarm, certifiedOrganic, organic, acres }`. */
+    farm: jsonb('farm').notNull().default({}),
+    /** Re-hosted photos `{ url, pathname, width, height, alt }[]`, cover first. */
+    photos: jsonb('photos').notNull().default([]),
+    /** Original photo URLs still to copy, `{ url, alt }[]`; emptied once copied. */
+    pendingPhotos: jsonb('pending_photos').notNull().default([]),
+    photosSyncedAt: timestamp('photos_synced_at', { withTimezone: true }),
+    /** Rich enough for search engines (src/lib/directoryVendorRules.ts). */
+    indexable: boolean('indexable').notNull().default(false),
+    claimedVendorId: uuid('claimed_vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+    /** Set when an admin takes the listing down. */
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+    sourceUpdatedAt: timestamp('source_updated_at', { withTimezone: true }),
+    importedAt: timestamp('imported_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('directory_vendors_source_idx').on(t.source, t.sourceId),
+    uniqueIndex('directory_vendors_slug_idx').on(t.slug),
+    index('directory_vendors_geo_idx').on(t.lat, t.lon),
+    index('directory_vendors_indexable_idx').on(t.indexable, t.slug),
+    index('directory_vendors_claimed_idx').on(t.claimedVendorId),
+  ],
+);

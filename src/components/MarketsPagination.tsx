@@ -5,6 +5,9 @@ import { marketsPagePath } from '@/lib/marketsIndex';
 interface MarketsPaginationProps {
   page: number;
   totalPages: number;
+  /** Page URLs; the market index by default. */
+  pathFor?: (page: number) => string;
+  label?: string;
 }
 
 /**
@@ -42,14 +45,14 @@ const linkClass =
  * that is the whole point of the route split, so crawlers (and anyone with a
  * bookmark) can address page N directly.
  */
-export function MarketsPagination({ page, totalPages }: MarketsPaginationProps) {
+export function MarketsPagination({ page, totalPages, pathFor = marketsPagePath, label = 'Market index pagination' }: MarketsPaginationProps) {
   if (totalPages <= 1) return null;
 
   return (
-    <nav aria-label="Market index pagination" className="flex flex-col items-center gap-3 py-8">
+    <nav aria-label={label} className="flex flex-col items-center gap-3 py-8">
       <div className="flex flex-wrap items-center justify-center gap-2">
         {page > 1 ? (
-          <Link href={marketsPagePath(page - 1)} rel="prev" className={linkClass}>
+          <Link href={pathFor(page - 1)} rel="prev" className={linkClass}>
             ← Previous
           </Link>
         ) : (
@@ -72,14 +75,14 @@ export function MarketsPagination({ page, totalPages }: MarketsPaginationProps) 
               {value}
             </span>
           ) : (
-            <Link key={value} href={marketsPagePath(value)} className={linkClass}>
+            <Link key={value} href={pathFor(value)} className={linkClass}>
               {value}
             </Link>
           )
         )}
 
         {page < totalPages ? (
-          <Link href={marketsPagePath(page + 1)} rel="next" className={linkClass}>
+          <Link href={pathFor(page + 1)} rel="next" className={linkClass}>
             Next →
           </Link>
         ) : (

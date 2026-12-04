@@ -28,6 +28,25 @@ const SIGNED_IN_AREAS = /^\/(dashboard|admin|vendor)(\/|$)/;
 /** A market page or its claim/apply page: `/markets/<slug>[/claim|/apply]`. */
 const MARKET_PAGE = /^\/markets\/([a-z0-9-]{1,200})(\/(?:claim|apply))?$/;
 
+/**
+ * A readable hint for the header, which renders on static pages and never
+ * looks up a session: "1" while a session cookie exists, so it can offer
+ * "Dashboard" instead of "Log in". Says nothing about who; the dashboard
+ * still checks the real session. Only written when it is out of step.
+ */
+const SIGNED_IN_HINT = 'fm_signed_in';
+
+function withSignedInHint(request: NextRequest, response: NextResponse): NextResponse {
+  const signedIn = Boolean(getSessionCookie(request));
+  const hinted = request.cookies.get(SIGNED_IN_HINT)?.value === '1';
+  if (signedIn && !hinted) {
+    response.cookies.set(SIGNED_IN_HINT, '1', { path: '/', sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 60 * 60 * 24 * 30 });
+  } else if (!signedIn && hinted) {
+    response.cookies.delete(SIGNED_IN_HINT);
+  }
+  return response;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const normalized = pathname.toLowerCase().replace(/(?!^)\/+$/, '');
@@ -52,7 +71,7 @@ export async function proxy(request: NextRequest) {
       signIn.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
       return NextResponse.redirect(signIn, 307);
     }
-    return NextResponse.next();
+    return withSignedInHint(request, NextResponse.next());
   }
 
   // A plain URL, not `nextUrl.clone()`: NextURL remembers that the request

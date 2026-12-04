@@ -5,6 +5,7 @@ import { ArrowRight } from 'lucide-react';
 import { startVendorPreviewAction } from '@/app/(app)/vendor/actions';
 import { requireAdmin } from '@/lib/organizer';
 import { adminVendor } from '@/lib/vendors';
+import { claimedListingFor } from '@/lib/directoryClaims';
 import { attendanceLabel } from '@/lib/vendorRules';
 import { Fact, Facts, Muted, Panel, TimeAgo } from '@/components/admin/bits';
 import { formatDay, placeLabel } from '@/components/admin/format';
@@ -48,6 +49,7 @@ export default async function AdminVendorPage({
   const vendor = await adminVendor(id);
   if (!vendor) notFound();
 
+  const claimed = await claimedListingFor(vendor.id);
   const name = vendor.live?.name || vendor.proposed?.name || vendor.accountName || 'No name yet';
   const isLive = vendor.live !== null && !vendor.suspended;
   const status = vendorStatus({ state: vendor.state, live: isLive, suspended: vendor.suspended });
@@ -99,6 +101,15 @@ export default async function AdminVendorPage({
           </Fact>
           <Fact label="Status">{VENDOR_STATUS_LABELS[status]}</Fact>
           <Fact label="Source">{SOURCE_LABELS[vendor.source] ?? vendor.source}</Fact>
+          {claimed ? (
+            <Fact label="Claimed listing">
+              <Link href={`/vendors/${claimed.slug}`} className="text-green-700 underline-offset-2 hover:underline dark:text-green-400">
+                {claimed.name}
+              </Link>
+              {claimed.place ? <Muted>{` (${claimed.place})`}</Muted> : null}
+              <Muted> Check the email matches this business before approving.</Muted>
+            </Fact>
+          ) : null}
           <Fact label="Joined">
             <TimeAgo date={vendor.createdAt} />
           </Fact>
