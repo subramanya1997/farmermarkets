@@ -78,8 +78,11 @@ export async function generateStaticParams() {
 }
 
 /**
- * Absolute URL of this market's Open Graph card (`opengraph-image.tsx` in this
- * folder), used as the LocalBusiness JSON-LD `image`. Google requires an
+ * Absolute URL of this market's share card, used as the LocalBusiness JSON-LD
+ * `image`. It is the `card` route in this folder, which draws the same picture
+ * as `opengraph-image.tsx` at a fixed URL: the file convention's own URL gets
+ * a hash suffix inside the `(site)` route group, so it cannot be spelled out
+ * here (the plain `/opengraph-image` answered 404). Google requires an
  * `image` for LocalBusiness rich results, and the per-market card at least
  * names the place — the old value pointed every one of the 8,807 pages at the
  * same site-wide file.
@@ -90,7 +93,7 @@ export async function generateStaticParams() {
  * market's cover photo when it has one.
  */
 function marketImageUrl(slug: string): string {
-  return absoluteUrl(`/markets/${slug}/opengraph-image`);
+  return absoluteUrl(`/markets/${slug}/card`);
 }
 
 /** The photos with the cover (the card photo, see `pickCover`) moved to the front. */

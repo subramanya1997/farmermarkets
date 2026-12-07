@@ -119,7 +119,14 @@ function marketSlugRedirects() {
 const nextConfig: NextConfig = {
   generateBuildId: async () => hashAppSource(),
   async redirects() {
-    return [...geoPageRedirects(), ...marketSlugRedirects()];
+    return [
+      // The share card's old address, which market pages named in their
+      // JSON-LD until Dec 2026 and which 404'd once the page moved into the
+      // `(site)` route group. Search engines still hold it.
+      { source: "/markets/:slug/opengraph-image", destination: "/markets/:slug/card", permanent: true },
+      ...geoPageRedirects(),
+      ...marketSlugRedirects(),
+    ];
   },
   // PostHog is reached through a first-party path so ingestion survives
   // blockers that match posthog.com. The region follows NEXT_PUBLIC_POSTHOG_HOST.

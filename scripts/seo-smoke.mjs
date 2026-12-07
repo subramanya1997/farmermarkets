@@ -621,6 +621,41 @@ let homeTitle = '';
  */
 const publishedDateModified = new Map();
 
+/**
+ * Every image a page's JSON-LD names on our own site has to load. A market's
+ * share card answered 404 for three weeks in Nov 2026 with nothing failing,
+ * because only the page was fetched, never the image it pointed at. Images on
+ * other hosts (organizer photos in Blob storage) are left alone.
+ */
+async function assertSchemaImagesLoad(page, html) {
+  const paths = new Set();
+  for (const block of jsonLdBlocks(html)) {
+    for (const match of block.matchAll(/"(?:image|url|contentUrl)":"(https?:\/\/[^"]+)"/g)) {
+      let url;
+      try {
+        url = new URL(match[1]);
+      } catch {
+        continue;
+      }
+      if (/^(www\.)?farmermarkets\.app$/.test(url.hostname) && /\/(card|opengraph-image[^/]*)$/.test(url.pathname)) {
+        paths.add(url.pathname);
+      }
+    }
+  }
+  for (const path of paths) {
+    const response = await fetch(`${BASE_URL}${path}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      headers: { 'user-agent': 'farmermarkets-seo-smoke/1' },
+    });
+    await response.arrayBuffer();
+    check(page.path, `JSON-LD image ${path} loads`, () => {
+      assert.equal(response.status, 200, `expected 200, got ${response.status}`);
+      const type = response.headers.get('content-type') ?? '';
+      assert.ok(type.startsWith('image/'), `expected an image, got "${type}"`);
+    });
+  }
+}
+
 function assertPage(page, response) {
   const { path, kind } = page;
   const group = path;
@@ -847,6 +882,7 @@ if (!reachable) {
         // page is measured against.
         if (page.path === '/') homeTitle = titleOf(response.body);
         assertPage(page, response);
+        await assertSchemaImagesLoad(page, response.body);
       });
     }
 
