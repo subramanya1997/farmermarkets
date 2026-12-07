@@ -40,10 +40,7 @@ import { paymentLabels, plainFact, structuredScheduleLabels } from './marketFact
 import {
   displayName,
   marketDescription,
-  marketHours,
   marketSeasonLabel,
-  marketScheduleLabels,
-  marketWeekdays,
   weekdaysFromText,
   type MarketSeoRecord,
   type Weekday,
@@ -385,11 +382,6 @@ export function marketPaymentAccepted(market: MarketSchemaRecord): string[] | un
   return accepted.length ? accepted : undefined;
 }
 
-/** True when the record says anything at all about how it takes payment. */
-function hasPaymentData(market: MarketSchemaRecord): boolean {
-  return Boolean(marketPaymentAccepted(market)?.length);
-}
-
 /** Absolute http(s) URLs only: `social_media` also holds handles ("@abc"). */
 function absoluteUrls(values: (string | null | undefined)[]): string[] {
   const seen = new Set<string>();
@@ -488,29 +480,12 @@ export interface MarketFaq {
   answer: string;
 }
 
-/** The minimum number of answerable questions worth a FAQ section. */
-export const MIN_FAQ_COUNT = 2;
-
-function joinWithAnd(items: string[]): string {
-  if (items.length <= 1) return items[0] ?? '';
-  if (items.length === 2) return `${items[0]} and ${items[1]}`;
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
-
-/** "Saturdays" / "Saturdays and Sundays" / "every day of the week". */
-function weekdayPhrase(days: Weekday[]): string {
-  if (days.length === 7) return 'every day of the week';
-  return joinWithAnd(days.map((day) => `${day}s`));
-}
-
-/** The address as one readable line: "501 Foster St, Durham, NC 27701". */
-function addressLine(market: MarketSchemaRecord): string | undefined {
-  const location = resolveLocation(market);
-  const postalCode = clean(market.zip_code);
-  const region = [location.state, postalCode].filter(Boolean).join(' ');
-  const line = [location.street, location.city, region].filter(Boolean).join(', ');
-  return line || undefined;
-}
+/**
+ * The minimum number of answerable questions worth a FAQ section. It was 2
+ * while listing fields were read back as questions; every answer left is
+ * researched for the one market, and one of those is worth showing.
+ */
+export const MIN_FAQ_COUNT = 1;
 
 const FAQ_TOPIC_QUESTIONS: Record<FaqTopic, (name: string) => string> = {
   arrival: (name) => `What should I know before arriving at ${name}?`,
@@ -557,8 +532,6 @@ function titleWords(value: string): string {
 /** The most questions a page answers; the lowest-ranked ones are dropped. */
 export const MAX_FAQ_COUNT = 6;
 
-const ASSISTANCE_PAYMENT = /^(snap|ebt|wic|fmnp|sfmnp|p-ebt)\b|nutrition program|\bsnap\b|\bebt\b|\bwic\b|bucks|match|coupon|voucher|perks|veggie|fresh/i;
-
 /**
  * The questions this record can answer, most useful first, at most
  * `MAX_FAQ_COUNT` of them.
@@ -567,18 +540,24 @@ const ASSISTANCE_PAYMENT = /^(snap|ebt|wic|fmnp|sfmnp|p-ebt)\b|nutrition program
  * node, which is the only way to guarantee the markup quotes the page. A
  * question whose answer would be a shrug, or would only repeat another
  * answer, is not asked at all.
+ *
+ * Nor is a question the listing already answers a few lines up. Until
+ * December 2026 every page asked "Where is X located?", "What days is X
+ * open?", "Does X accept SNAP/EBT?" and "What payment methods does X accept?"
+ * and answered them by reading the address, schedule and payment fields back
+ * as sentences: the same four questions on 9,000 pages, saying nothing the
+ * page had not said. Google's November 2026 core update demoted the site for
+ * that kind of templated text. What is left comes from research on the one
+ * market (`first_party`): its published schedule, how benefits work there,
+ * parking, transit, pets, and the notes filed as `faq_facts`.
  */
 export function marketFaqs(market: MarketSchemaRecord, now = new Date()): MarketFaq[] {
   const name = displayName(market.name) || 'This market';
-  const days = marketWeekdays(market);
-  const hours = marketHours(market);
   const richSchedule = structuredScheduleLabels(market.first_party);
-  const legacySchedule = !hours ? marketScheduleLabels(market) : [];
   const richDated = Boolean(
     market.first_party?.operations?.schedules?.some((item) => item.value.start_date || item.value.end_date)
   );
   const seasonLabel = marketSeasonLabel(market);
-  const address = addressLine(market);
   const payments = marketPaymentAccepted(market);
   const firstParty = market.first_party;
   const acceptsSnap = Boolean(
@@ -616,43 +595,15 @@ export function marketFaqs(market: MarketSchemaRecord, now = new Date()): Market
       : ` The season runs ${seasonLabel}.`;
   if (richSchedule.length) {
     add(1, `What are ${name}'s hours?`, `${name} is open ${richSchedule.join('; ')}.${richDated ? '' : season}`);
-  } else if (legacySchedule.length) {
-    add(
-      1,
-      `What are ${name}'s hours?`,
-      `${name} is open ${legacySchedule.join('; ').replace(/\.+$/, '')}.${legacySchedule.some(hasSeasonContext) ? '' : season}`
-    );
-  } else if (hours) {
-    add(
-      1,
-      `What are ${name}'s hours?`,
-      days.length ? `${name} is open ${weekdayPhrase(days)}, ${hours}.${season}` : `${name} is open ${hours}.${season}`
-    );
-  } else if (days.length) {
-    add(1, `What days is ${name} open?`, `${name} is open on ${weekdayPhrase(days)}.${season}`);
   }
-
-  if (address) add(2, `Where is ${name} located?`, `${name} is located at ${address}.`);
 
   // A researched note on how to pay with benefits makes the SNAP answer
   // concrete instead of a bare yes.
   const paymentFact = facts.find(
     (item) => item.value.topic === 'payments' && /\b(snap|ebt)\b/i.test(item.value.answer)
   );
-  if (acceptsSnap) {
-    add(
-      3,
-      `Does ${name} accept SNAP/EBT?`,
-      paymentFact ? `Yes. ${clean(paymentFact.value.answer)}` : `Yes. ${name} accepts SNAP/EBT.`
-    );
-  } else if (hasPaymentData(market)) {
-    add(3, `Does ${name} accept SNAP/EBT?`, `${name} does not list SNAP/EBT among its payment options.`);
-  }
-
-  // A list of benefit programs alone would read as "no cards"; the SNAP
-  // answer covers that case.
-  if (payments?.some((label) => !ASSISTANCE_PAYMENT.test(label))) {
-    add(4, `What payment methods does ${name} accept?`, `${name} accepts ${joinWithAnd(payments)}.`);
+  if (acceptsSnap && paymentFact) {
+    add(3, `Does ${name} accept SNAP/EBT?`, `Yes. ${clean(paymentFact.value.answer)}`);
   }
 
   const parking = firstParty?.access?.parking;

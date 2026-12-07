@@ -432,59 +432,43 @@ const RICH: Partial<Market> = {
   wic: true,
 };
 
-test('asks only the questions the record can answer', () => {
-  const faqs = marketFaqs(market(RICH));
-  assert.deepEqual(faqs.map((faq) => faq.question), [
-    "What are Brighton Farmers Market's hours?",
-    'Where is Brighton Farmers Market located?',
-    'Does Brighton Farmers Market accept SNAP/EBT?',
-    'What payment methods does Brighton Farmers Market accept?',
-  ]);
-  // Days and hours are one answer, not two questions saying the same thing.
-  // The season label's wording belongs to seo.ts ("May-Oct" or "May-October").
-  assert.match(faqs[0].answer, /^Brighton Farmers Market is open Sundays, 9am-1pm\. The season runs May-Oct(ober)?\.$/);
-  assert.equal(faqs[1].answer, 'Brighton Farmers Market is located at 1150 Winton Road South, Rochester, NY 14618.');
-  assert.equal(faqs[2].answer, 'Yes. Brighton Farmers Market accepts SNAP/EBT.');
-});
-
-test('a record with fewer than two answerable questions renders no FAQ block', () => {
+test('a listing is not asked what it already says: hours, address and payment fields earn no FAQ', () => {
+  // RICH has an address, a schedule, a season, SNAP and card payments. Each is
+  // shown on the page; reading them back as questions was the templated block
+  // removed in December 2026.
+  assert.deepEqual(marketFaqs(market(RICH)), []);
   assert.deepEqual(marketFaqs(market()), []);
-  // Address alone is one question.
-  assert.deepEqual(marketFaqs(market({ address: '1 Main St', city: 'Ames', state: 'IA' })).length, 1 - 1);
+  assert.deepEqual(marketFaqs(market({ address: '1 Main St', city: 'Ames', state: 'IA', days: ['saturday'], snap: true })), []);
 });
 
-test('SNAP is answered honestly when other payment data exists but SNAP is absent', () => {
-  const faqs = marketFaqs(market({ ...RICH, snap: false }));
-  const snap = faqs.find((faq) => faq.question.includes('SNAP'));
-  assert.ok(snap);
-  assert.equal(snap.answer, 'Brighton Farmers Market does not list SNAP/EBT among its payment options.');
-});
-
-test('a market with no payment data at all is not asked about SNAP', () => {
-  const faqs = marketFaqs(
-    market({ address: '1 Main St', city: 'Ames', state: 'IA', days: ['saturday'] })
-  );
-  assert.equal(faqs.some((faq) => faq.question.includes('SNAP')), false);
-});
-
-test('a source-backed regional SNAP name still produces an affirmative SNAP FAQ', () => {
-  const evidence = { source_ids: ['official-page'], verified_at: '2026-08-21' };
+test('one researched answer is enough for a FAQ block', () => {
+  const evidence = { source_ids: ['official'], verified_at: '2026-10-21' };
   const faqs = marketFaqs(market({
-    address: '1 Main St',
-    city: 'Ames',
-    state: 'IA',
+    ...RICH,
+    first_party: { access: { parking: { availability: { value: 'limited', ...evidence } } } },
+  }), OPTIONS.now);
+  assert.deepEqual(faqs.map((faq) => faq.question), ['Is parking available at Brighton Farmers Market?']);
+});
+
+test('SNAP is asked about only when research says how it works at this market', () => {
+  const evidence = { source_ids: ['official-page'], verified_at: '2026-08-21' };
+  const assistance = [{ id: 'regional-ebt', value: { code: 'snap_ebt' as const, name: 'Regional benefit card' }, ...evidence }];
+  // A bare yes or no restates the payment badges on the page.
+  assert.equal(marketFaqs(market({ ...RICH, snap: false })).some((faq) => faq.question.includes('SNAP')), false);
+  assert.equal(
+    marketFaqs(market({ first_party: { payments: { assistance } } })).some((faq) => faq.question.includes('SNAP')),
+    false
+  );
+  const faqs = marketFaqs(market({
     first_party: {
-      payments: {
-        assistance: [{
-          id: 'regional-ebt',
-          value: { code: 'snap_ebt', name: 'Regional benefit card' },
-          ...evidence,
-        }],
-      },
+      payments: { assistance },
+      faq_facts: [{ id: 'pay', value: { topic: 'payments', answer: 'Swipe your EBT card at the manager tent for tokens.' }, ...evidence }],
     },
-  }));
-  const snap = faqs.find((faq) => faq.question.includes('SNAP'));
-  assert.equal(snap?.answer, 'Yes. Test Farmers Market accepts SNAP/EBT.');
+  }), OPTIONS.now);
+  assert.equal(
+    faqs.find((faq) => faq.question.includes('SNAP'))?.answer,
+    'Yes. Swipe your EBT card at the manager tent for tokens.'
+  );
 });
 
 test('source-backed rich facts create visitor FAQs without invented negatives', () => {
@@ -608,7 +592,8 @@ test('a full record emits every node, with no empty values anywhere', () => {
 
   const nodes = graph['@graph'] as Record<string, unknown>[];
   const types = nodes.map((node) => node['@type']);
-  assert.deepEqual(types, [['GroceryStore', 'LocalBusiness'], 'WebPage', 'Event', 'FAQPage']);
+  // No FAQPage: RICH holds only listing fields, which earn no FAQ.
+  assert.deepEqual(types, [['GroceryStore', 'LocalBusiness'], 'WebPage', 'Event']);
 
   const business = nodes[0];
   assert.equal(business['@id'], 'https://www.farmermarkets.app/markets/brighton-farmers-market#market');
@@ -671,7 +656,15 @@ test('a disputed imported location is omitted from precise business location cla
 });
 
 test('the FAQPage node quotes the visible FAQ list exactly', () => {
-  const graph = marketSchemaGraph(market(RICH), OPTIONS) as Record<string, unknown>;
+  const evidence = { source_ids: ['official'], verified_at: '2026-10-21' };
+  const record = market({
+    ...RICH,
+    first_party: {
+      access: { parking: { availability: { value: 'yes', ...evidence }, cost: { value: 'free', ...evidence } } },
+      policies: [{ id: 'pets', value: { code: 'pets', rule: 'allowed' }, ...evidence }],
+    },
+  });
+  const graph = marketSchemaGraph(record, OPTIONS) as Record<string, unknown>;
   const nodes = graph['@graph'] as Record<string, unknown>[];
   const faqNode = nodes.find((node) => node['@type'] === 'FAQPage');
   assert.ok(faqNode);
@@ -680,7 +673,8 @@ test('the FAQPage node quotes the visible FAQ list exactly', () => {
     question: entity.name as unknown as string,
     answer: (entity.acceptedAnswer as unknown as { text: string }).text,
   }));
-  assert.deepEqual(questions, marketFaqs(market(RICH)));
+  assert.equal(questions.length, 2);
+  assert.deepEqual(questions, marketFaqs(record, OPTIONS.now));
 });
 
 test('a sparse record emits one node and still contains nothing empty', () => {
@@ -716,7 +710,7 @@ test('a weekday-only record gets hours without times and no Event', () => {
   assertNoEmptyValues(graph);
 
   const nodes = graph['@graph'] as Record<string, unknown>[];
-  assert.deepEqual(nodes.map((node) => node['@type']), [['GroceryStore', 'LocalBusiness'], 'FAQPage']);
+  assert.deepEqual(nodes.map((node) => node['@type']), [['GroceryStore', 'LocalBusiness']]);
   assert.equal(nodes.some((node) => node['@type'] === 'WebPage'), false, 'no last_updated, no WebPage');
   assert.deepEqual(nodes[0].openingHoursSpecification, [
     { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Saturday'] },
@@ -855,14 +849,10 @@ test('season-specific windows keep their bounds and unknown qualifiers omit prec
   assert.equal(marketOpeningHoursSpec(market({ days: ['Mon-Fri 9am-6pm Sat/Sun 8am-5pm'] }), OPTIONS.now), undefined);
 });
 
-test('FAQ quotes distinct windows instead of giving every day the first clock', () => {
-  // An address makes the second question; one alone renders no FAQ block.
+test('a schedule from the listing fields is never read back as a FAQ', () => {
   const where = { address: '1 Main St', city: 'Ames', state: 'IA' };
-  const faqs = marketFaqs(market({ ...where, days: ['Mon-Fri 9am-6pm, Sat/Sun 8am-5pm'] }));
-  assert.match(faqs.find((item) => item.question.endsWith("hours?"))!.answer, /Mon-Fri 9am-6pm; Sat\/Sun 8am-5pm/);
-  const closed = marketFaqs(market({ ...where, days: ['Mon-Fri Closed', 'Sat 8am-1pm', 'Sun Closed'] }));
-  assert.equal(closed.find((item) => item.question.endsWith('hours?'))!.answer, 'Test Farmers Market is open Saturdays, 8am-1pm.');
-  assert.equal(closed.filter((item) => /hours\?|What days/.test(item.question)).length, 1);
+  assert.deepEqual(marketFaqs(market({ ...where, days: ['Mon-Fri 9am-6pm, Sat/Sun 8am-5pm'] })), []);
+  assert.deepEqual(marketFaqs(market({ ...where, days: ['Mon-Fri Closed', 'Sat 8am-1pm', 'Sun Closed'] })), []);
 });
 
 test('weekday lists and multiple daily sessions retain the correct day context', () => {
@@ -902,10 +892,7 @@ test('Ham Lake preserves both explicitly dated seasons including a shared Septem
     { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Wednesday'], opens: '15:00', closes: '19:00', validFrom: '2026-06-17', validThrough: '2026-08-26' },
     { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Saturday'], opens: '09:00', closes: '12:00', validFrom: '2026-09-05', validThrough: '2026-09-26' },
   ]);
-  const daysFaq = marketFaqs(hamLake).find((item) => item.question.endsWith('hours?'))!;
-  assert.match(daysFaq.answer, /Wednesdays, 3:00PM-7:00PM, June 17-August 26, 2026/);
-  assert.match(daysFaq.answer, /Saturdays, 9AM-12PM, September 5-26, 2026/);
-  assert.doesNotMatch(daysFaq.answer, /open on Wednesdays and Saturdays|2027/);
+  assert.deepEqual(marketFaqs(hamLake), [], 'the schedule is shown on the page, not repeated as a FAQ');
 });
 
 test('West Ashley special dated Sunday remains visible without becoming a weekly Sunday', async () => {
@@ -922,10 +909,7 @@ test('West Ashley special dated Sunday remains visible without becoming a weekly
   assert.deepEqual(marketOpeningHoursSpec(westAshley, OPTIONS.now), [
     { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Wednesday'], opens: '15:00', closes: '19:00' },
   ]);
-  const faqs = marketFaqs(westAshley);
-  const daysFaq = faqs.find((item) => item.question.endsWith('hours?'))!;
-  assert.match(daysFaq.answer, /Sunday, November 22, 2026, 12-4pm \(Thanksgiving Market\)/);
-  assert.doesNotMatch(daysFaq.answer, /open on Wednesdays and Sundays|weekly Sunday/);
+  assert.deepEqual(marketFaqs(westAshley), [], 'the schedule is shown on the page, not repeated as a FAQ');
   assert.equal(marketOpeningHoursSpec(market({ days: ['Sunday, November 22, 2026, 12-4pm'] }), OPTIONS.now), undefined);
   assert.deepEqual(marketWeekdays(market({ days: ['Sunday, November22,2026,12-4pm'] })), []);
   assert.equal(marketOpeningHoursSpec(market({ days: ['Saturdays 10am-2pm, except October 31, 2026: 10am-4pm'] }), OPTIONS.now), undefined);
@@ -955,12 +939,6 @@ test('a researched FAQ filed under the wrong topic is asked under a question it 
   assert.ok(questions.includes('What can I buy at Findlay Market?'));
   assert.equal(questions.includes('How can I get updates from Findlay Market?'), false);
   assert.equal(questions.includes('Are pets allowed at Findlay Market?'), false);
-});
-
-test('benefit programs alone do not get a payment-methods answer that reads as "no cards"', () => {
-  const faqs = marketFaqs(market({ address: '1 Main St', city: 'Ames', state: 'IA', snap: true }));
-  assert.equal(faqs.some((faq) => faq.question.startsWith('What payment methods')), false);
-  assert.ok(faqs.some((faq) => faq.question.includes('SNAP/EBT')));
 });
 
 test('incentives are described, a SNAP how-to answers the SNAP question, and the list is capped', () => {

@@ -9,13 +9,12 @@ interface MarketFaqProps {
 /**
  * The per-market FAQ block.
  *
- * This is the part of the ticket that AI answer engines actually read: they
- * extract visible HTML on a direct fetch and never execute the JSON-LD, so a
- * question a searcher types ("what days is X open?") has to be answered in the
- * text of the page, in those words. The questions come from
- * `marketFaqs(market)`, which only asks what the record can answer — so this
- * component renders whatever it is handed and simply disappears for a record
- * with nothing to say.
+ * Answer engines read visible HTML on a direct fetch and never execute the
+ * JSON-LD, so an answer has to be in the text of the page. The questions come
+ * from `marketFaqs(market)`, which asks only what research on this one market
+ * can answer (parking, transit, pets, benefit programs, its published
+ * schedule). It no longer reads the address, hours or payment fields back as
+ * questions, so most listings have no FAQ and this component renders nothing.
  *
  * Presentation is `FaqSection`, the site-wide `<details>` block shared with
  * the homepage, city pages and topic pages: collapsed answers are still in the
