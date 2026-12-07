@@ -220,12 +220,21 @@ const SAMPLE = [
   },
   {
     // Flagged `unverified` by the legacy refresh: no longer listed upstream.
-    // Still indexable — the notice is the honest part, not a reason to hide.
+    // Indexable until December 2026; since then a listing that may be closed
+    // renders with its notice but stays out of search (src/lib/marketIndexing.ts).
     path: '/markets/down-to-earth-new-rochelle-farmers-market-new-rochelle',
     kind: 'market (unverified)',
     minInternalLinks: 20, // renders 35
-    robots: 'indexable',
+    robots: 'noindex,follow',
     mustContain: ['No longer in the USDA directory'],
+  },
+  {
+    // A bare listing: a name and an address, no day, website, phone or social
+    // page, and nobody has confirmed it. Renders, but stays out of search.
+    path: '/markets/waukon-farmers-market-waukon',
+    kind: 'market (bare listing)',
+    minInternalLinks: 20,
+    robots: 'noindex,follow',
   },
 
   /* --- Three city pages, including one deliberately unindexed -------- */

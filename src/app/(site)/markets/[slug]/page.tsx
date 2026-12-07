@@ -31,6 +31,7 @@ import { MarketHighlights } from "@/components/MarketHighlights";
 import { MarketFreshnessNotice } from "@/components/MarketFreshnessNotice";
 import { MarketShopperUpdates } from "@/components/MarketShopperUpdates";
 import { getShopperUpdates } from "@/lib/marketUpdatesLayer";
+import { isMarketIndexable } from "@/lib/marketIndexing";
 import { MarketSourceNote } from "@/components/MarketSourceNote";
 import { NearbyMarkets } from "@/components/NearbyMarkets";
 import { NearbyVendors } from "@/components/NearbyVendors";
@@ -165,6 +166,9 @@ export async function generateMetadata({ params }: MarketDetailPageProps): Promi
     alternates: {
       canonical: canonicalPath,
     },
+    // A listing with nothing to plan a visit around still renders for anyone
+    // who follows a link, but stays out of search (src/lib/marketIndexing.ts).
+    ...(isMarketIndexable(market) ? {} : { robots: { index: false, follow: true } }),
   };
 }
 

@@ -16,12 +16,14 @@ import {
 
 const products = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Item ${i}` }));
 
-test('indexable needs a way to reach the business and enough said about it', () => {
-  assert.equal(isIndexable({ website: 'https://farm.example/', socialProfiles: [], products: products(3) }), true);
-  assert.equal(isIndexable({ socialProfiles: [{ platform: 'instagram', url: 'https://www.instagram.com/farm' }], products: products(1), description: 'x'.repeat(200) }), true);
-  assert.equal(isIndexable({ socialProfiles: [], products: products(10) }), false, 'no website or social');
-  assert.equal(isIndexable({ website: 'https://farm.example/', socialProfiles: [], products: products(2), description: 'Short.' }), false, 'too thin');
-  assert.equal(isIndexable({ website: 'https://farm.example/', socialProfiles: [], products: products(5), hidden: true }), false, 'taken down');
+test('indexable needs its own website, a real description, three products and a photo', () => {
+  const rich = { website: 'https://farm.example/', products: products(3), description: 'x'.repeat(200), photoCount: 1 };
+  assert.equal(isIndexable(rich), true);
+  assert.equal(isIndexable({ ...rich, website: null }), false, 'no website of its own');
+  assert.equal(isIndexable({ ...rich, description: 'Short.' }), false, 'no real description');
+  assert.equal(isIndexable({ ...rich, products: products(2) }), false, 'too few products');
+  assert.equal(isIndexable({ ...rich, photoCount: 0 }), false, 'no photo');
+  assert.equal(isIndexable({ ...rich, hidden: true }), false, 'taken down');
 });
 
 test('a Facebook or Instagram "website" becomes that social link, never a duplicate', () => {

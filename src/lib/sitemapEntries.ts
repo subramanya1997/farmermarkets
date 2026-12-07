@@ -43,6 +43,7 @@ import { getPublishedLayers } from './marketOverrides';
 import { shownMarketPhotos } from './marketPhotos';
 import { SITE_URL } from './site';
 import { isMarketAlias } from './marketAliases';
+import { isMarketIndexable } from './marketIndexing';
 import { getPublishedVendors } from './vendorLayer';
 import { countIndexableDirectoryVendors, getDirectoryStateSummaries, getIndexableDirectoryVendors } from './directoryVendors';
 
@@ -62,6 +63,8 @@ export interface SitemapEntry {
   images?: string[];
   /** The market a market page shows, so its organizer layer can be applied. */
   marketId?: string;
+  /** A bare listing: listed only when an organizer layer exists for `marketId`. */
+  needsOrganizer?: boolean;
 }
 
 function newer(left: string | undefined, right: string | undefined): string | undefined {
@@ -197,9 +200,12 @@ async function buildEntries(): Promise<SitemapEntry[]> {
       url: absolute(`/markets/${market.slug}`),
       lastModified: marketDates.get(market.slug),
       marketId: String(market.id),
+      // The page is `noindex` unless an organizer has since claimed it, which
+      // only the per-chunk layer read below can tell.
+      ...(isMarketIndexable(market) ? {} : { needsOrganizer: true }),
     }));
 
-  const vendorPageEntries = await vendorEntries(absolute);
+  const [vendorPageEntries, vendorHubEntries] = await Promise.all([vendorEntries(absolute), directoryHubEntries(absolute)]);
 
   // Shallowest first, so chunk 0 holds the pages that matter most if a crawler
   // only ever reads one of them.
@@ -212,6 +218,7 @@ async function buildEntries(): Promise<SitemapEntry[]> {
     ...stateEntries,
     ...cityEntries,
     ...marketEntries,
+    ...vendorHubEntries,
     ...vendorPageEntries,
   ];
 }
@@ -246,19 +253,27 @@ export async function getSitemapChunkCount(): Promise<number> {
 
 async function directoryChunk(index: number): Promise<SitemapEntry[]> {
   const rows = await getIndexableDirectoryVendors(index * SITEMAP_CHUNK_SIZE, SITEMAP_CHUNK_SIZE);
-  // The first vendor chunk also carries the vendor index and its state pages.
-  const hubs: SitemapEntry[] =
-    index === 0 && rows.length
-      ? [
-          { url: new URL('/vendors', SITE_URL).toString() },
-          ...(await getDirectoryStateSummaries()).map((state) => ({ url: new URL(state.href, SITE_URL).toString() })),
-        ]
-      : [];
-  return [...hubs, ...rows.map((row) => ({
+  return rows.map((row) => ({
     url: new URL(`/vendors/${row.slug}`, SITE_URL).toString(),
     lastModified: toIsoInstant(row.updatedAt),
     ...(row.cover && /^https:\/\//.test(row.cover) ? { images: [row.cover] } : {}),
-  }))];
+  }));
+}
+
+/**
+ * The vendor index and its state pages, listed while the directory has
+ * indexable listings. They ride in the main chunks: appended to the first
+ * vendor chunk they pushed it past `SITEMAP_CHUNK_SIZE`.
+ */
+async function directoryHubEntries(absolute: (path: string) => string): Promise<SitemapEntry[]> {
+  try {
+    if ((await countIndexableDirectoryVendors()) === 0) return [];
+    const states = await getDirectoryStateSummaries();
+    return [{ url: absolute('/vendors') }, ...states.map((state) => ({ url: absolute(state.href) }))];
+  } catch (error) {
+    console.error('Sitemap: vendor hub pages unavailable:', error);
+    return [];
+  }
 }
 
 /**
@@ -278,11 +293,15 @@ export async function getSitemapChunk(id: number): Promise<SitemapEntry[]> {
     layers = await getPublishedLayers();
   } catch (error) {
     console.error('Sitemap: could not load organizer layers:', error);
-    return chunk;
+    return chunk.filter((entry) => !entry.needsOrganizer);
   }
-  if (!layers.size) return chunk;
 
-  return chunk.map((entry) => {
+  // Every URL the sitemap lists is indexable: a bare listing
+  // (src/lib/marketIndexing.ts) is listed only once an organizer has claimed it.
+  const listed = chunk.filter((entry) => !entry.needsOrganizer || (entry.marketId && layers.has(entry.marketId)));
+  if (!layers.size) return listed;
+
+  return listed.map((entry) => {
     const layer = entry.marketId ? layers.get(entry.marketId) : undefined;
     if (!layer) return entry;
     const images = shownMarketPhotos(layer.photos)

@@ -106,6 +106,7 @@ function toRow(rec, detail) {
   }
 
   const description = cleanText(rec.description);
+  const pendingPhotos = photoSources(rec, detail);
   const { website, socialProfiles } = splitWebsite(cleanUrl(rec.website), linkedProfiles);
   const state = normalizeState(rec.state);
   const year = Number(rec.year_established);
@@ -138,8 +139,8 @@ function toRow(rec, detail) {
       ...(rec.organic ? { organic: true } : {}),
       ...(rec.cultivated_acres ? { acres: rec.cultivated_acres } : {}),
     },
-    pending_photos: photoSources(rec, detail),
-    indexable: isIndexable({ website, socialProfiles, products, description }),
+    pending_photos: pendingPhotos,
+    indexable: isIndexable({ website, products, description, photoCount: pendingPhotos.length }),
     source_updated_at: detail?.modified_on ?? detail?.created_on ?? null,
   };
 }

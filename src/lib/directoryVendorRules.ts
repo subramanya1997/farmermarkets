@@ -46,9 +46,10 @@ export interface DirectoryFarm {
 /** The fields the indexable rule looks at. */
 export interface IndexableInput {
   website?: string | null;
-  socialProfiles: readonly DirectorySocialProfile[];
   products: readonly DirectoryProduct[];
   description?: string | null;
+  /** Photos the listing has, copied or still waiting to be copied. */
+  photoCount: number;
   hidden?: boolean;
 }
 
@@ -56,17 +57,28 @@ export const MIN_INDEXABLE_PRODUCTS = 3;
 export const MIN_INDEXABLE_DESCRIPTION = 200;
 
 /**
- * A listing search engines may index: one way to reach the business (a
- * website or a social profile) and enough said about it (three or more
- * products, or a real description). Thinner listings still render, with
- * noindex, and stay out of the sitemap.
+ * A listing search engines may index. It has to stand as a page in its own
+ * right: the business's own website (a social profile alone does not count),
+ * a real description, three or more products and at least one photo. Every
+ * other listing still renders, with noindex, and stays out of the sitemap.
+ *
+ * The bar was "a website or social profile, and three products or a
+ * description" until December 2026. That let 33,850 imported listings into
+ * the sitemap, more than twice the market and city pages together, ten days
+ * after Google's November 2026 core update demoted the whole site for
+ * templated pages. This bar keeps about 5,900.
+ *
+ * The same rule in SQL is `scripts/directory-vendors-reindex.mjs`, which
+ * recomputes the stored column; keep the two in step.
  */
 export function isIndexable(v: IndexableInput): boolean {
   if (v.hidden) return false;
-  const reachable = Boolean(v.website) || v.socialProfiles.length > 0;
-  const described =
-    v.products.length >= MIN_INDEXABLE_PRODUCTS || (v.description ?? '').trim().length >= MIN_INDEXABLE_DESCRIPTION;
-  return reachable && described;
+  return (
+    Boolean(v.website) &&
+    (v.description ?? '').trim().length >= MIN_INDEXABLE_DESCRIPTION &&
+    v.products.length >= MIN_INDEXABLE_PRODUCTS &&
+    v.photoCount > 0
+  );
 }
 
 /* ---------------------------- text cleanup ---------------------------- */
