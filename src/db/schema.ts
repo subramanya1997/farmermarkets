@@ -764,3 +764,5 @@ export * from './schemaCompliance';
 export * from './stallsSchema';
 // Organizer messages to vendors live in their own module.
 export * from './schemaMessages';
+/* Sales reporting and the SNAP and token log live in their own module. */
+export * from './salesSchema';

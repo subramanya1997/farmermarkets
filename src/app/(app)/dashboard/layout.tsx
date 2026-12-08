@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Eye, Info, LayoutDashboard, LayoutGrid, LifeBuoy, Mail, PencilLine, Plus, Settings, Users } from 'lucide-react';
+import { ChartColumn, Eye, Info, LayoutDashboard, LayoutGrid, LifeBuoy, Mail, PencilLine, Plus, Settings, Users } from 'lucide-react';
 import { isAdmin, organizerPreviewMarket, requireOrganizer } from '@/lib/organizer';
 import { getVendorForUser } from '@/lib/vendors';
 import { Button } from '@/components/ui/button';
@@ -72,6 +72,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
                 icon: <Mail />,
                 tab: single ? 'Messages' : undefined,
               },
+              { href: `/dashboard/markets/${market.slug}/reports`, label: 'Reports', icon: <ChartColumn /> },
             ]),
       ],
     })),

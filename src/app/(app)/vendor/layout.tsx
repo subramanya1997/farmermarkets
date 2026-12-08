@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { CalendarCheck, Eye, FileText, Footprints, LayoutDashboard, Mail, MapPin, Settings, Carrot, Store } from 'lucide-react';
+import { CalendarCheck, Eye, FileText, Footprints, LayoutDashboard, Mail, MapPin, Receipt, Settings, Carrot, Store } from 'lucide-react';
 import { isAdmin, managedMarketIds, requireOrganizer } from '@/lib/organizer';
 import { vendorPreview } from '@/lib/vendors';
 import { unreadMessageCount } from '@/lib/marketMessages';
@@ -39,6 +39,7 @@ export default async function VendorLayout({ children }: { children: ReactNode }
         ...(listed ? [{ href: '/vendor/market-days', label: 'Market days', icon: <CalendarCheck />, tab: 'Days' }] : []),
         // Messages from markets: shown once the vendor has applied anywhere, so there is somewhere for them to land.
         ...(overview.applications.length > 0 || unread > 0 ? [{ href: '/vendor/messages', label: 'Messages', icon: <Mail />, count: unread || undefined }] : []),
+        ...(listed ? [{ href: '/vendor/sales', label: 'Sales', icon: <Receipt /> }] : []),
         ...(overview.publicPath ? [{ href: '/vendor/footprint', label: 'Footprint', icon: <Footprints /> }] : []),
         ...(asked || overview.documents.length > 0 ? [{ href: '/vendor/documents', label: 'Documents', icon: <FileText />, tab: 'Documents' }] : []),
       ],

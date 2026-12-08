@@ -113,6 +113,13 @@
       "when": 1796762859742,
       "tag": "0015_license_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796762919742,
+      "tag": "0016_market_sales",
+      "breakpoints": true
     }
   ]
 }
