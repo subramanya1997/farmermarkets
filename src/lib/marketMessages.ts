@@ -88,12 +88,12 @@ export interface MessageDesk {
   history: MessageSummary[];
 }
 
-/** Vendors with an approved or waiting application here whose profile is live. Null when the account does not manage the market. */
+/** Vendors with an approved, waiting or wait-listed application in the current season whose profile is live. Null when the account does not manage the market. */
 async function candidatesFor(user: SessionUser, market: FarmerMarket): Promise<MessageCandidate[] | null> {
   const desk = await marketVendorDesk(user, market);
   if (!desk) return null;
   return desk.applications.flatMap((application): MessageCandidate[] =>
-    application.vendor.live && (application.status === 'approved' || application.status === 'pending')
+    application.vendor.live && (application.status === 'approved' || application.status === 'pending' || application.status === 'waitlisted')
       ? [
           {
             vendorId: application.vendor.id,

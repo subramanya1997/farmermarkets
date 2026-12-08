@@ -26,7 +26,7 @@ export default async function StallsPage({
   const user = await requireOrganizer(`/dashboard/markets/${slug}/stalls`);
   const market = await getPublishedMarket(slug);
   if (!market) notFound();
-  // Confirmed managers and admins only, like the vendor desk.
+  // The market's team: owners and managers get everything, helpers get check-in.
   const desk = await stallDesk(user, market);
   if (!desk) notFound();
   const place = [market.city, market.state].filter(Boolean).join(', ');

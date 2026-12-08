@@ -41,6 +41,7 @@ import {
   type VendorRow,
 } from './vendors';
 import { applicationVisibleToOrganizer } from './vendorRules';
+import { inLiveSeason } from './seasonsSql';
 import {
   DOCUMENT_CONTENT_TYPES,
   MAX_DOCUMENT_BYTES,
@@ -209,7 +210,7 @@ async function buildBoard(market: FarmerMarket, options: { includeHeld: boolean;
       .select({ application: vendorApplications, vendor: vendors })
       .from(vendorApplications)
       .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
-      .where(and(eq(vendorApplications.marketId, market.id), inArray(vendorApplications.status, ['pending', 'approved']))),
+      .where(and(eq(vendorApplications.marketId, market.id), inArray(vendorApplications.status, ['pending', 'approved']), inLiveSeason())),
   ]);
   const rows = all.filter(
     (row) =>
@@ -388,7 +389,7 @@ async function openApplications(vendor: VendorRow) {
   const rows = await getDb()
     .select()
     .from(vendorApplications)
-    .where(and(eq(vendorApplications.vendorId, vendor.id), inArray(vendorApplications.status, ['pending', 'approved'])));
+    .where(and(eq(vendorApplications.vendorId, vendor.id), inArray(vendorApplications.status, ['pending', 'approved']), inLiveSeason()));
   const [markets, checklists] = await Promise.all([marketsByStoredId(rows.map((row) => row.marketId)), checklistsFor(rows.map((row) => row.marketId))]);
   return { rows, markets, checklists };
 }
@@ -689,7 +690,7 @@ async function sendExpiryReminders(today: string, run: ReminderRun) {
     .select({ documentId: vendorDocumentSubmissions.documentId, marketId: vendorApplications.marketId })
     .from(vendorDocumentSubmissions)
     .innerJoin(vendorApplications, eq(vendorApplications.id, vendorDocumentSubmissions.applicationId))
-    .where(and(inArray(vendorDocumentSubmissions.documentId, due.map((row) => row.document.id)), inArray(vendorApplications.status, ['pending', 'approved'])));
+    .where(and(inArray(vendorDocumentSubmissions.documentId, due.map((row) => row.document.id)), inArray(vendorApplications.status, ['pending', 'approved']), inLiveSeason()));
   const markets = await marketsByStoredId([...new Set(held.map((row) => row.marketId))]);
   const marketNames = (documentId: string) => [
     ...new Set(held.filter((row) => row.documentId === documentId).flatMap((row) => markets.get(row.marketId)?.name ?? [])),
@@ -753,7 +754,7 @@ async function sendDigests(today: string, run: ReminderRun) {
   const active = await db
     .selectDistinct({ marketId: vendorApplications.marketId })
     .from(vendorApplications)
-    .where(inArray(vendorApplications.status, ['pending', 'approved']));
+    .where(and(inArray(vendorApplications.status, ['pending', 'approved']), inLiveSeason()));
   const markets = await marketsByStoredId(active.map((row) => row.marketId));
   const forAdmins: DigestMarket[] = [];
   for (const { marketId } of active) {

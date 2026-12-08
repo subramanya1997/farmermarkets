@@ -30,6 +30,7 @@ import { dbSchema, getDb } from '@/db';
 import type { FarmerMarket } from '@/app/api/markets/data';
 import { canManageMarket, getMarketsByIds, isAdmin, revalidateMarket, type SessionUser } from './organizer';
 import { sendOrganizerEmail } from './organizerEmails';
+import { notify } from './notify';
 import {
   nextSeasonName,
   plusOneYear,
@@ -353,6 +354,14 @@ export async function waitlistApplication(
   if (!decided) return { ok: false, error: 'This application was already decided.' };
   const place = line.length + 1;
   await sendOrganizerEmail(row.email, waitlistedEmail({ marketName: market.name, seasonName: season.name, place, note }));
+  await notify({
+    to: row.vendor.userId,
+    kind: 'application_decided',
+    title: `${market.name} put you on its wait-list at number ${place}`,
+    body: note || null,
+    href: `/vendor/markets/apply?market=${market.slug}`,
+    marketId: market.id,
+  });
   revalidatePath('/dashboard', 'layout');
   return { ok: true, message: `On the wait-list at number ${place}. We emailed the vendor.` };
 }

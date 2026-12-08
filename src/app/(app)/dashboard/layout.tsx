@@ -51,6 +51,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           tab: single ? (role === 'helper' ? 'Market' : 'Listing') : undefined,
         },
         // A claimant gets the vendor desk once the claim is approved.
+        // A helper's one daily tool is check-in, which lives on the Stalls screen.
+        ...(!awaitingClaim && role === 'helper'
+          ? [{ href: `/dashboard/markets/${market.slug}/stalls`, label: 'Check in', icon: <LayoutGrid />, tab: single ? 'Check in' : undefined }]
+          : []),
         ...(awaitingClaim || role === 'helper'
           ? []
           : [

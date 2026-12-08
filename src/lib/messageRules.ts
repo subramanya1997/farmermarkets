@@ -31,7 +31,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export interface MessageCandidate {
   vendorId: string;
   name: string;
-  status: 'approved' | 'pending';
+  status: 'approved' | 'pending' | 'waitlisted';
   /** Product codes from the vendor's profile. */
   products: readonly string[];
   /** Weekday codes the vendor attends. */
@@ -43,6 +43,7 @@ export interface MessageCandidate {
 export type MessageAudience =
   | { type: 'approved' }
   | { type: 'pending' }
+  | { type: 'waitlisted' }
   | { type: 'paperwork' }
   | { type: 'product'; product: string }
   | { type: 'day'; day: MessageWeekday }
@@ -57,6 +58,7 @@ export function parseAudience(input: unknown): MessageAudience | null {
   switch (value.type) {
     case 'approved':
     case 'pending':
+    case 'waitlisted':
     case 'paperwork':
       return { type: value.type };
     case 'product':
@@ -85,6 +87,8 @@ export function audienceMembers<T extends MessageCandidate>(audience: MessageAud
       return approved;
     case 'pending':
       return candidates.filter((candidate) => candidate.status === 'pending');
+    case 'waitlisted':
+      return candidates.filter((candidate) => candidate.status === 'waitlisted');
     case 'paperwork':
       return candidates.filter((candidate) => candidate.needsPaperwork);
     case 'product':
@@ -115,6 +119,8 @@ export function audienceLabel(audience: MessageAudience, count?: number): string
       return 'Approved vendors';
     case 'pending':
       return 'Applicants waiting';
+    case 'waitlisted':
+      return 'Vendors on the wait-list';
     case 'paperwork':
       return 'Vendors with paperwork to finish';
     case 'product':

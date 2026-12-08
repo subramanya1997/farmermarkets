@@ -84,11 +84,12 @@ export function MessageComposer({
     return { type: mode };
   }, [mode, product, day, picked]);
   const members = useMemo(() => (audience ? audienceMembers(audience, candidates) : []), [audience, candidates]);
-  const countOf = (type: 'approved' | 'pending' | 'paperwork') => audienceMembers({ type }, candidates).length;
+  const countOf = (type: 'approved' | 'pending' | 'waitlisted' | 'paperwork') => audienceMembers({ type }, candidates).length;
 
   const groups: { value: MessageAudienceType; label: string; count?: number; show: boolean }[] = [
     { value: 'approved', label: 'Approved vendors', count: countOf('approved'), show: true },
     { value: 'pending', label: 'Applicants waiting', count: countOf('pending'), show: countOf('pending') > 0 || mode === 'pending' },
+    { value: 'waitlisted', label: 'Wait-list', count: countOf('waitlisted'), show: countOf('waitlisted') > 0 || mode === 'waitlisted' },
     { value: 'paperwork', label: 'Paperwork to finish', count: countOf('paperwork'), show: countOf('paperwork') > 0 || mode === 'paperwork' },
     { value: 'product', label: 'By what they sell', show: facets.products.length > 0 },
     { value: 'day', label: 'By market day', show: facets.days.length > 0 },
@@ -248,6 +249,7 @@ export function MessageComposer({
                               />
                               <span className="min-w-0 flex-1 break-words">{candidate.name}</span>
                               {candidate.status === 'pending' ? <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">Applicant</span> : null}
+                              {candidate.status === 'waitlisted' ? <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">Wait-list</span> : null}
                             </Label>
                           </li>
                         );

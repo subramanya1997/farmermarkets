@@ -50,6 +50,8 @@ import {
   type WeekdayCode,
 } from './stallRules';
 import { deskVendor } from './vendors';
+import { marketAccess } from './marketAccess';
+import { inCurrentSeason } from './seasonsSql';
 import { readDays, readVendorDraft, readVendorProfile } from './vendorProfile';
 import { resolveMarketId } from './vendorRules';
 import mergedMarkets from '../../data/overrides/merged-markets.json';
@@ -116,16 +118,15 @@ interface ApprovedVendor {
 }
 
 /**
- * Vendors with an approved application at the market, by name. One entry per
- * vendor even when they hold more than one approved application here (one a
- * season, say): the days are added together.
+ * Vendors approved for the market's current season, by name. One entry per
+ * vendor even if more than one row matches: the days are added together.
  */
 async function approvedVendors(marketId: string): Promise<ApprovedVendor[]> {
   const rows = await getDb()
     .select({ days: vendorApplications.days, vendor: vendors })
     .from(vendorApplications)
     .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
-    .where(and(eq(vendorApplications.marketId, marketId), eq(vendorApplications.status, 'approved')));
+    .where(and(eq(vendorApplications.marketId, marketId), eq(vendorApplications.status, 'approved'), inCurrentSeason()));
   const byId = new Map<string, ApprovedVendor & { anyDay: boolean }>();
   for (const { days: stored, vendor } of rows) {
     const days = readDays(stored);
@@ -187,11 +188,14 @@ export interface StallDesk {
   today: string;
   /** The market's pin, for placing rows on the map. */
   pin: { lat: number; lon: number } | null;
+  /** False for a helper: they check vendors in but do not change the layout or who goes where. */
+  canEdit: boolean;
 }
 
-/** Everything the organizer's stall screens need, or null when the account does not manage the market. */
+/** Everything the stall screens need, or null when the account is not on the market's team. Helpers get check-in only. */
 export async function stallDesk(user: SessionUser, market: FarmerMarket): Promise<StallDesk | null> {
-  if (!(await canManageMarket(user, market.id))) return null;
+  const access = await marketAccess(user, market.id);
+  if (!access.can('market_day')) return null;
   const today = usToday().from;
   const since = addDays(today, -ATTENDANCE_LOG_DAYS);
   const [layout, roster, assignments, attendance] = await Promise.all([
@@ -210,6 +214,7 @@ export async function stallDesk(user: SessionUser, market: FarmerMarket): Promis
     weekdays: weekdaysOfMarket(market, assignments, roster.map((vendor) => vendor.days)),
     today,
     pin: typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null,
+    canEdit: access.can('manage'),
   };
 }
 
@@ -281,7 +286,7 @@ async function approvedAt(marketId: string, vendorId: string): Promise<boolean> 
   const rows = await getDb()
     .select({ id: vendorApplications.id })
     .from(vendorApplications)
-    .where(and(eq(vendorApplications.marketId, marketId), eq(vendorApplications.vendorId, vendorId), eq(vendorApplications.status, 'approved')))
+    .where(and(eq(vendorApplications.marketId, marketId), eq(vendorApplications.vendorId, vendorId), eq(vendorApplications.status, 'approved'), inCurrentSeason()))
     .limit(1);
   return rows.length > 0;
 }
@@ -293,7 +298,8 @@ export async function setCheckIns(
   dayInput: string,
   entries: readonly { vendorId: string; value: CheckIn | null; stallLabel?: string }[],
 ): Promise<ActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_ALLOWED;
+  // Check-in is a market-day task, so helpers can do it too.
+  if (!(await marketAccess(user, market.id)).can('market_day')) return NOT_ALLOWED;
   const day = isoDay(dayInput);
   const today = usToday();
   if (!day || day > today.to) return { ok: false, error: 'Check-in opens on the market day.' };
@@ -360,7 +366,7 @@ export async function vendorMarketDays(user: SessionUser): Promise<VendorDaysDes
   const applications = await getDb()
     .select({ marketId: vendorApplications.marketId, days: vendorApplications.days })
     .from(vendorApplications)
-    .where(and(eq(vendorApplications.vendorId, vendor.id), eq(vendorApplications.status, 'approved')));
+    .where(and(eq(vendorApplications.vendorId, vendor.id), eq(vendorApplications.status, 'approved'), inCurrentSeason()));
   if (applications.length === 0) return { vendorName: profile.name || vendor.name, markets: [] };
 
   const today = usToday().from;

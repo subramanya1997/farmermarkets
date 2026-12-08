@@ -24,12 +24,12 @@ export function StallDesk({ slug, desk, initialTab }: { slug: string; desk: Stal
   const today = useSyncExternalStore(noop, () => localDay(), () => desk.today);
   const hasStalls = stallCount(desk.layout) > 0;
   const marketDay = desk.weekdays.length > 0 && desk.weekdays.includes(weekdayOf(today) as (typeof desk.weekdays)[number]);
-  const [tab, setTab] = useState<StallTab>(initialTab ?? (!hasStalls ? 'layout' : marketDay && desk.assignments.length > 0 ? 'checkin' : 'assign'));
+  const [tab, setTab] = useState<StallTab>(!desk.canEdit ? 'checkin' : initialTab ?? (!hasStalls ? 'layout' : marketDay && desk.assignments.length > 0 ? 'checkin' : 'assign'));
   const [records, setRecords] = useState<AssignmentRecord[]>(desk.assignments);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>(desk.attendance);
 
   function choose(next: string) {
-    const value = (STALL_TABS as readonly string[]).includes(next) ? (next as StallTab) : 'assign';
+    const value = !desk.canEdit ? 'checkin' : (STALL_TABS as readonly string[]).includes(next) ? (next as StallTab) : 'assign';
     setTab(value);
     const url = new URL(window.location.href);
     url.searchParams.set('tab', value);
@@ -42,17 +42,20 @@ export function StallDesk({ slug, desk, initialTab }: { slug: string; desk: Stal
 
   return (
     <Tabs value={tab} onValueChange={choose} className="gap-4">
-      <TabsList className="h-12 w-full group-data-[orientation=horizontal]/tabs:h-12 sm:w-fit">
-        <TabsTrigger value="checkin" className={TRIGGER}>
-          Check in
-        </TabsTrigger>
-        <TabsTrigger value="assign" className={TRIGGER}>
-          Assign
-        </TabsTrigger>
-        <TabsTrigger value="layout" className={TRIGGER}>
-          Layout
-        </TabsTrigger>
-      </TabsList>
+      {/* A helper only checks vendors in, so there is nothing to switch between. */}
+      {desk.canEdit ? (
+        <TabsList className="h-12 w-full group-data-[orientation=horizontal]/tabs:h-12 sm:w-fit">
+          <TabsTrigger value="checkin" className={TRIGGER}>
+            Check in
+          </TabsTrigger>
+          <TabsTrigger value="assign" className={TRIGGER}>
+            Assign
+          </TabsTrigger>
+          <TabsTrigger value="layout" className={TRIGGER}>
+            Layout
+          </TabsTrigger>
+        </TabsList>
+      ) : null}
       <TabsContent value="checkin" className="min-w-0">
         <CheckInList
           key={today}
@@ -66,18 +69,22 @@ export function StallDesk({ slug, desk, initialTab }: { slug: string; desk: Stal
           onAttendance={setAttendance}
         />
       </TabsContent>
-      <TabsContent value="assign" className="min-w-0">
-        <AssignBoard key={today} slug={slug} layout={desk.layout} vendors={desk.vendors} records={liveRecords} weekdays={desk.weekdays} today={today} onRecords={setRecords} />
-      </TabsContent>
-      {/* Kept mounted so unsaved layout edits survive a look at another tab. */}
-      <TabsContent value="layout" forceMount className="min-w-0 data-[state=inactive]:hidden">
-        <LayoutBuilder
-          slug={slug}
-          layout={desk.layout}
-          pin={desk.pin}
-          assignedStallIds={[...new Set(liveRecords.filter((record) => record.vendorId).map((record) => record.stallId))]}
-        />
-      </TabsContent>
+      {desk.canEdit ? (
+        <>
+          <TabsContent value="assign" className="min-w-0">
+            <AssignBoard key={today} slug={slug} layout={desk.layout} vendors={desk.vendors} records={liveRecords} weekdays={desk.weekdays} today={today} onRecords={setRecords} />
+          </TabsContent>
+          {/* Kept mounted so unsaved layout edits survive a look at another tab. */}
+          <TabsContent value="layout" forceMount className="min-w-0 data-[state=inactive]:hidden">
+            <LayoutBuilder
+              slug={slug}
+              layout={desk.layout}
+              pin={desk.pin}
+              assignedStallIds={[...new Set(liveRecords.filter((record) => record.vendorId).map((record) => record.stallId))]}
+            />
+          </TabsContent>
+        </>
+      ) : null}
     </Tabs>
   );
 }

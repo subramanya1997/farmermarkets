@@ -34,6 +34,7 @@ const ids = (rows: MessageCandidate[]) => rows.map((row) => row.vendorId);
 test('audiences only ever reach the market own candidates', () => {
   assert.deepEqual(ids(audienceMembers({ type: 'approved' }, candidates)), [A, B]);
   assert.deepEqual(ids(audienceMembers({ type: 'pending' }, candidates)), [C]);
+  assert.deepEqual(ids(audienceMembers({ type: 'waitlisted' }, [...candidates, { ...candidates[0], vendorId: 'w', status: 'waitlisted' }])), ['w']);
   assert.deepEqual(ids(audienceMembers({ type: 'paperwork' }, candidates)), [B]);
   // By product and by day are drawn from approved vendors, so the waiting applicant with eggs is left out.
   assert.deepEqual(ids(audienceMembers({ type: 'product', product: 'eggs' }, candidates)), [A]);
