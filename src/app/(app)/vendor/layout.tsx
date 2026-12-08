@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Eye, FileText, Footprints, LayoutDashboard, MapPin, Settings, Carrot, Store } from 'lucide-react';
+import { Eye, FileText, Footprints, LayoutDashboard, Mail, MapPin, Settings, Carrot, Store } from 'lucide-react';
 import { isAdmin, managedMarketIds, requireOrganizer } from '@/lib/organizer';
 import { vendorPreview } from '@/lib/vendors';
+import { unreadMessageCount } from '@/lib/marketMessages';
 import { Button } from '@/components/ui/button';
 import { endVendorPreviewAction } from './actions';
 import { DashboardShell, type DashboardArea, type DashboardNavGroup, type DashboardNavItem } from '@/components/dashboard/DashboardShell';
@@ -18,10 +19,11 @@ export const metadata: Metadata = {
 export default async function VendorLayout({ children }: { children: ReactNode }) {
   const user = await requireOrganizer('/vendor');
   const admin = isAdmin(user);
-  const [overview, managed, preview] = await Promise.all([
+  const [overview, managed, preview, unread] = await Promise.all([
     cachedVendorOverview(user),
     admin ? Promise.resolve([]) : managedMarketIds(user.id),
     vendorPreview(user),
+    unreadMessageCount(user),
   ]);
   const attention = overview.applications.filter(needsDocument).length;
   const asked = overview.applications.some((application) => application.progress.active > 0 && (application.status === 'pending' || application.status === 'approved'));
@@ -34,6 +36,8 @@ export default async function VendorLayout({ children }: { children: ReactNode }
         { href: '/vendor/profile', label: 'Profile', icon: <Store />, tab: 'Profile' },
         { href: '/vendor/markets', label: 'Markets', icon: <MapPin />, count: attention, tab: 'Markets' },
         ...(listed ? [{ href: '/vendor/offerings', label: 'This week', icon: <Carrot />, tab: 'Week' }] : []),
+        // Messages from markets: shown once the vendor has applied anywhere, so there is somewhere for them to land.
+        ...(overview.applications.length > 0 || unread > 0 ? [{ href: '/vendor/messages', label: 'Messages', icon: <Mail />, count: unread || undefined }] : []),
         ...(overview.publicPath ? [{ href: '/vendor/footprint', label: 'Footprint', icon: <Footprints /> }] : []),
         ...(asked || overview.documents.length > 0 ? [{ href: '/vendor/documents', label: 'Documents', icon: <FileText />, tab: 'Documents' }] : []),
       ],
@@ -55,7 +59,13 @@ export default async function VendorLayout({ children }: { children: ReactNode }
       user={{ name: user.name, email: user.email }}
       settingsHref="/vendor/settings"
       helpHref="/for-vendors"
-      mobileLink={attention > 0 ? { href: documentFixHref(overview.applications), label: attention === 1 ? '1 needs a document' : `${attention} need a document`, icon: <FileText /> } : undefined}
+      mobileLink={
+        attention > 0
+          ? { href: documentFixHref(overview.applications), label: attention === 1 ? '1 needs a document' : `${attention} need a document`, icon: <FileText /> }
+          : unread > 0
+            ? { href: '/vendor/messages', label: unread === 1 ? '1 new message' : `${unread} new messages`, icon: <Mail /> }
+            : undefined
+      }
     >
       {preview ? (
         <div className="mb-6 flex flex-col gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 sm:flex-row sm:items-center sm:justify-between dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-100">

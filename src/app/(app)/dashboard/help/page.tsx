@@ -99,6 +99,16 @@ export default async function OrganizerHelpPage() {
         </DocList>
       </DocPanel>
 
+      <DocPanel title="Messages to your vendors" id="messages">
+        <p>Open Messages under your market to email your vendors. Pick a group, write, check the preview and send.</p>
+        <DocList>
+          <li>Send to everyone approved, applicants still waiting, vendors by what they sell or the day they come, or just the ones you tick.</li>
+          <li>The ready-made messages, like a weather closure, are already written. Tap one, check it and send.</li>
+          <li>Replies come straight to the email you sign in with. Each message shows who it reached and who opened it.</li>
+          <li>A market can send 5 messages a day. Vendors can turn off your emails, and they still see every message when they sign in.</li>
+        </DocList>
+      </DocPanel>
+
       <DocPanel title="The &ldquo;Find us on Farmer Markets&rdquo; badge" id="badge">
         <p>
           Each market page here has a small badge you can copy onto your own website. It links visitors to your listing,

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Inbox, LayoutDashboard, LifeBuoy, MapPin, Settings, Store, Users } from 'lucide-react';
+import { Inbox, LayoutDashboard, LifeBuoy, Mail, MapPin, Settings, Store, Users } from 'lucide-react';
 import { requireAdmin } from '@/lib/organizer';
 import { DashboardShell, type DashboardNavGroup } from '@/components/dashboard/DashboardShell';
 import { cachedReviewQueue, cachedVendorQueue, vendorWaitingCount, waitingCount } from './_lib/queue';
@@ -26,6 +26,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         { href: '/admin/markets', label: 'Markets', icon: <MapPin />, tab: 'Markets' },
         { href: '/admin/organizers', label: 'Organizers', icon: <Users /> },
         { href: '/admin/vendors', label: 'Vendors', icon: <Store />, tab: 'Vendors' },
+        { href: '/admin/messages', label: 'Messages', icon: <Mail /> },
       ],
     },
   ];
