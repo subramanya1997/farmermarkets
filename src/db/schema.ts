@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   unique,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { marketSeasons } from './seasonsSchema';
 
 export * from './seasonsSchema';
@@ -506,7 +507,12 @@ export const vendorDocuments = pgTable(
     expiresOn: date('expires_on'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('vendor_documents_vendor_idx').on(t.vendorId), uniqueIndex('vendor_documents_pathname_idx').on(t.pathname)],
+  (t) => [
+    index('vendor_documents_vendor_idx').on(t.vendorId),
+    uniqueIndex('vendor_documents_pathname_idx').on(t.pathname),
+    // The daily paperwork reminder job looks documents up by expiry date.
+    index('vendor_document_expiry_idx').on(t.expiresOn).where(sql`${t.expiresOn} IS NOT NULL`),
+  ],
 );
 
 /** A document attached to one checklist item of one application, and the organizer's verdict on it. */
