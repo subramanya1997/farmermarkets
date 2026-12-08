@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Check, ChevronRight, FileText, MapPin, QrCode, Carrot, Store } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, FileText, MapPin, QrCode, Receipt, Carrot, Store } from 'lucide-react';
 import { StartForm, type StartMarket } from '@/components/vendor/StartForm';
 import { SuggestedList } from '@/components/vendor/SuggestedMarkets';
 import { getPublishedMarket, isAdmin, requireOrganizer } from '@/lib/organizer';
@@ -14,6 +14,8 @@ import { buttonVariants } from '@/components/ui/button';
 import { Callout, LINK, NoteFrom, plural } from '@/components/vendor/bits';
 import { cn } from '@/lib/utils';
 import { cachedVendorOverview, documentFixHref, needsDocument } from './_lib/overview';
+import { vendorSalesDesk } from './sales/_lib/desk';
+import { formatMarketDay } from '@/lib/offeringDays';
 
 export const dynamic = 'force-dynamic';
 
@@ -166,6 +168,10 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
   // Documents only matter once a market asks for one, or the vendor already keeps some.
   const asked = overview.applications.some((application) => application.progress.active > 0 && (application.status === 'pending' || application.status === 'approved'));
   const listed = overview.applications.some((application) => application.market && application.status === 'approved');
+  // Market days in the last week with no sales entry yet: a gentle nudge, one line each.
+  const salesDesk = listed ? await vendorSalesDesk(user) : null;
+  const salesOpen = salesDesk?.markets.some((entry) => entry.open) ?? false;
+  const unreported = salesDesk?.markets.filter((entry) => entry.askDay) ?? [];
   // The weekly jobs show up here the moment they unlock, not only in the menu.
   const steps: Step[] = [
     profileStep(overview),
@@ -178,6 +184,17 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
             title: 'This week',
             icon: <Carrot />,
             status: 'Tell shoppers what you are bringing to market.',
+            tone: 'todo' as const,
+          },
+        ]
+      : []),
+    ...(salesOpen
+      ? [
+          {
+            href: '/vendor/sales',
+            title: 'Your sales',
+            icon: <Receipt />,
+            status: 'Add what you sold after each market day. Only you and the market see it.',
             tone: 'todo' as const,
           },
         ]
@@ -236,6 +253,15 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
           .
         </Callout>
       ) : null}
+
+      {unreported.map((entry) => (
+        <Callout key={entry.market.id} tone="waiting" title={`You have not reported ${formatMarketDay(entry.askDay!)} at ${entry.market.name}`}>
+          It takes ten seconds, and only you and the market see it.{' '}
+          <Link href={`/vendor/sales?market=${entry.market.slug}`} className={LINK}>
+            Add your sales
+          </Link>
+        </Callout>
+      ))}
 
       {overview.publicPath ? <LiveCard href={overview.publicPath} /> : null}
 

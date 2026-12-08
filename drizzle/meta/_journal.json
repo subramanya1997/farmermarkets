@@ -85,6 +85,13 @@
       "when": 1796373779316,
       "tag": "0011_directory_vendors_search",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796762648908,
+      "tag": "0016_market_sales",
+      "breakpoints": true
     }
   ]
 }

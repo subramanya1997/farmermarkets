@@ -744,3 +744,6 @@ export const directoryVendors = pgTable(
     index('directory_vendors_search_idx').using('gin', t.searchText.op('gin_trgm_ops')),
   ],
 );
+
+/* Sales reporting and the SNAP and token log live in their own module. */
+export * from './salesSchema';
