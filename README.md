@@ -329,6 +329,20 @@ Admins can edit any market from `/admin/markets/[slug]` with the same editor plu
 
 Bulk views (`/markets`, topic pages, near-me, sitemap, `llms.txt`) read the dataset directly and pick up organizer edits at the next deploy, when the build reads every published layer in one query. Every page, server action and route checks the session itself (`requireOrganizer`, `requireAdmin` in `src/lib/organizer.ts`); `src/proxy.ts` only redirects visitors with no session cookie.
 
+### Stalls, assignments and check-in
+
+`/dashboard/markets/[slug]/stalls` is one screen with three short tabs, built for a phone. Admins reach it for any market.
+
+1. **Layout.** Rows of stalls (`market_stall_layouts`, one JSON document per market). Adding a row numbers its stalls on its own (A1, A2 ...); each stall can be renamed, resized and marked with power, shade, water, corner or vehicle space, plus a note. An optional second step puts the rows on the real map: they start beside the market's pin and the organizer drags a row to move it and drags its far end to turn it. It is the same MapLibre style as every other map on the site.
+2. **Assign.** `stall_assignments` holds two kinds of row: a repeating default keyed by market and weekday, and one-day changes keyed by market and date (a null vendor means "empty that day"). `resolveDay` in `src/lib/stallRules.ts` adds them up, so nothing depends on a seasons table. Putting a vendor in a taken stall swaps the two. "Fill empty stalls" places every approved vendor who applied for that weekday and has no stall, and never moves anyone already placed. Vendors who still need a stall and empty stalls show at the top.
+3. **Check in.** The day's vendors in stall order with one tap for here or not here, and "Everyone else is here" for the rest. `market_attendance` keeps one row per market, vendor and day with what the vendor said and what the organizer saw. The log under the list counts, per vendor, the days they came, called off or did not show; a no-show is an absence the vendor had not told the market about. Check-in opens on the day itself, and past days can be corrected.
+
+`/stall-sheet/[slug]?day=YYYY-MM-DD` is the printable sheet for a day (stall, vendor, what they sell, stall notes, a tick box).
+
+Shoppers see the result on the market page: who is there on the next market days, a stall map (or the rows as a grid when the layout is not on the map), and a search by product or vendor name that links to vendor pages. Market pages stay static with ISR. The page only reads a build-shared flag (`src/lib/stallsLayer.ts`: does this market have a layout) and the section itself loads `GET /api/markets/[slug]/stalls`, which the CDN caches for a minute. That response carries stall labels, approved vendors' public names and products, and who called off; no notes, contacts or attendance history.
+
+The rules are pure functions in `src/lib/stallRules.ts` with tests (`bun run test:stalls`); `src/lib/stalls.ts` holds the database logic and checks `canManageMarket` or vendor ownership on every call.
+
 ## Vendor accounts
 
 Vendors (farms, bakers, makers) sign in with the same emailed code and work in `/vendor`. One account has one vendor business (`vendors`), and the same account can also manage markets as an organizer.
@@ -338,6 +352,7 @@ Vendors (farms, bakers, makers) sign in with the same emailed code and work in `
 3. **Documents.** Each organizer sets a checklist for their market (`market_vendor_checklists`). Vendors upload a file once to their locker (`vendor_documents`) and attach it wherever it is asked for (`vendor_document_submissions`); the organizer approves or denies each one with a note. Files live in a separate private Blob store and are only served by `/api/vendor/documents/[id]`, to the vendor, an admin, or an organizer of a market the document was sent to.
 4. **Public pages.** `src/lib/vendorLayer.ts` reads every approved vendor once per render (once per build). Market pages show account vendors first in the Vendors section and hide an organizer-typed entry with the same name (`mergeVendorRoster` in `src/lib/vendorRules.ts`). A vendor is listed at a market only when the profile is approved, not taken down, and that market's application is approved.
 5. **Outreach.** `/admin/vendors` lists every vendor with a CSV download and an invite form; `/admin/vendors/announce` emails vendors through Resend with a one-click unsubscribe; the outreach bot can set vendors up through `POST /api/bot/vendor-access` (`docs/vendor-bot.md`).
+6. **Market days.** `/vendor/market-days` lists the upcoming days of every market that approved the vendor. Each day starts as "expected" when the application names that weekday, and one tap says coming or not coming, with an optional note for the organizer. The vendor's stall for the day shows there once the organizer has assigned one, with a link to the public stall map (`/markets/<slug>?stall=<id>#stall-map`) and a share button.
 
 The rules (who decides, who may open a document, when a vendor is public) are pure functions in `src/lib/vendorRules.ts` with tests (`bun run test:vendors`). `src/lib/vendors.ts` holds the database logic: every action loads rows by id and owner, and every decision starts with a guarded update because the neon-http driver has no interactive transactions.
 

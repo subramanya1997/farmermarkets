@@ -744,3 +744,6 @@ export const directoryVendors = pgTable(
     index('directory_vendors_search_idx').using('gin', t.searchText.op('gin_trgm_ops')),
   ],
 );
+
+// Stalls, stall assignments and market-day attendance live in their own module.
+export * from './stallsSchema';

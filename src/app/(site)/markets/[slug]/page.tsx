@@ -51,6 +51,8 @@ import { marketWinterAnswer } from "@/lib/marketWinter";
 import { prerenderSampleSize, sampleEvenly } from "@/lib/prerenderSample";
 import { jsonLdHtml } from "@/lib/jsonLd";
 import { runtimeRedirectFor } from "@/lib/marketRedirects";
+import { marketHasStallMap } from "@/lib/stallsLayer";
+import { MarketStallMap } from "@/components/stalls/MarketStallMap";
 
 export const revalidate = 86400;
 // Slugs outside generateStaticParams (legacy numeric IDs, records added by a
@@ -276,6 +278,11 @@ export default async function MarketDetailPage({
   // Short notes from the market's managers (closures, special hours). Plain
   // text beside the listing, never merged into it; see src/lib/marketUpdatesLayer.ts.
   const shopperUpdates = await getShopperUpdates(market.id);
+
+  // Whether the organizer drew a stall layout. The page only carries this
+  // flag; the map itself (who is where on the next market day) is fetched in
+  // the browser, so the page stays static. See src/lib/stallsLayer.ts.
+  const hasStallMap = await marketHasStallMap(market.id);
 
   // One `@graph` per page: GroceryStore/LocalBusiness, the recurring Event
   // when a day *and* a time are known, and the FAQPage mirroring the visible
@@ -515,6 +522,7 @@ export default async function MarketDetailPage({
                   <MarketFacts market={market} analyticsProperties={analyticsProperties} omitTerms={coveredTerms} hasPlanCard={Boolean(planView)} />
                   <MarketOffers offers={offers} />
                   <MarketHighlights market={market} analyticsProperties={analyticsProperties} />
+                  {hasStallMap && <MarketStallMap slug={market.slug} marketName={displayName(market.name)} />}
                   <NearbyVendors vendors={nearbyVendors} marketName={displayName(market.name)} />
                   <MarketWinter answer={winterAnswer} yearRound={yearRoundNearby} />
 

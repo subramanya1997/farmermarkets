@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { Clock, FilePenLine, Megaphone, Store } from 'lucide-react';
+import { Clock, FilePenLine, LayoutGrid, Megaphone, Store } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
- * The top of one market's dashboard: the four things an operator comes back
+ * The top of one market's dashboard: the things an operator comes back
  * for, as big tap targets. Hours and Listing jump into the editor below
- * (`#hours` opens its Hours tab); Updates and Vendors are their own pages.
+ * (`#hours` opens its Hours tab); Updates, Vendors and Stalls are their own pages.
  */
 export function MarketHomeLinks({
   slug,
@@ -35,6 +35,7 @@ export function MarketHomeLinks({
           detail={vendorsWaiting > 0 ? `${vendorsWaiting} to review` : 'Roster and applications'}
           attention={vendorsWaiting > 0}
         />
+        <Tile href={`${base}/stalls`} icon={<LayoutGrid />} label="Stalls" detail="Map, assign, check in" attention={false} />
         <Tile href="#hours" icon={<Clock />} label="Hours and season" detail="Days, times, dates" attention={false} />
         <Tile
           href="#listing"
