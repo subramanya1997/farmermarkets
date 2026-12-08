@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Eye, Info, LayoutDashboard, LifeBuoy, PencilLine, Plus, Settings, Users } from 'lucide-react';
+import { Eye, Info, LayoutDashboard, LayoutGrid, LifeBuoy, PencilLine, Plus, Settings, Users } from 'lucide-react';
 import { isAdmin, organizerPreviewMarket, requireOrganizer } from '@/lib/organizer';
 import { getVendorForUser } from '@/lib/vendors';
 import { Button } from '@/components/ui/button';
@@ -59,6 +59,12 @@ export default async function DashboardLayout({ children }: { children: ReactNod
                 icon: <Users />,
                 count: vendorsWaiting || undefined,
                 tab: single ? 'Vendors' : undefined,
+              },
+              {
+                href: `/dashboard/markets/${market.slug}/stalls`,
+                label: 'Stalls',
+                icon: <LayoutGrid />,
+                tab: single ? 'Stalls' : undefined,
               },
             ]),
       ],

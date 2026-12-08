@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { AlertCircle, BadgeCheck, CalendarDays, CalendarRange, Clock, FileText, ListOrdered, MapPin, Pencil, RotateCcw, Carrot, Tent } from 'lucide-react';
+import { AlertCircle, BadgeCheck, CalendarCheck, CalendarDays, CalendarRange, Clock, FileText, ListOrdered, MapPin, Pencil, RotateCcw, Carrot, Tent } from 'lucide-react';
 import { requireOrganizer } from '@/lib/organizer';
 import { attendanceLabel } from '@/lib/vendorRules';
 import type { VendorApplicationView } from '@/lib/vendors';
@@ -226,6 +226,12 @@ function ApplicationCard({ application }: { application: VendorApplicationView }
       {market ? (
         <div className="flex flex-col-reverse gap-2 border-t border-zinc-200 bg-zinc-50/60 p-3 sm:flex-row sm:justify-end sm:px-5 dark:border-zinc-800 dark:bg-zinc-950/30">
           {open ? <WithdrawButton applicationId={application.id} marketName={market.name} listed={status === 'approved'} /> : null}
+          {status === 'approved' && open && season?.status !== 'upcoming' ? (
+            <Link href="/vendor/market-days" className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full sm:h-9 sm:w-auto')}>
+              <CalendarCheck aria-hidden="true" />
+              Market days
+            </Link>
+          ) : null}
           {status === 'approved' && open && season?.status !== 'upcoming' ? (
             <Link href="/vendor/offerings" className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full sm:h-9 sm:w-auto')}>
               <Carrot aria-hidden="true" />

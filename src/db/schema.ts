@@ -760,3 +760,5 @@ export const directoryVendors = pgTable(
 );
 
 export * from './schemaCompliance';
+// Stalls, stall assignments and market-day attendance live in their own module.
+export * from './stallsSchema';
