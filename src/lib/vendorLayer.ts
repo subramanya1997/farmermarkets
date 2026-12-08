@@ -16,6 +16,7 @@ import { DatabaseUnavailableError, dbSchema, getDb } from '@/db';
 import { offeringsToCarry, readOfferingItems, usToday, type OfferingItem } from './offeringRules';
 import { readDays, readVendorProfile, type VendorProfile } from './vendorProfile';
 import { confirmedByMarket, resolveMarketId } from './vendorRules';
+import { inCurrentSeason } from './seasonsSql';
 import mergedMarkets from '../../data/overrides/merged-markets.json';
 
 const { vendors, vendorApplications, vendorOfferings } = dbSchema;
@@ -99,7 +100,8 @@ async function queryPublishedVendors(): Promise<PublishedVendors> {
         decidedRole: vendorApplications.decidedRole,
       })
       .from(vendorApplications)
-      .where(eq(vendorApplications.status, 'approved')),
+      // Only this season's vendors are on public pages.
+      .where(and(eq(vendorApplications.status, 'approved'), inCurrentSeason())),
     db
       .select({
         vendorId: vendorOfferings.vendorId,

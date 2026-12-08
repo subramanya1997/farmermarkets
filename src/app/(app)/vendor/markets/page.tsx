@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { AlertCircle, BadgeCheck, CalendarDays, Clock, FileText, MapPin, Pencil, RotateCcw, Carrot, Tent } from 'lucide-react';
+import { AlertCircle, BadgeCheck, CalendarCheck, CalendarDays, CalendarRange, Clock, FileText, ListOrdered, MapPin, Pencil, RotateCcw, Carrot, Tent } from 'lucide-react';
 import { requireOrganizer } from '@/lib/organizer';
 import { attendanceLabel } from '@/lib/vendorRules';
 import type { VendorApplicationView } from '@/lib/vendors';
@@ -10,6 +10,7 @@ import { ApplicationBadge, LINK, NoteFrom, place, plural } from '@/components/ve
 import { MarketPicker } from '@/components/vendor/MarketPicker';
 import { SuggestedList } from '@/components/vendor/SuggestedMarkets';
 import { WithdrawButton } from '@/components/vendor/WithdrawButton';
+import { ReapplyButton } from '@/components/vendor/ReapplyButton';
 import { cn } from '@/lib/utils';
 import { cachedVendorOverview, needsDocument } from '../_lib/overview';
 
@@ -77,13 +78,14 @@ export default async function VendorMarketsPage() {
 }
 
 function ApplicationCard({ application }: { application: VendorApplicationView }) {
-  const { market, status, progress } = application;
-  const open = status === 'pending' || status === 'approved';
+  const { market, status, progress, season } = application;
+  const open = !application.past && (status === 'pending' || status === 'approved' || status === 'waitlisted');
+  const seasonQuery = season?.id && season.status === 'upcoming' ? `&season=${season.id}` : '';
   const attention = needsDocument(application);
   const where = place(market);
   const days = attendanceLabel(application.days);
   const rejected = application.checklist.filter((line) => line.submission?.status === 'rejected');
-  const applyHref = market ? `/vendor/markets/apply?market=${encodeURIComponent(market.slug)}` : null;
+  const applyHref = market ? `/vendor/markets/apply?market=${encodeURIComponent(market.slug)}${seasonQuery}` : null;
   const name = market?.name ?? 'A market no longer in the directory';
 
   return (
@@ -112,10 +114,45 @@ function ApplicationCard({ application }: { application: VendorApplicationView }
               </p>
             ) : null}
           </div>
-          <ApplicationBadge status={status} />
+          {application.past ? null : <ApplicationBadge status={status} />}
         </div>
 
-        {application.confirmed ? (
+        {season ? (
+          <p className="flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400">
+            <CalendarRange aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
+            {application.past
+              ? status === 'approved'
+                ? `You sold here in the ${season.name}.`
+                : `You applied for the ${season.name}, which has ended.`
+              : status === 'approved' && season.status === 'upcoming'
+                ? `You are in for the ${season.name}. You show on the market page when it starts.`
+                : season.name}
+          </p>
+        ) : null}
+
+        {status === 'waitlisted' && !application.past ? (
+          <p className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+            <ListOrdered aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              You are number {application.waitlist?.place ?? 1} on the wait-list. Nothing to do: we email you the moment the market gives you a spot.
+            </span>
+          </p>
+        ) : null}
+        {status === 'waitlisted' && !application.past && application.decisionNote ? (
+          <NoteFrom who="Note from the market">{application.decisionNote}</NoteFrom>
+        ) : null}
+
+        {application.reapply && market ? (
+          <div className="rounded-lg border border-green-200 bg-green-50 p-3 dark:border-green-900/60 dark:bg-green-950/30">
+            <p className="text-sm font-medium text-green-950 dark:text-green-100">The {application.reapply.seasonName} is open</p>
+            <p className="mt-0.5 mb-2 text-sm text-green-900 dark:text-green-200">
+              Apply again with one tap. Your answers and the documents that are still valid come along.
+            </p>
+            <ReapplyButton slug={market.slug} seasonId={application.reapply.seasonId} seasonName={application.reapply.seasonName} marketName={market.name} />
+          </div>
+        ) : null}
+
+        {application.confirmed && !application.past && season?.status !== 'upcoming' ? (
           <p className="flex items-center gap-1.5 text-sm font-medium text-green-800 dark:text-green-300">
             <BadgeCheck aria-hidden="true" className="size-4 shrink-0" />
             Confirmed by the market
@@ -189,16 +226,24 @@ function ApplicationCard({ application }: { application: VendorApplicationView }
       {market ? (
         <div className="flex flex-col-reverse gap-2 border-t border-zinc-200 bg-zinc-50/60 p-3 sm:flex-row sm:justify-end sm:px-5 dark:border-zinc-800 dark:bg-zinc-950/30">
           {open ? <WithdrawButton applicationId={application.id} marketName={market.name} listed={status === 'approved'} /> : null}
-          {status === 'approved' ? (
+          {status === 'approved' && open && season?.status !== 'upcoming' ? (
+            <Link href="/vendor/market-days" className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full sm:h-9 sm:w-auto')}>
+              <CalendarCheck aria-hidden="true" />
+              Market days
+            </Link>
+          ) : null}
+          {status === 'approved' && open && season?.status !== 'upcoming' ? (
             <Link href="/vendor/offerings" className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full sm:h-9 sm:w-auto')}>
               <Carrot aria-hidden="true" />
               Post this week
             </Link>
           ) : null}
-          <Link href={applyHref!} className={cn(buttonVariants(), PRIMARY_SMALL)} aria-label={`${open ? 'Edit' : 'Apply again to'} ${market.name}`}>
-            {open ? <Pencil aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
-            {open ? (attention ? 'Add documents' : 'Edit') : 'Apply again'}
-          </Link>
+          {application.past && application.reapply ? null : (
+            <Link href={applyHref!} className={cn(buttonVariants(), PRIMARY_SMALL)} aria-label={`${open ? 'Edit' : 'Apply again to'} ${market.name}`}>
+              {open ? <Pencil aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
+              {open ? (attention ? 'Add documents' : 'Edit') : 'Apply again'}
+            </Link>
+          )}
         </div>
       ) : open ? (
         <div className="border-t border-zinc-200 p-3 sm:flex sm:justify-end sm:px-5 dark:border-zinc-800">

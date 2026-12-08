@@ -13,7 +13,12 @@ import {
   integer,
   bigint,
   uniqueIndex,
+  unique,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { marketSeasons } from './seasonsSchema';
+
+export * from './seasonsSchema';
 
 // Mirror of the canonical dataset (public/data/farmers_markets.json), synced
 // by scripts/db-sync.mjs. The file pipeline stays the source of truth for
@@ -267,6 +272,8 @@ export const marketManagers = pgTable(
     marketId: text('market_id').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     approvedBy: text('approved_by'),
+    /** 'owner', 'manager' or 'helper'; what each may do is in src/lib/marketAccess.ts. */
+    role: text('role').notNull().default('owner'),
   },
   (t) => [primaryKey({ columns: [t.userId, t.marketId] }), index('market_managers_market_idx').on(t.marketId)],
 );
@@ -433,7 +440,7 @@ export const vendors = pgTable(
   ],
 );
 
-export const vendorApplicationStatus = pgEnum('vendor_application_status', ['pending', 'approved', 'denied', 'withdrawn']);
+export const vendorApplicationStatus = pgEnum('vendor_application_status', ['pending', 'approved', 'denied', 'withdrawn', 'waitlisted']);
 
 /**
  * A vendor asking to be listed at a market. The market's organizer decides
@@ -446,6 +453,14 @@ export const vendorApplications = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
     marketId: text('market_id').notNull(),
+    /** The season applied for (src/lib/seasons.ts). Null reads as the market's current season. */
+    seasonId: uuid('season_id').references(() => marketSeasons.id, { onDelete: 'set null' }),
+    /** The product category the vendor mainly sells here; category caps count it. */
+    category: text('category'),
+    /** Answers to the season's questions, keyed by question id. */
+    answers: jsonb('answers').notNull().default({}),
+    /** Order on the wait-list while `status` is `waitlisted`; lowest is next. */
+    waitlistPosition: integer('waitlist_position'),
     /** Weekday codes the vendor attends. */
     days: jsonb('days').notNull().default([]),
     stallNote: text('stall_note'),
@@ -462,7 +477,9 @@ export const vendorApplications = pgTable(
     decidedAt: timestamp('decided_at', { withTimezone: true }),
   },
   (t) => [
-    uniqueIndex('vendor_applications_vendor_market_idx').on(t.vendorId, t.marketId),
+    // One application per vendor, market and season; a null season counts as one season.
+    unique('vendor_applications_vendor_market_season_idx').on(t.vendorId, t.marketId, t.seasonId).nullsNotDistinct(),
+    index('vendor_applications_season_idx').on(t.seasonId),
     index('vendor_applications_market_idx').on(t.marketId),
     index('vendor_applications_status_idx').on(t.status),
   ],
@@ -490,7 +507,12 @@ export const vendorDocuments = pgTable(
     expiresOn: date('expires_on'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('vendor_documents_vendor_idx').on(t.vendorId), uniqueIndex('vendor_documents_pathname_idx').on(t.pathname)],
+  (t) => [
+    index('vendor_documents_vendor_idx').on(t.vendorId),
+    uniqueIndex('vendor_documents_pathname_idx').on(t.pathname),
+    // The daily paperwork reminder job looks documents up by expiry date.
+    index('vendor_document_expiry_idx').on(t.expiresOn).where(sql`${t.expiresOn} IS NOT NULL`),
+  ],
 );
 
 /** A document attached to one checklist item of one application, and the organizer's verdict on it. */
@@ -744,3 +766,13 @@ export const directoryVendors = pgTable(
     index('directory_vendors_search_idx').using('gin', t.searchText.op('gin_trgm_ops')),
   ],
 );
+
+export * from './schemaCompliance';
+// Stalls, stall assignments and market-day attendance live in their own module.
+export * from './stallsSchema';
+// Organizer messages to vendors live in their own module.
+export * from './schemaMessages';
+/* Sales reporting and the SNAP and token log live in their own module. */
+export * from './salesSchema';
+// Teams, self-serve publishing, roster import, setup checklist, notifications.
+export * from './schemaTeams';

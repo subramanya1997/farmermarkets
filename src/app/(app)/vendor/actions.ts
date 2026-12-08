@@ -73,19 +73,23 @@ export async function submitApplicationAction(slug: string, input: ApplicationIn
       input?.documents && typeof input.documents === 'object'
         ? Object.fromEntries(Object.entries(input.documents).filter(([, id]) => typeof id === 'string').slice(0, 60))
         : {},
+    season_id: typeof input?.season_id === 'string' && input.season_id ? input.season_id.slice(0, 40) : null,
+    category: typeof input?.category === 'string' && input.category ? input.category.slice(0, 40) : null,
+    // Checked against the season's questions in the library; anything else is dropped there.
+    answers: input?.answers && typeof input.answers === 'object' ? input.answers : {},
   });
   if (result.ok) refresh();
   return result;
 }
 
 /** One document for an application the market already has; nothing else changes. */
-export async function attachApplicationDocumentAction(slug: string, itemId: string, documentId: string): Promise<VendorActionResult> {
+export async function attachApplicationDocumentAction(slug: string, itemId: string, documentId: string, seasonId?: string | null): Promise<VendorActionResult> {
   const user = await verifiedUser();
   if (!user) return SIGN_IN_ERROR;
   if (await inVendorPreview(user)) return PREVIEW_ERROR;
   const market = await getPublishedMarket(slug);
   if (!market) return { ok: false, error: 'We could not find that market.' };
-  const result = await attachApplicationDocument(user, market, String(itemId), String(documentId));
+  const result = await attachApplicationDocument(user, market, String(itemId), String(documentId), typeof seasonId === 'string' ? seasonId.slice(0, 40) : null);
   if (result.ok) refresh();
   return result;
 }

@@ -12,7 +12,8 @@ export const cachedVendorOverview = cache(vendorOverview);
 /** Still open, and missing a required document or holding a turned down one. */
 export function needsDocument(application: VendorApplicationView): boolean {
   if (!application.market) return false;
-  if (application.status !== 'pending' && application.status !== 'approved') return false;
+  if (application.past) return false;
+  if (application.status !== 'pending' && application.status !== 'approved' && application.status !== 'waitlisted') return false;
   return application.progress.missingRequired > 0 || application.progress.rejected > 0;
 }
 

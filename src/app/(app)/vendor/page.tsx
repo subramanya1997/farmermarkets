@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Check, ChevronRight, FileText, MapPin, QrCode, Carrot, Store } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, FileText, MapPin, QrCode, Receipt, Carrot, Store } from 'lucide-react';
 import { StartForm, type StartMarket } from '@/components/vendor/StartForm';
 import { SuggestedList } from '@/components/vendor/SuggestedMarkets';
 import { getPublishedMarket, isAdmin, requireOrganizer } from '@/lib/organizer';
@@ -13,7 +13,10 @@ import type { MarketRef, VendorOverview } from '@/lib/vendors';
 import { buttonVariants } from '@/components/ui/button';
 import { Callout, LINK, NoteFrom, plural } from '@/components/vendor/bits';
 import { cn } from '@/lib/utils';
+import { vendorNeeds } from '@/lib/compliance';
 import { cachedVendorOverview, documentFixHref, needsDocument } from './_lib/overview';
+import { vendorSalesDesk } from './sales/_lib/desk';
+import { formatMarketDay } from '@/lib/offeringDays';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,14 +67,32 @@ function profileStep(overview: VendorOverview): Step {
 
 function marketsStep(overview: VendorOverview): Step {
   const base = { href: '/vendor/markets', title: 'Your markets', icon: <MapPin /> };
-  const open = overview.applications.filter((application) => application.market && (application.status === 'pending' || application.status === 'approved'));
-  const listed = open.filter((application) => application.status === 'approved').length;
+  const open = overview.applications.filter(
+    (application) =>
+      application.market && !application.past && (application.status === 'pending' || application.status === 'approved' || application.status === 'waitlisted'),
+  );
+  // Approved for a season that has not started is good news, but not a listing yet.
+  const listed = open.filter((application) => application.status === 'approved' && application.season?.status !== 'upcoming').length;
   const waiting = open.filter((application) => application.status === 'pending').length;
+  const inLine = open.filter((application) => application.status === 'waitlisted').length;
   const missing = overview.applications.filter(needsDocument).length;
+  const reopened = overview.applications.filter((application) => application.reapply).length;
+  if (reopened > 0) {
+    return {
+      ...base,
+      status: reopened === 1 ? 'A market you sell at opened its next season. Apply again with one tap.' : `${reopened} markets you sell at opened their next season. Apply again with one tap.`,
+      tone: 'attention',
+    };
+  }
   if (open.length === 0) {
     return { ...base, status: 'Add the markets you sell at.', tone: 'todo' };
   }
-  const parts = [listed ? `Listed at ${plural(listed, 'market', 'markets')}` : null, waiting ? `${waiting} waiting` : null].filter(Boolean);
+  const parts = [
+    listed ? `Listed at ${plural(listed, 'market', 'markets')}` : null,
+    waiting ? `${waiting} waiting` : null,
+    inLine ? `${inLine} on a wait-list` : null,
+  ].filter(Boolean);
+  if (parts.length === 0) parts.push('Approved for next season');
   if (missing > 0) {
     return {
       ...base,
@@ -90,9 +111,13 @@ function marketsStep(overview: VendorOverview): Step {
   };
 }
 
-function documentsStep(overview: VendorOverview): Step {
+function documentsStep(overview: VendorOverview, owed: number): Step {
   const base = { href: '/vendor/documents', title: 'Your documents', icon: <FileText /> };
   const count = overview.documents.length;
+  // Something a market is waiting on (missing, expired, running out) comes before the locker count.
+  if (owed > 0) {
+    return { ...base, status: owed === 1 ? 'A market needs 1 thing from you.' : `Your markets need ${owed} things from you.`, tone: 'attention' };
+  }
   const expired = overview.documents.filter((document) => document.expired).length;
   if (count === 0) {
     return {
@@ -166,11 +191,16 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
   // Documents only matter once a market asks for one, or the vendor already keeps some.
   const asked = overview.applications.some((application) => application.progress.active > 0 && (application.status === 'pending' || application.status === 'approved'));
   const listed = overview.applications.some((application) => application.market && application.status === 'approved');
+  // Market days in the last week with no sales entry yet: a gentle nudge, one line each.
+  const salesDesk = listed ? await vendorSalesDesk(user) : null;
+  const salesOpen = salesDesk?.markets.some((entry) => entry.open) ?? false;
+  const unreported = salesDesk?.markets.filter((entry) => entry.askDay) ?? [];
   // The weekly jobs show up here the moment they unlock, not only in the menu.
+  const owed = (await vendorNeeds(user)).total;
   const steps: Step[] = [
     profileStep(overview),
     marketsStep(overview),
-    ...(asked || overview.documents.length > 0 ? [documentsStep(overview)] : []),
+    ...(asked || owed > 0 || overview.documents.length > 0 ? [documentsStep(overview, owed)] : []),
     ...(listed
       ? [
           {
@@ -178,6 +208,17 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
             title: 'This week',
             icon: <Carrot />,
             status: 'Tell shoppers what you are bringing to market.',
+            tone: 'todo' as const,
+          },
+        ]
+      : []),
+    ...(salesOpen
+      ? [
+          {
+            href: '/vendor/sales',
+            title: 'Your sales',
+            icon: <Receipt />,
+            status: 'Add what you sold after each market day. Only you and the market see it.',
             tone: 'todo' as const,
           },
         ]
@@ -236,6 +277,15 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
           .
         </Callout>
       ) : null}
+
+      {unreported.map((entry) => (
+        <Callout key={entry.market.id} tone="waiting" title={`You have not reported ${formatMarketDay(entry.askDay!)} at ${entry.market.name}`}>
+          It takes ten seconds, and only you and the market see it.{' '}
+          <Link href={`/vendor/sales?market=${entry.market.slug}`} className={LINK}>
+            Add your sales
+          </Link>
+        </Callout>
+      ))}
 
       {overview.publicPath ? <LiveCard href={overview.publicPath} /> : null}
 

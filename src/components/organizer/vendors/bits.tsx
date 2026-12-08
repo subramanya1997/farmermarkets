@@ -1,5 +1,5 @@
 /** Small presentational pieces the vendor desk pages share. Server-safe, no server-only imports. */
-import { CheckCircle2, Clock, MinusCircle, Store, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, ListOrdered, MinusCircle, Store, XCircle } from 'lucide-react';
 import type { ApplicationProgress } from '@/lib/vendors';
 import type { ApplicationStatus } from '@/lib/vendorRules';
 import { PRODUCT_LABELS } from '@/components/organizer/editor/labels';
@@ -37,7 +37,13 @@ const APPLICATION_STATUS: Record<ApplicationStatus, { label: string; tone: Tone;
   approved: { label: 'Approved', tone: 'green', Icon: CheckCircle2 },
   denied: { label: 'Not approved', tone: 'zinc', Icon: XCircle },
   withdrawn: { label: 'Withdrawn', tone: 'zinc', Icon: MinusCircle },
+  waitlisted: { label: 'On the wait-list', tone: 'zinc', Icon: ListOrdered },
 };
+
+/** "Baked goods" for a category code; empty for an unknown one. */
+export function categoryLabel(code: string | null | undefined): string {
+  return (code && PRODUCT_LABELS[code as keyof typeof PRODUCT_LABELS]) || '';
+}
 
 export function ApplicationStatusPill({ status }: { status: ApplicationStatus }) {
   const { label, tone, Icon } = APPLICATION_STATUS[status];

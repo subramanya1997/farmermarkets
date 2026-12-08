@@ -5,6 +5,7 @@ import {
   MAX_PHOTOS_PER_MARKET,
   MAX_PHOTO_BYTES,
   PHOTO_CONTENT_TYPES,
+  SELF_PUBLISHED_NOTE,
   canManageMarket,
   canEditMarket,
   editorValuesFor,
@@ -12,6 +13,7 @@ import {
   pendingChangeFor,
   photoPathPrefix,
   photosFor,
+  publishesDirectly,
   recentChangesFor,
   requireOrganizer,
 } from '@/lib/organizer';
@@ -24,6 +26,9 @@ import { StatusBadge } from '@/components/organizer/dashboard/StatusBadge';
 import { MarketHomeLinks } from '@/components/organizer/dashboard/MarketHomeLinks';
 import { marketUpdatesFor } from '@/lib/marketUpdates';
 import { cachedOrganizerOverview } from '../../_lib/overview';
+import { approvedVendorsFor } from '@/lib/marketHelperView';
+import { HelperMarketHome } from '@/components/organizer/dashboard/HelperMarketHome';
+import { RolePill } from '@/components/organizer/team/RolePill';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,16 +50,36 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
   const mine = overview.find((summary) => summary.market.id === market.id);
   // An admin can open any market without managing it.
   if (!mine && !(await canEditMarket(user, market.id))) notFound();
+
+  // A helper looks but does not edit: the facts for market day, and no editor.
+  if (mine?.role === 'helper') {
+    const [listing, vendors] = await Promise.all([editorValuesFor(market), approvedVendorsFor(user, market.id)]);
+    const where = [market.city, market.state].filter(Boolean).join(', ');
+    return (
+      <div className="mx-auto max-w-2xl space-y-6">
+        <header className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight">{market.name}</h1>
+            <RolePill role="helper" />
+          </div>
+          {where ? <p className="text-sm text-zinc-600 dark:text-zinc-400">{where}</p> : null}
+        </header>
+        <HelperMarketHome slug={market.slug} listing={listing} vendors={vendors ?? []} />
+      </div>
+    );
+  }
   // Not a manager yet: the claim is still being checked.
   const awaitingClaim = mine ? mine.awaitingClaim : !(await canManageMarket(user, market.id));
 
-  const [published, pending, recent, photoRows, updates] = await Promise.all([
+  const [published, pending, recent, photoRows, updates, direct] = await Promise.all([
     editorValuesFor(market),
     pendingChangeFor(user.id, market.id),
     recentChangesFor(market.id),
     photosFor(market.id),
     // Updates and vendors are for confirmed managers only.
     awaitingClaim ? Promise.resolve(null) : marketUpdatesFor(user, market),
+    // Once the claim is approved the team publishes on its own, unless an admin put the market back under review.
+    awaitingClaim ? Promise.resolve(false) : publishesDirectly(user, market.id),
   ]);
 
   // Organizers pick up where they left off: what they sent, over what is live.
@@ -109,8 +134,10 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
           <p className="flex items-start gap-1.5 pt-1 text-sm text-amber-900 dark:text-amber-200">
             <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             {othersPending
-              ? `An update from another manager of this market is waiting for review, sent ${formatDate(othersPending.createdAt)}.`
-              : `Your last update is waiting for review, sent ${formatDate((pending ?? anyPending).createdAt)}.`}
+              ? `An update from someone else on the team is waiting for review, sent ${formatDate(othersPending.createdAt)}.`
+              : direct
+                ? `A name, address or special date change is waiting for a quick check, sent ${formatDate((pending ?? anyPending).createdAt)}.`
+                : `Your last update is waiting for review, sent ${formatDate((pending ?? anyPending).createdAt)}.`}
           </p>
         )}
       </header>
@@ -159,14 +186,16 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
         <section id="listing" aria-label="Listing" className="min-w-0 scroll-mt-4">
           {awaitingClaim ? null : (
             <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
-              Edit any section, then send it for review. We usually publish within two business days and email you when it is live.
+              {direct
+                ? 'Edit any section and publish. Your page updates right away.'
+                : 'Edit any section, then send it for review. We usually publish within two business days and email you when it is live.'}
             </p>
           )}
           <ListingEditor
             slug={market.slug}
             initialValues={initialValues}
             hasPending={Boolean(pending)}
-            mode={awaitingClaim ? 'claimant' : 'organizer'}
+            mode={awaitingClaim ? 'claimant' : direct ? 'publisher' : 'organizer'}
             place={{ city: market.city, state: market.state }}
             photos={
               <PhotoManager
@@ -176,15 +205,16 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
                 maxPhotos={MAX_PHOTOS_PER_MARKET}
                 maxBytes={MAX_PHOTO_BYTES}
                 contentTypes={PHOTO_CONTENT_TYPES}
+                description={direct ? 'Real photos of your market help visitors picture the day. New photos go live right away.' : undefined}
               />
             }
           />
         </section>
 
         <aside aria-label="More for this market" className="flex min-w-0 flex-col gap-6">
-          <Panel title="Review history">
+          <Panel title={direct ? 'Recent changes' : 'Review history'}>
             {history.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">Listing updates show up here once we review them.</p>
+              <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">{direct ? 'Your published changes show up here.' : 'Listing updates show up here once we review them.'}</p>
             ) : (
               <ul className="divide-y">
                 {history.map((row) => {
@@ -194,8 +224,10 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
                     <li key={row.id} className="flex flex-col gap-1.5 px-4 py-2.5 text-sm">
                       <p className="min-w-0">{sections.length ? sections.join(', ') : 'Listing update'}</p>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs text-zinc-500 dark:text-zinc-400">Sent {formatDate(row.createdAt)}</span>
-                        <StatusBadge status={row.status === 'approved' ? 'approved' : 'rejected'} />
+                        <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                          {row.reviewNote === SELF_PUBLISHED_NOTE ? 'Published' : 'Sent'} {formatDate(row.createdAt)}
+                        </span>
+                        {row.reviewNote === SELF_PUBLISHED_NOTE ? null : <StatusBadge status={row.status === 'approved' ? 'approved' : 'rejected'} />}
                       </div>
                     </li>
                   );

@@ -10,6 +10,8 @@ import { attendanceLabel } from '@/lib/vendorRules';
 import { Fact, Facts, Muted, Panel, TimeAgo } from '@/components/admin/bits';
 import { formatDay, placeLabel } from '@/components/admin/format';
 import { VendorApplicationAdmin, type AdminApplicationProps } from '@/components/admin/VendorApplicationAdmin';
+import { PRODUCT_LABELS } from '@/components/organizer/editor/labels';
+import { answerText } from '@/lib/seasonRules';
 import { VendorDangerZone } from '@/components/admin/VendorDangerZone';
 import { VendorDecisionForm } from '@/components/admin/VendorDecisionForm';
 import { DoneNotice } from '@/components/admin/DoneNotice';
@@ -59,6 +61,15 @@ export default async function AdminVendorPage({
       ? { slug: application.market.slug, name: application.market.name, place: placeLabel(application.market) }
       : null,
     status: application.status,
+    season: application.season ? { name: application.season.name, status: application.season.status } : null,
+    category: (application.category && PRODUCT_LABELS[application.category as keyof typeof PRODUCT_LABELS]) || '',
+    waitlistPlace: application.waitlist?.place ?? null,
+    answers: application.answers.map((line) => ({
+      id: line.question.id,
+      label: line.question.label,
+      required: line.question.required,
+      text: line.value === null ? '' : answerText(line.value),
+    })),
     decider: application.decider,
     waitingOnProfile: application.waitingOnProfile,
     days: attendanceLabel(application.days),

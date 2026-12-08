@@ -3,10 +3,12 @@
 import { useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, FileText, Loader2, Mail, Send } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileText, Loader2, Mail, Send, Sparkles } from 'lucide-react';
 import { attachApplicationDocumentAction, submitApplicationAction } from '@/app/(app)/vendor/actions';
 import { WEEKDAYS, type Weekday } from '@/lib/listingEdits';
 import { applicationDetailsSchema, type ChecklistItem } from '@/lib/vendorProfile';
+import { checkAnswers, type AnswerValue, type Answers, type SeasonQuestion } from '@/lib/seasonRules';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WEEKDAY_LONG, WEEKDAY_SHORT } from '@/components/organizer/editor/labels';
 import { Button } from '@/components/ui/button';
 import { ChipGroup, Field, FieldErrorsContext, FieldGroup, SectionCard, SelectInput, TextArea, TextInput } from './fields';
@@ -31,8 +33,29 @@ export interface ExistingApplication {
   sent: SentDocument[];
 }
 
+export interface CategoryChoice {
+  code: string;
+  label: string;
+  /** The market has approved as many vendors in this category as it takes. */
+  full: boolean;
+}
+
 export interface ApplicationFormProps {
   slug: string;
+  /** The season applied for; null while the market has not saved one (the server picks it). */
+  seasonId: string | null;
+  seasonName: string;
+  /** The market's questions for this season. */
+  questions: SeasonQuestion[];
+  /** Answers on file, or ones the vendor gave other markets, by question id. */
+  answers: Answers;
+  /** Question ids whose answer came from an earlier application and was not sent here yet. */
+  suggested: string[];
+  categories: CategoryChoice[];
+  /** The category on file, carried over, or the first thing the vendor sells that the market takes. */
+  category: string | null;
+  /** Days and stall note carried from the vendor's application for another season here. */
+  carry: { days: string[]; stallNote: string | null; seasonName: string | null } | null;
   items: ChecklistItem[];
   existing: ExistingApplication | null;
   documents: LockerDocument[];
@@ -48,16 +71,28 @@ interface FormValues {
   stallNote: string;
   message: string;
   chosen: Record<string, string>;
+  category: string;
+  answers: Answers;
 }
 
-function initialValues(existing: ExistingApplication | null): FormValues {
+type Start = Pick<ApplicationFormProps, 'existing' | 'carry' | 'category' | 'answers'>;
+
+function initialValues({ existing, carry, category, answers }: Start): FormValues {
+  const days = existing?.days ?? carry?.days ?? [];
   return {
-    days: WEEKDAYS.filter((day) => existing?.days.includes(day)),
-    stallNote: existing?.stallNote ?? '',
+    days: WEEKDAYS.filter((day) => days.includes(day)),
+    stallNote: existing?.stallNote ?? carry?.stallNote ?? '',
     message: existing?.message ?? '',
     chosen: Object.fromEntries((existing?.sent ?? []).map((line) => [line.itemId, line.documentId])),
+    category: category ?? '',
+    answers,
   };
 }
+
+const YES_NO =
+  'h-11 flex-1 rounded-full bg-white px-5 text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 sm:flex-none dark:bg-zinc-950 dark:text-zinc-300 ' +
+  'focus-visible:border-green-700 focus-visible:ring-green-600/40 ' +
+  'data-[state=on]:border-green-700 data-[state=on]:bg-green-700 data-[state=on]:text-white data-[state=on]:hover:bg-green-800 dark:data-[state=on]:border-green-600';
 
 function fingerprint(values: FormValues): string {
   return JSON.stringify({
@@ -65,15 +100,35 @@ function fingerprint(values: FormValues): string {
     stallNote: values.stallNote.trim(),
     message: values.message.trim(),
     chosen: Object.entries(values.chosen).sort(([a], [b]) => a.localeCompare(b)),
+    category: values.category,
+    answers: Object.entries(values.answers)
+      .filter(([, value]) => value !== '' && !(Array.isArray(value) && value.length === 0))
+      .map(([id, value]) => [id, typeof value === 'string' ? value.trim() : value])
+      .sort(([a], [b]) => String(a).localeCompare(String(b))),
   });
 }
 
-export function ApplicationForm({ slug, items, existing, documents, documentsEnabled, limits }: ApplicationFormProps) {
+export function ApplicationForm({
+  slug,
+  seasonId,
+  seasonName,
+  questions,
+  answers,
+  suggested,
+  categories,
+  category,
+  carry,
+  items,
+  existing,
+  documents,
+  documentsEnabled,
+  limits,
+}: ApplicationFormProps) {
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [values, setValues] = useState<FormValues>(() => initialValues(existing));
+  const [values, setValues] = useState<FormValues>(() => initialValues({ existing, carry, category, answers }));
   // What the market has now. Documents are sent the moment they are attached, so this moves on its own.
-  const [saved, setSaved] = useState<FormValues>(() => initialValues(existing));
+  const [saved, setSaved] = useState<FormValues>(() => initialValues({ existing, carry, category, answers }));
   const [uploaded, setUploaded] = useState<LockerDocument[]>([]);
   const [submitted, setSubmitted] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<Notice>(null);
@@ -92,7 +147,20 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
 
   const sentByItem = useMemo(() => new Map((existing?.sent ?? []).map((line) => [line.itemId, line])), [existing]);
   // Documents come after applying: a new application only says what the market will ask for.
-  const showDocuments = items.length > 0 && (status === 'pending' || status === 'approved');
+  const showDocuments = items.length > 0 && (status === 'pending' || status === 'approved' || status === 'waitlisted');
+  const pickedCategory = categories.find((choice) => choice.code === values.category);
+  // Anything brought in from elsewhere still has to be sent, so a first send is never "no changes".
+  const prefilled = !existing && (Boolean(carry) || suggested.length > 0);
+
+  function answer(id: string, value: AnswerValue | undefined) {
+    setValues((current) => {
+      const next = { ...current.answers };
+      if (value === undefined) delete next[id];
+      else next[id] = value;
+      return { ...current, answers: next };
+    });
+    setNotice(null);
+  }
   const owed = items.filter((item) => item.required).length;
 
   // Errors from the last send fade out as they are fixed.
@@ -100,8 +168,15 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
     const paths = Object.keys(submitted);
     if (paths.length === 0) return submitted;
     const tooLong: Record<string, boolean> = { stall_note: values.stallNote.trim().length > MAX_STALL, message: values.message.trim().length > MAX_MESSAGE };
-    return Object.fromEntries(paths.filter((path) => (path in tooLong ? tooLong[path] : true)).map((path) => [path, submitted[path]]));
-  }, [submitted, values]);
+    const open = new Set(checkAnswers(questions, values.answers).issues.map((issue) => issue.path));
+    const stillWrong = (path: string) => {
+      if (path in tooLong) return tooLong[path];
+      if (path === 'category') return !values.category;
+      if (path.startsWith('answers.')) return open.has(path);
+      return true;
+    };
+    return Object.fromEntries(paths.filter(stillWrong).map((path) => [path, submitted[path]]));
+  }, [submitted, values, questions]);
 
   function set<K extends keyof FormValues>(key: K, value: FormValues[K]) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -127,7 +202,11 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
   function submit() {
     if (sending) return;
     const details = applicationDetailsSchema.safeParse({ days: values.days, stall_note: values.stallNote, message: values.message });
-    const issues = details.success ? [] : details.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message }));
+    const checked = checkAnswers(questions, values.answers);
+    const issues = [
+      ...(details.success ? [] : details.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message }))),
+      ...checked.issues,
+    ];
     if (issues.length) {
       fail(issues, 'A few fields need a fix.');
       return;
@@ -142,6 +221,9 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
           stall_note: sent.stallNote,
           message: sent.message,
           documents: sent.chosen,
+          season_id: seasonId,
+          category: sent.category || null,
+          answers: checked.answers,
         });
         if (result.ok) {
           setValues(sent);
@@ -173,7 +255,7 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
    */
   async function sendDocument(itemId: string, documentId: string): Promise<string | null> {
     try {
-      const result = await attachApplicationDocumentAction(slug, itemId, documentId);
+      const result = await attachApplicationDocumentAction(slug, itemId, documentId, seasonId);
       if (!result.ok) return result.error;
       setSaved((current) => ({ ...current, chosen: { ...current.chosen, [itemId]: documentId } }));
       setValues((current) => ({ ...current, chosen: { ...current.chosen, [itemId]: documentId } }));
@@ -184,7 +266,7 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
     }
   }
 
-  const cta = listed ? 'Save changes' : reopening ? 'Send again' : status === 'pending' ? 'Update application' : 'Send application';
+  const cta = listed ? 'Save changes' : reopening ? 'Send again' : status === 'pending' || status === 'waitlisted' ? 'Update application' : 'Send application';
   const canSend = status === null || reopening || dirty;
   const idle = dirty
       ? 'You have changes that are not sent yet.'
@@ -193,12 +275,45 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
         : reopening
           ? 'Sending again reopens your application.'
           : 'No changes yet.';
+  const questionHint = (question: SeasonQuestion) =>
+    [question.help, suggested.includes(question.id) && !existing ? 'From an earlier application.' : null].filter(Boolean).join(' ') || undefined;
 
   return (
     <FieldErrorsContext.Provider value={errors}>
       <div ref={rootRef} className="flex flex-col gap-4">
         <LeaveGuard when={dirty} />
-        <SectionCard title={listed ? 'Your listing' : 'Your application'}>
+        {prefilled ? (
+          <p className="flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-950 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-100">
+            <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
+            <span>
+              {carry?.seasonName
+                ? `We filled this in from your ${carry.seasonName} application. Check it still fits, then send.`
+                : 'We filled in what you told other markets. Check it still fits, then send.'}
+            </span>
+          </p>
+        ) : null}
+        <SectionCard title={listed ? 'Your listing' : `Your application for the ${seasonName}`}>
+          {!listed && categories.length > 0 ? (
+            <Field
+              label="What you will mainly sell here"
+              path="category"
+              hint={
+                pickedCategory?.full
+                  ? 'That category is full right now. You can still apply, and the market may put you on its wait-list.'
+                  : 'The market uses this to keep a good mix of vendors.'
+              }
+            >
+              {(control) => (
+                <SelectInput
+                  {...control}
+                  value={values.category || undefined}
+                  options={categories.map((choice) => ({ value: choice.code, label: choice.full ? `${choice.label} (full)` : choice.label }))}
+                  placeholder="Choose a category"
+                  onChange={(value) => set('category', value ?? '')}
+                />
+              )}
+            </Field>
+          ) : null}
           <FieldGroup legend="Days you are there" hint={listed ? 'Shown on the market page as soon as you save.' : 'Skip it if it changes week to week.'} path="days">
             <ChipGroup options={WEEKDAYS} labels={WEEKDAY_LONG} short={WEEKDAY_SHORT} value={values.days} onChange={(next) => set('days', next)} />
           </FieldGroup>
@@ -238,6 +353,82 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
             </p>
           ) : null}
         </SectionCard>
+
+        {questions.length > 0 ? (
+          <SectionCard title="Questions from the market">
+            {questions.map((question) => {
+              const value = values.answers[question.id];
+              const path = `answers.${question.id}`;
+              if (question.type === 'yesno') {
+                return (
+                  <FieldGroup key={question.id} legend={<QuestionLabel question={question} />} hint={questionHint(question)} path={path}>
+                    <ToggleGroup
+                      type="single"
+                      variant="outline"
+                      spacing={2}
+                      value={value === true ? 'yes' : value === false ? 'no' : ''}
+                      onValueChange={(next) => answer(question.id, next === 'yes' ? true : next === 'no' ? false : undefined)}
+                      className="flex w-full flex-wrap justify-start"
+                    >
+                      <ToggleGroupItem value="yes" className={YES_NO}>
+                        Yes
+                      </ToggleGroupItem>
+                      <ToggleGroupItem value="no" className={YES_NO}>
+                        No
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                  </FieldGroup>
+                );
+              }
+              if (question.type === 'multi') {
+                const options = question.options ?? [];
+                return (
+                  <FieldGroup key={question.id} legend={<QuestionLabel question={question} />} hint={questionHint(question)} path={path}>
+                    <ChipGroup
+                      options={options}
+                      labels={Object.fromEntries(options.map((option) => [option, option]))}
+                      value={Array.isArray(value) ? value : []}
+                      onChange={(next) => answer(question.id, next.length ? next : undefined)}
+                    />
+                  </FieldGroup>
+                );
+              }
+              return (
+                <Field key={question.id} label={question.label} optional={!question.required} path={path} hint={questionHint(question)}>
+                  {(control) =>
+                    question.type === 'single' ? (
+                      <SelectInput
+                        {...control}
+                        value={typeof value === 'string' ? value : undefined}
+                        options={(question.options ?? []).map((option) => ({ value: option, label: option }))}
+                        placeholder="Choose one"
+                        emptyLabel={question.required ? undefined : 'No answer'}
+                        onChange={(next) => answer(question.id, next)}
+                      />
+                    ) : question.type === 'long' ? (
+                      <TextArea
+                        {...control}
+                        value={typeof value === 'string' ? value : ''}
+                        maxLength={1500}
+                        rows={3}
+                        className="min-h-24"
+                        onChange={(event) => answer(question.id, event.target.value)}
+                      />
+                    ) : (
+                      <TextInput
+                        {...control}
+                        value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''}
+                        maxLength={question.type === 'number' ? 12 : 200}
+                        inputMode={question.type === 'number' ? 'decimal' : undefined}
+                        onChange={(event) => answer(question.id, event.target.value)}
+                      />
+                    )
+                  }
+                </Field>
+              );
+            })}
+          </SectionCard>
+        ) : null}
 
         {showDocuments ? (
           // The overview and the top bar link straight here when a market is waiting on a document.
@@ -291,6 +482,16 @@ export function ApplicationForm({ slug, items, existing, documents, documentsEna
         />
       </div>
     </FieldErrorsContext.Provider>
+  );
+}
+
+/** A question as a group legend, with "optional" in the same quiet style `Field` uses. */
+function QuestionLabel({ question }: { question: SeasonQuestion }) {
+  return (
+    <>
+      {question.label}
+      {question.required ? null : <span className="ml-1 font-normal text-zinc-500 dark:text-zinc-400">(optional)</span>}
+    </>
   );
 }
 
