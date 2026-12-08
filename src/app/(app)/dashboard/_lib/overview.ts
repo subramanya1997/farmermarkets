@@ -19,7 +19,7 @@ export interface OrganizerHomeMarket extends OrganizerMarketSummary {
  */
 export const cachedOrganizerOverview = cache(async (user: SessionUser): Promise<OrganizerHomeMarket[]> => {
   const summaries = await organizerOverview(user);
-  const desks = summaries.filter((summary) => !summary.awaitingClaim).map((summary) => summary.market.id);
+  const desks = summaries.filter((summary) => !summary.awaitingClaim && summary.role !== 'helper').map((summary) => summary.market.id);
   const [waiting, checklists] = await Promise.all([pendingApplicationCounts(desks), checklistsFor(desks)]);
   return summaries.map((summary) => ({
     ...summary,

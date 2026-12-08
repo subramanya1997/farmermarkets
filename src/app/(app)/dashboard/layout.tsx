@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Eye, Info, LayoutDashboard, LifeBuoy, PencilLine, Plus, Settings, Users } from 'lucide-react';
+import { Eye, Info, LayoutDashboard, LifeBuoy, PencilLine, Plus, Settings, Store, Upload, UserCog, Users } from 'lucide-react';
 import { isAdmin, organizerPreviewMarket, requireOrganizer } from '@/lib/organizer';
 import { getVendorForUser } from '@/lib/vendors';
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   // On a phone the tab bar holds the two places an organizer with one market
   // works in; with several markets they are picked from the home screen.
   const single = markets.length === 1;
-  const waiting = markets.filter((summary) => summary.vendorsWaiting > 0);
+  const waiting = markets.filter((summary) => summary.vendorsWaiting > 0 && summary.role !== 'helper');
   const waitingTotal = waiting.reduce((sum, summary) => sum + summary.vendorsWaiting, 0);
 
   const groups: DashboardNavGroup[] = [
@@ -36,21 +36,22 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       ],
     },
     // One group per market, so each market is listed once with its two desks under it.
-    ...markets.map(({ market, pending, awaitingClaim, vendorsWaiting }) => ({
+    ...markets.map(({ market, pending, awaitingClaim, vendorsWaiting, role }) => ({
       label: market.name,
       items: [
         {
           href: `/dashboard/markets/${market.slug}`,
-          label: 'Listing',
-          icon: <PencilLine />,
+          // A helper looks at the market; everyone else edits its listing.
+          label: role === 'helper' ? 'Market' : 'Listing',
+          icon: role === 'helper' ? <Store /> : <PencilLine />,
           // The vendor desk below is its own entry, so only the market home and its updates light this one.
           exact: true,
           also: [`/dashboard/markets/${market.slug}/updates`],
-          dot: pending ? 'Update waiting for review' : undefined,
-          tab: single ? 'Listing' : undefined,
+          dot: pending && role !== 'helper' ? 'Update waiting for review' : undefined,
+          tab: single ? (role === 'helper' ? 'Market' : 'Listing') : undefined,
         },
         // A claimant gets the vendor desk once the claim is approved.
-        ...(awaitingClaim
+        ...(awaitingClaim || role === 'helper'
           ? []
           : [
               {
@@ -60,7 +61,15 @@ export default async function DashboardLayout({ children }: { children: ReactNod
                 count: vendorsWaiting || undefined,
                 tab: single ? 'Vendors' : undefined,
               },
+              { href: `/dashboard/markets/${market.slug}/roster`, label: 'Import vendors', icon: <Upload /> },
             ]),
+        // Everyone on the team can see who else is on it. An admin previewing has no role.
+        // On a phone the tab bar shows the first four tabs. Team is a tab only for a
+        // helper, who has little else; owners and managers reach it under More, so
+        // the fourth tab stays free for a daily tool.
+        ...(role
+          ? [{ href: `/dashboard/markets/${market.slug}/team`, label: 'Team', icon: <UserCog />, tab: single && role === 'helper' ? 'Team' : undefined }]
+          : []),
       ],
     })),
   ];

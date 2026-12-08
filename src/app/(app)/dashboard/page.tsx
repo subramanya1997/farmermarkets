@@ -19,6 +19,13 @@ import { StatusBadge } from '@/components/organizer/dashboard/StatusBadge';
 import { ClaimSearch } from '@/components/organizer/dashboard/ClaimSearch';
 import { cn } from '@/lib/utils';
 import { cachedOrganizerOverview, type OrganizerHomeMarket } from './_lib/overview';
+import { openInvitesFor } from '@/lib/teams';
+import { marketSettingsMap } from '@/lib/marketSettings';
+import { setupChecklists, type SetupChecklist as SetupState } from '@/lib/setupChecklist';
+import { absoluteUrl } from '@/lib/site';
+import { ROLE_LABELS, ROLE_SUMMARIES } from '@/lib/marketRoles';
+import { RolePill } from '@/components/organizer/team/RolePill';
+import { SetupChecklist } from '@/components/organizer/dashboard/SetupChecklist';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,12 +55,16 @@ function firstName(name: string): string {
 export default async function DashboardPage() {
   const user = await requireOrganizer('/dashboard');
   const preview = await organizerPreviewMarket(user);
-  const [summaries, allClaims] = await Promise.all([cachedOrganizerOverview(user), preview ? [] : claimsForUser(user.id)]);
+  const [summaries, allClaims, teamInvites] = await Promise.all([
+    cachedOrganizerOverview(user),
+    preview ? [] : claimsForUser(user.id),
+    preview ? [] : openInvitesFor(user),
+  ]);
   const offerPreview = isAdmin(user) && !preview;
 
   // Someone who only sells at markets signed in from the header: their work
   // is in the vendor area, not on an empty organizer overview.
-  if (!isAdmin(user) && summaries.length === 0 && allClaims.length === 0 && (await getVendorForUser(user.id))) {
+  if (!isAdmin(user) && summaries.length === 0 && allClaims.length === 0 && teamInvites.length === 0 && (await getVendorForUser(user.id))) {
     redirect('/vendor');
   }
 
@@ -70,6 +81,8 @@ export default async function DashboardPage() {
 
   const name = firstName(user.name);
   const hasMarkets = summaries.length > 0;
+  const teamIds = summaries.filter((summary) => !summary.awaitingClaim).map((summary) => summary.market.id);
+  const [setup, settings] = await Promise.all([preview ? new Map<string, SetupState>() : setupChecklists(summaries), marketSettingsMap(teamIds)]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -83,15 +96,39 @@ export default async function DashboardPage() {
         ) : null}
       </div>
 
+      {teamInvites.length > 0 ? (
+        <Panel title={teamInvites.length === 1 ? 'You are invited' : 'Your invitations'}>
+          <ul className="divide-y">
+            {teamInvites.map((invite) => (
+              <li key={invite.id} className="flex flex-col gap-3 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-medium">{invite.market.name}</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Join as {ROLE_LABELS[invite.role].toLowerCase()}. {ROLE_SUMMARIES[invite.role]}
+                  </p>
+                </div>
+                <Link href={`/dashboard/join/${invite.id}`} className={cn(buttonVariants(), PRIMARY, 'h-11 shrink-0 sm:h-9')}>
+                  See invitation
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
+
       {hasMarkets ? (
         <ul className="space-y-4">
           {summaries.map((summary) => (
             <li key={summary.market.id}>
-              <MarketCard summary={summary} />
+              <MarketCard
+                summary={summary}
+                setup={setup.get(summary.market.id) ?? null}
+                direct={!summary.awaitingClaim && summary.role !== 'helper' && !isAdmin(user) && !settings.get(summary.market.id)?.reviewRequired}
+              />
             </li>
           ))}
         </ul>
-      ) : (
+      ) : teamInvites.length > 0 ? null : (
         <GettingStarted />
       )}
 
@@ -174,10 +211,12 @@ interface Todo {
 }
 
 /** What is left to do for one market, most pressing first. Empty once it is all set up. */
-function todosFor(summary: OrganizerHomeMarket): Todo[] {
+function todosFor(summary: OrganizerHomeMarket, hasSetup: boolean): Todo[] {
   const { market, pending, lastRejected, photos, awaitingClaim, vendorsWaiting, hasChecklist } = summary;
   const base = `/dashboard/markets/${market.slug}`;
   const todos: Todo[] = [];
+  // A helper has nothing to act on here.
+  if (summary.role === 'helper') return todos;
   if (vendorsWaiting > 0) {
     todos.push({
       href: `${base}/vendors`,
@@ -196,7 +235,8 @@ function todosFor(summary: OrganizerHomeMarket): Todo[] {
       urgent: true,
     });
   }
-  if (photos.live + photos.waiting === 0) {
+  // The setup list already has this step.
+  if (photos.live + photos.waiting === 0 && !hasSetup) {
     todos.push({ href: `${base}#photos`, icon: <Images />, title: 'Add photos', detail: 'Listings with photos get more visits.' });
   }
   if (!awaitingClaim && !hasChecklist) {
@@ -210,9 +250,10 @@ function todosFor(summary: OrganizerHomeMarket): Todo[] {
   return todos;
 }
 
-function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
-  const { market, recentVisits, pending, lastApprovedAt, lastRejected, photos, awaitingClaim } = summary;
-  const todos = todosFor(summary);
+function MarketCard({ summary, setup, direct }: { summary: OrganizerHomeMarket; setup: SetupState | null; direct: boolean }) {
+  const { market, recentVisits, pending, lastApprovedAt, lastRejected, photos, awaitingClaim, role } = summary;
+  const helper = role === 'helper';
+  const todos = todosFor(summary, Boolean(setup));
   const where = place(market);
   const sections = pending?.sections.map((section) => SECTION_LABELS[section]) ?? [];
   // A rejection only matters until the next update is sent.
@@ -235,7 +276,10 @@ function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
               </p>
             ) : null}
           </div>
-          {awaitingClaim ? <ConfirmingPill /> : pending ? <StatusBadge status="pending" /> : <LivePill />}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {role && role !== 'owner' ? <RolePill role={role} /> : null}
+            {awaitingClaim ? <ConfirmingPill /> : pending && !helper ? <StatusBadge status="pending" /> : <LivePill />}
+          </div>
         </div>
 
         {/* The pill already says Live; the lines below only add what it cannot. */}
@@ -248,7 +292,7 @@ function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
               soon as we do.
             </span>
           </p>
-        ) : pending ? (
+        ) : pending && !helper ? (
           <p className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
             <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>
@@ -258,7 +302,7 @@ function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
           </p>
         ) : null}
 
-        {rejection ? (
+        {rejection && !helper ? (
           <div className="flex gap-2.5 rounded-md bg-zinc-50 px-3 py-2.5 text-sm dark:bg-zinc-800/60">
             <MessageSquareWarning aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
             <div className="min-w-0">
@@ -275,6 +319,15 @@ function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
           </div>
         ) : null}
       </div>
+
+      {setup ? (
+        <SetupChecklist
+          slug={market.slug}
+          marketName={market.name}
+          applyUrl={absoluteUrl(`/vendor/markets/apply?market=${market.slug}`)}
+          steps={setup.steps}
+        />
+      ) : null}
 
       {todos.length > 0 ? (
         <section aria-label={`To do for ${market.name}`} className="border-t">
@@ -324,8 +377,8 @@ function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
                 : 'photos on your page'
               : 'Add a few so visitors know what to expect'}
         </Stat>
-        <Stat icon={<Stamp />} label="Last approved" value={lastApprovedAt ? dateFormat.format(lastApprovedAt) : null}>
-          {lastApprovedAt ? 'Your most recent update went live' : 'Nothing approved yet'}
+        <Stat icon={<Stamp />} label={direct ? 'Last change' : 'Last approved'} value={lastApprovedAt ? dateFormat.format(lastApprovedAt) : null}>
+          {lastApprovedAt ? (direct ? 'Your most recent change went live' : 'Your most recent update went live') : direct ? 'Nothing changed yet' : 'Nothing approved yet'}
         </Stat>
       </dl>
 
@@ -343,10 +396,10 @@ function MarketCard({ summary }: { summary: OrganizerHomeMarket }) {
         <Link
           href={`/dashboard/markets/${market.slug}`}
           className={cn(buttonVariants(), PRIMARY, 'h-11 sm:h-9')}
-          aria-label={`Edit listing for ${market.name}`}
+          aria-label={helper ? `Open ${market.name}` : `Edit listing for ${market.name}`}
         >
-          <Pencil aria-hidden="true" />
-          Edit listing
+          {helper ? <Eye aria-hidden="true" /> : <Pencil aria-hidden="true" />}
+          {helper ? 'Open market' : 'Edit listing'}
         </Link>
       </div>
     </article>

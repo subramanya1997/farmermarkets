@@ -18,6 +18,7 @@ import { getAuth } from './auth';
 import { marketService, type FarmerMarket } from '@/app/api/markets/data';
 import { getCityForMarketSlug } from './geoIndex';
 import {
+  ADMIN_ONLY_SECTIONS,
   LISTING_SECTIONS,
   SECTION_LABELS,
   changedSections,
@@ -34,6 +35,10 @@ import { getPostHogServer } from './posthogServer';
 import { absoluteUrl } from './site';
 import { webPhotoForUpload } from './photoConvert';
 import { UPLOAD_PHOTO_TYPES } from './photoTypes';
+import { marketAccess, marketRolesFor } from './marketAccess';
+import type { MarketRole } from './marketRoles';
+import { auditInsert, marketSettingsFor, recordAudit } from './marketSettings';
+import { notify, notifyAdmins } from './notify';
 import marketPopularity from '../../data/market-popularity.json';
 
 const { user: userTable, marketManagers, marketClaims, marketChangeRequests, marketOverrides, marketPhotos } = dbSchema;
@@ -107,14 +112,26 @@ export async function managedMarketIds(userId: string): Promise<string[]> {
   return rows.map((row) => row.marketId);
 }
 
+/**
+ * May this account change things at the market: an owner, a manager or an
+ * admin. Helpers are on the team but only look (src/lib/marketAccess.ts,
+ * which is where every team permission is decided).
+ */
 export async function canManageMarket(user: SessionUser, marketId: string): Promise<boolean> {
-  if (isAdmin(user)) return true;
-  const rows = await getDb()
-    .select({ marketId: marketManagers.marketId })
-    .from(marketManagers)
-    .where(and(eq(marketManagers.userId, user.id), eq(marketManagers.marketId, marketId)))
-    .limit(1);
-  return rows.length > 0;
+  return (await marketAccess(user, marketId)).can('manage');
+}
+
+/**
+ * Do this market's owners and managers publish without review? Yes once a
+ * claim was approved (that is what puts them on the team), unless an admin
+ * switched the market back to review. Admin edits made from the organizer
+ * preview still go to the queue, as that screen says.
+ */
+export async function publishesDirectly(user: SessionUser, marketId: string): Promise<boolean> {
+  if (isAdmin(user)) return false;
+  const access = await marketAccess(user, marketId);
+  if (!access.can('manage')) return false;
+  return !(await marketSettingsFor(marketId)).reviewRequired;
 }
 
 /** The account's claim for a market that is still waiting for review, if any. */
@@ -208,6 +225,8 @@ export interface OrganizerMarketSummary {
   photos: { live: number; waiting: number };
   /** True while this account's claim is waiting: it can edit, but nothing goes live until the claim is approved. */
   awaitingClaim: boolean;
+  /** The account's role on the team; null for a claimant, and for an admin who is not on it. */
+  role: MarketRole | null;
 }
 
 /** Everything the organizer overview shows, for the markets this account manages or has a claim waiting for. */
@@ -218,7 +237,8 @@ export async function organizerOverview(user: SessionUser): Promise<OrganizerMar
   const ids = [...new Set([...managed, ...claimed])];
   if (ids.length === 0) return [];
   const db = getDb();
-  const [markets, changes, photos] = await Promise.all([
+  const [roles, markets, changes, photos] = await Promise.all([
+    preview ? new Map<string, MarketRole>() : marketRolesFor(user.id),
     getMarketsByIds(ids),
     db
       .select({
@@ -259,6 +279,7 @@ export async function organizerOverview(user: SessionUser): Promise<OrganizerMar
           latestReviewed?.status === 'rejected' ? { reviewedAt: latestReviewed.reviewedAt, note: latestReviewed.reviewNote } : null,
         photos: { live: photoCount('approved'), waiting: photoCount('pending') },
         awaitingClaim: !managedIds.has(market.id),
+        role: roles.get(market.id) ?? null,
       };
     })
     .sort((a, b) => a.market.name.localeCompare(b.market.name));
@@ -352,7 +373,7 @@ export async function submitChangeRequest(user: SessionUser, market: FarmerMarke
   if (!parsed.ok) return { ok: false, error: 'Some fields need a fix before you submit.', fieldErrors: parsed.errors };
 
   const published = listingEditsFromMarket(market);
-  const sections = sectionsThatDiffer(published, parsed.edits);
+  let sections = sectionsThatDiffer(published, parsed.edits);
   const db = getDb();
   if (sections.length === 0) {
     // Everything matches the live listing again: withdraw a waiting update.
@@ -369,6 +390,67 @@ export async function submitChangeRequest(user: SessionUser, market: FarmerMarke
     return withdrawn.length
       ? { ok: true, message: 'Your waiting update was withdrawn, since the listing already says this.' }
       : { ok: false, error: 'Nothing has changed yet.' };
+  }
+  // The team of a claimed market publishes its own edits. Name, address and
+  // special dates are the exception: those still wait for an admin.
+  let publishedNow: ListingSection[] = [];
+  if (await publishesDirectly(user, market.id)) {
+    const reserved: readonly ListingSection[] = ADMIN_ONLY_SECTIONS;
+    publishedNow = sections.filter((section) => !reserved.includes(section));
+    sections = sections.filter((section) => reserved.includes(section));
+    if (publishedNow.length > 0) {
+      const live = Object.fromEntries(publishedNow.map((section) => [section, parsed.edits[section]])) as ListingEdits;
+      const override = await currentOverride(market.id);
+      const now = new Date();
+      await db.batch([
+        upsertOverride(market.id, mergeListingEdits(override, live), user.id, now),
+        db.insert(marketChangeRequests).values({
+          marketId: market.id,
+          userId: user.id,
+          changes: live,
+          status: 'approved',
+          reviewNote: SELF_PUBLISHED_NOTE,
+          reviewedAt: now,
+          reviewedBy: user.id,
+          updatedAt: now,
+        }),
+        auditInsert({
+          marketId: market.id,
+          actorId: user.id,
+          kind: 'listing',
+          summary: publishedNow.map((section) => SECTION_LABELS[section]).join(', '),
+          before: {
+            // What the page showed, for the admin's before and after.
+            shown: Object.fromEntries(publishedNow.map((section) => [section, published[section] ?? null])),
+            // What the organizer layer held, so an undo puts back exactly that.
+            override: Object.fromEntries(publishedNow.map((section) => [section, override?.[section] ?? null])),
+          },
+          after: live,
+        }),
+      ]);
+      await revalidateMarket(market.slug);
+      await notifyAdmins({
+        kind: 'self_published',
+        title: `${market.name} changed its listing`,
+        body: publishedNow.map((section) => SECTION_LABELS[section]).join(', '),
+        href: '/admin/activity',
+        marketId: market.id,
+      });
+      capture(user.id, 'Listing Change Published', { market_id: market.id, sections: publishedNow });
+    }
+    if (sections.length === 0) {
+      // Nothing left that needs review: a waiting request for those sections is stale.
+      await db
+        .delete(marketChangeRequests)
+        .where(
+          and(
+            eq(marketChangeRequests.userId, user.id),
+            eq(marketChangeRequests.marketId, market.id),
+            eq(marketChangeRequests.status, 'pending'),
+          ),
+        );
+      return { ok: true, message: 'Published. Your page is updated.' };
+    }
   }
   const changes = Object.fromEntries(sections.map((section) => [section, parsed.edits[section]])) as ListingEdits;
 
@@ -402,13 +484,19 @@ export async function submitChangeRequest(user: SessionUser, market: FarmerMarke
     });
   }
   capture(user.id, 'Listing Change Submitted', { market_id: market.id, sections });
+  const held = sections.map((section) => SECTION_LABELS[section]).join(', ');
   return {
     ok: true,
-    message: (await canManageMarket(user, market.id))
-      ? 'Sent for review. We will email you when it is live.'
-      : 'Saved. It goes live as soon as we confirm you run this market.',
+    message: publishedNow.length
+      ? `Published. ${held} ${sections.length === 1 ? 'gets' : 'get'} a quick review first; we will email you.`
+      : (await canManageMarket(user, market.id))
+        ? 'Sent for review. We will email you when it is live.'
+        : 'Saved. It goes live as soon as we confirm you run this market.',
   };
 }
+
+/** `review_note` on the history row of a change the market's own team published. */
+export const SELF_PUBLISHED_NOTE = 'Published by the market';
 
 export async function pendingChangeFor(userId: string, marketId: string) {
   const [row] = await getDb()
@@ -467,7 +555,9 @@ export async function registerPhoto(
   if (!web.ok) return web;
   input = { ...input, ...web.photo };
 
-  await getDb()
+  // The team of a claimed market publishes its own photos, like its edits.
+  const direct = await publishesDirectly(user, market.id);
+  const [added] = await getDb()
     .insert(marketPhotos)
     .values({
       marketId: market.id,
@@ -479,12 +569,29 @@ export async function registerPhoto(
       sort: existing.length,
       uploadedBy: user.id,
       // Admin uploads skip review.
-      ...(isAdmin(user) ? { status: 'approved' as const, reviewedAt: new Date() } : {}),
+      ...(isAdmin(user) || direct ? { status: 'approved' as const, reviewedAt: new Date() } : {}),
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: marketPhotos.id });
   if (isAdmin(user)) {
     await revalidateMarket(market.slug);
     return { ok: true, message: 'Photo published.' };
+  }
+  if (direct) {
+    if (added) {
+      await recordAudit({
+        marketId: market.id,
+        actorId: user.id,
+        kind: 'photo_added',
+        summary: 'Photo added',
+        after: { url: input.url, alt: input.alt?.trim().slice(0, 200) || null },
+        refId: added.id,
+      });
+      await notifyAdmins({ kind: 'self_published', title: `${market.name} added a photo`, href: '/admin/activity', marketId: market.id });
+    }
+    await revalidateMarket(market.slug);
+    capture(user.id, 'Market Photo Published', { market_id: market.id });
+    return { ok: true, message: 'Photo added. It is on your page now.' };
   }
 
   // One alert per batch: skip it when this market already had a photo waiting.
@@ -550,9 +657,13 @@ export async function removePhoto(user: SessionUser, market: FarmerMarket, photo
   const [photo] = await getDb()
     .update(marketPhotos)
     .set({ status: 'removed' })
-    .where(and(eq(marketPhotos.id, photoId), scope))
-    .returning({ url: marketPhotos.blobUrl });
+    .where(and(eq(marketPhotos.id, photoId), scope, inArray(marketPhotos.status, ['pending', 'approved'])))
+    .returning({ url: marketPhotos.blobUrl, alt: marketPhotos.alt, reviewedAt: marketPhotos.reviewedAt });
   if (photo) await deleteBlob(photo.url);
+  // A live photo taken down by the team is worth a line in the admin's feed. The file is gone, so it cannot be put back.
+  if (photo?.reviewedAt && !isAdmin(user)) {
+    await recordAudit({ marketId: market.id, actorId: user.id, kind: 'photo_removed', summary: 'Photo removed', before: { alt: photo.alt }, refId: photoId });
+  }
   await revalidateMarket(market.slug);
   return { ok: true, message: 'Photo removed.' };
 }
@@ -721,6 +832,16 @@ export async function decideClaim(admin: SessionUser, id: string, approve: boole
       }),
     );
   }
+  if (review.market) {
+    await notify({
+      to: review.claim.userId,
+      kind: 'claim_decided',
+      title: approve ? `You can now manage ${review.market.name}` : `Your claim for ${review.market.name} was not approved`,
+      body: approve ? 'Your edits and photos now go live as soon as you save them.' : note || null,
+      href: approve ? `/dashboard/markets/${review.market.slug}` : '/dashboard',
+      marketId: review.claim.marketId,
+    });
+  }
   capture(review.claim.userId, approve ? 'Market Claim Approved' : 'Market Claim Rejected', { market_id: review.claim.marketId });
   return { ok: true, message: approve ? 'Claim approved.' : 'Claim rejected.' };
 }
@@ -762,6 +883,16 @@ export async function decideChange(
       decisionEmail({ kind: 'change', approved: approve, marketName: review.market.name, marketSlug: review.market.slug, note }),
     );
   }
+  if (options.notify !== false && review.user.id !== admin.id && review.market) {
+    await notify({
+      to: review.user.id,
+      kind: 'listing_decided',
+      title: approve ? `Your update to ${review.market.name} is live` : `Your update to ${review.market.name} was not approved`,
+      body: approve ? null : note || null,
+      href: `/dashboard/markets/${review.market.slug}`,
+      marketId: review.change.marketId,
+    });
+  }
   capture(review.user.id, approve ? 'Listing Change Approved' : 'Listing Change Rejected', {
     market_id: review.change.marketId,
     sections: changedSections(review.proposed),
@@ -795,7 +926,7 @@ export async function accountsByIds(ids: readonly string[]): Promise<{ id: strin
 /** Admin: who manages a market, and revoke access. */
 export async function managersFor(marketId: string) {
   return getDb()
-    .select({ userId: marketManagers.userId, createdAt: marketManagers.createdAt, name: userTable.name, email: userTable.email })
+    .select({ userId: marketManagers.userId, createdAt: marketManagers.createdAt, name: userTable.name, email: userTable.email, role: marketManagers.role })
     .from(marketManagers)
     .innerJoin(userTable, eq(userTable.id, marketManagers.userId))
     .where(eq(marketManagers.marketId, marketId));

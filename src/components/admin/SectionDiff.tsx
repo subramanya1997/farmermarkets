@@ -216,14 +216,19 @@ function partChanged(part: Part): boolean {
   return part.before.map(itemKey).join('\u0001') !== part.after.map(itemKey).join('\u0001');
 }
 
+const DEFAULT_LABELS = { before: 'Live now', after: 'Proposed', same: 'Same as the live listing now. Approving changes nothing here.' };
+
 export function SectionDiff({
   section,
   before,
   after,
+  labels = DEFAULT_LABELS,
 }: {
   section: ListingSection;
   before: ListingEdits;
   after: ListingEdits;
+  /** What the two sides are called. The review queue compares live with proposed; the activity feed, before with after. */
+  labels?: { before: string; after: string; same: string };
 }) {
   const parts = partsFor(section, before, after);
   const changed = parts.filter(partChanged);
@@ -236,12 +241,12 @@ export function SectionDiff({
       </h2>
       {changed.length === 0 ? (
         <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">
-          Same as the live listing now. Approving changes nothing here.
+          {labels.same}
         </p>
       ) : (
         <div className="divide-y">
           {changed.map((part) =>
-            part.kind === 'scalar' ? <ScalarDiff key={part.label} part={part} /> : <ListDiff key={part.label} part={part} />,
+            part.kind === 'scalar' ? <ScalarDiff key={part.label} part={part} labels={labels} /> : <ListDiff key={part.label} part={part} />,
           )}
         </div>
       )}
@@ -267,16 +272,16 @@ function ScalarValue({ value, multiline, href }: { value?: string; multiline?: b
   return <span className={cn(multiline && 'whitespace-pre-line')}>{value}</span>;
 }
 
-function ScalarDiff({ part }: { part: Extract<Part, { kind: 'scalar' }> }) {
+function ScalarDiff({ part, labels }: { part: Extract<Part, { kind: 'scalar' }>; labels: { before: string; after: string } }) {
   return (
     <div className="grid gap-2 px-4 py-3 text-sm lg:grid-cols-[10rem_1fr_1fr] lg:gap-4">
       <div className="font-medium text-zinc-700 dark:text-zinc-300">{part.label}</div>
       <div className="min-w-0 rounded-md border-l-2 border-red-300 bg-red-50/60 px-3 py-2 break-words dark:border-red-800 dark:bg-red-950/30">
-        <div className="mb-0.5 text-xs text-zinc-500 dark:text-zinc-400">Live now</div>
+        <div className="mb-0.5 text-xs text-zinc-500 dark:text-zinc-400">{labels.before}</div>
         <ScalarValue value={part.before} multiline={part.multiline} href={part.href} />
       </div>
       <div className="min-w-0 rounded-md border-l-2 border-green-400 bg-green-50/70 px-3 py-2 break-words dark:border-green-700 dark:bg-green-950/30">
-        <div className="mb-0.5 text-xs text-zinc-500 dark:text-zinc-400">Proposed</div>
+        <div className="mb-0.5 text-xs text-zinc-500 dark:text-zinc-400">{labels.after}</div>
         <ScalarValue value={part.after} multiline={part.multiline} href={part.href} />
       </div>
     </div>
