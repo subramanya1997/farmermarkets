@@ -3,7 +3,7 @@
  * no server-only imports, so pages and client components can both use them.
  */
 import type { ReactNode } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Info, MinusCircle, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Info, ListOrdered, MinusCircle, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** The green primary button, full width on phones. */
@@ -82,7 +82,7 @@ export function Pill({ tone, icon, children, className }: { tone: Tone; icon?: R
   );
 }
 
-export type ApplicationStatusCode = 'pending' | 'approved' | 'denied' | 'withdrawn';
+export type ApplicationStatusCode = 'pending' | 'approved' | 'denied' | 'withdrawn' | 'waitlisted';
 
 export function ApplicationBadge({ status }: { status: ApplicationStatusCode }) {
   switch (status) {
@@ -92,6 +92,8 @@ export function ApplicationBadge({ status }: { status: ApplicationStatusCode }) 
       return <Pill tone="green" icon={<CheckCircle2 />}>Listed</Pill>;
     case 'denied':
       return <Pill tone="zinc" icon={<XCircle />}>Not approved</Pill>;
+    case 'waitlisted':
+      return <Pill tone="amber" icon={<ListOrdered />}>On the wait-list</Pill>;
     default:
       return <Pill tone="zinc" icon={<MinusCircle />}>Withdrawn</Pill>;
   }

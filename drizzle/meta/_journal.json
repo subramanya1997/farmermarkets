@@ -85,6 +85,13 @@
       "when": 1796373779316,
       "tag": "0011_directory_vendors_search",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796762679742,
+      "tag": "0012_seasons",
+      "breakpoints": true
     }
   ]
 }

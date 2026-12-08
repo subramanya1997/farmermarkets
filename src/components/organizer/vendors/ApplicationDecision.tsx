@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Check, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Check, ListOrdered, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -17,6 +17,7 @@ import {
 import { Field, TextArea } from '@/components/vendor/fields';
 import { FormAlert, PRIMARY_BUTTON } from '@/components/organizer/auth/FormBits';
 import { decideApplicationAction } from '@/app/(app)/dashboard/markets/[slug]/vendors/actions';
+import { waitlistApplicationAction } from '@/app/(app)/dashboard/markets/[slug]/season/actions';
 import type { ApplicationStatus } from '@/lib/vendorRules';
 import { cn } from '@/lib/utils';
 
@@ -26,9 +27,11 @@ const DENY_BUTTON =
   'h-11 w-full text-red-700 hover:bg-red-50 hover:text-red-800 sm:h-10 sm:w-auto dark:text-red-400 dark:hover:bg-red-950/40';
 
 /**
- * The organizer's call on one application. Pending: approve, or deny after a
- * confirm, with an optional note; then on to the next one waiting. Approved: remove from the market, after a confirm. Denied or
- * withdrawn: nothing left to do. Every decision emails the vendor; after one,
+ * The organizer's call on one application. Pending: approve, put on the
+ * wait-list, or deny after a confirm, with an optional note; then on to the
+ * next one waiting. Wait-listed: give them the spot, or deny. Approved:
+ * remove from the market, after a confirm. Denied or withdrawn: nothing left
+ * to do. Every decision emails the vendor; after one,
  * the server's message shows here and the page refreshes in place.
  */
 export function ApplicationDecision({
@@ -39,6 +42,11 @@ export function ApplicationDecision({
   decisionNote,
   requiredNotReady,
   vendorLive,
+  seasonName,
+  upcoming = false,
+  ended = false,
+  waitlistPlace = null,
+  categoryFull = false,
 }: {
   slug: string;
   applicationId: string;
@@ -49,12 +57,21 @@ export function ApplicationDecision({
   requiredNotReady: number;
   /** False while the vendor's profile is not public (held or suspended). */
   vendorLive: boolean;
+  seasonName: string;
+  /** The season has not started: an approved vendor is not on the public page yet. */
+  upcoming?: boolean;
+  /** The season is over: decisions are closed. */
+  ended?: boolean;
+  /** Place in line while wait-listed. */
+  waitlistPlace?: number | null;
+  /** The category they applied under has reached its limit. */
+  categoryFull?: boolean;
 }) {
   const router = useRouter();
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [choice, setChoice] = useState<'approve' | 'deny' | null>(null);
+  const [choice, setChoice] = useState<'approve' | 'deny' | 'waitlist' | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [denyOpen, setDenyOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -84,7 +101,30 @@ export function ApplicationDecision({
     });
   }
 
-  const spinner = (which: 'approve' | 'deny') => isPending && choice === which;
+  /** One tap: not a yes, not a no. The vendor is told their place in line. */
+  function waitlist() {
+    setError(null);
+    setNotice(null);
+    setChoice('waitlist');
+    startTransition(async () => {
+      const result = await waitlistApplicationAction(slug, applicationId, note.trim() || undefined);
+      setChoice(null);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setNote('');
+      if (result.next) {
+        router.push(`${result.next}?done=waitlisted`);
+        return;
+      }
+      setNotice(result.message ?? 'Saved.');
+      router.refresh();
+    });
+  }
+
+  const spinner = (which: 'approve' | 'deny' | 'waitlist') => isPending && choice === which;
+  const undecided = !ended && (status === 'pending' || status === 'waitlisted');
 
   return (
     <section
@@ -98,8 +138,21 @@ export function ApplicationDecision({
       <div className="mt-3 flex flex-col gap-4">
         {notice ? <FormAlert tone="success">{notice}</FormAlert> : null}
 
-        {status === 'pending' ? (
+        {ended && (status === 'pending' || status === 'waitlisted') ? (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">The {seasonName} has ended, so there is nothing left to decide here.</p>
+        ) : null}
+
+        {undecided ? (
           <>
+            {status === 'waitlisted' ? (
+              <p className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+                <ListOrdered aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-500" />
+                <span>
+                  {vendorName} is number {waitlistPlace ?? 1} on your wait-list for the {seasonName}. Give them the spot when one opens.
+                </span>
+              </p>
+            ) : null}
+            {decisionNote && status === 'waitlisted' ? <NoteQuote label="Note sent with the wait-list email" note={decisionNote} /> : null}
             <Field label="Note to the vendor" optional hint="Sent by email with your decision.">
               {(control) => (
                 <TextArea
@@ -126,6 +179,15 @@ export function ApplicationDecision({
                 </span>
               </p>
             ) : null}
+            {categoryFull ? (
+              <p className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
+                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  Their category is full for the {seasonName}.{' '}
+                  {status === 'pending' ? 'You can still approve, or put them on the wait-list.' : 'You can still give them the spot; it is your call.'}
+                </span>
+              </p>
+            ) : null}
             {!vendorLive ? (
               <p className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -135,11 +197,22 @@ export function ApplicationDecision({
 
             {error && !denyOpen ? <FormAlert>{error}</FormAlert> : null}
 
-            <div className="flex gap-2">
-              <Button type="button" onClick={() => decide(true)} disabled={isPending} className={cn(PRIMARY_BUTTON, 'flex-1 sm:w-auto sm:flex-none sm:px-5')}>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                onClick={() => decide(true)}
+                disabled={isPending}
+                className={cn(PRIMARY_BUTTON, 'w-full basis-full sm:w-auto sm:basis-auto sm:px-5')}
+              >
                 {spinner('approve') ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Check aria-hidden="true" />}
-                Approve
+                {status === 'waitlisted' ? 'Give them the spot' : 'Approve'}
               </Button>
+              {status === 'pending' ? (
+                <Button type="button" variant="outline" onClick={waitlist} disabled={isPending} className="h-11 flex-1 sm:h-10 sm:flex-none">
+                  {spinner('waitlist') ? <Loader2 aria-hidden="true" className="animate-spin" /> : <ListOrdered aria-hidden="true" />}
+                  Wait-list
+                </Button>
+              ) : null}
               <Dialog
                 open={denyOpen}
                 onOpenChange={(open) => {
@@ -198,7 +271,11 @@ export function ApplicationDecision({
         {status === 'approved' ? (
           <>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              {vendorName} is approved and shows on your market page.
+              {upcoming
+                ? `${vendorName} is approved for the ${seasonName} and shows on your market page when that season starts.`
+                : ended
+                  ? `${vendorName} was approved for the ${seasonName}.`
+                  : `${vendorName} is approved and shows on your market page.`}
             </p>
             {decisionNote ? <NoteQuote label="Your note" note={decisionNote} /> : null}
             <Dialog
@@ -209,11 +286,13 @@ export function ApplicationDecision({
                 if (!open) setError(null);
               }}
             >
-              <DialogTrigger asChild>
-                <Button type="button" variant="outline" className={DENY_BUTTON}>
-                  Remove from this market
-                </Button>
-              </DialogTrigger>
+              {ended ? null : (
+                <DialogTrigger asChild>
+                  <Button type="button" variant="outline" className={DENY_BUTTON}>
+                    Remove from this market
+                  </Button>
+                </DialogTrigger>
+              )}
               <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle className="break-words">Remove {vendorName} from this market?</DialogTitle>

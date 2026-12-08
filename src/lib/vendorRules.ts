@@ -7,7 +7,7 @@
  */
 import type { ChecklistItem } from './vendorProfile.ts';
 
-export type ApplicationStatus = 'pending' | 'approved' | 'denied' | 'withdrawn';
+export type ApplicationStatus = 'pending' | 'approved' | 'denied' | 'withdrawn' | 'waitlisted';
 export type DocumentVerdict = 'pending' | 'approved' | 'rejected';
 
 /** A market with an organizer on the site decides its own vendors; otherwise an admin does. */
@@ -37,16 +37,18 @@ export function applicationVisibleToOrganizer(vendor: { hasLiveProfile: boolean;
 }
 
 /**
- * What a decision does to an application. Approve takes a pending one live.
- * Deny turns down a pending one, or removes an approved vendor from the
- * market (their vendor account stays). Null: nothing to decide from here.
+ * What a decision does to an application. Approve takes a pending one live,
+ * or gives a wait-listed vendor the spot that opened. Deny turns down a
+ * pending or wait-listed one, or removes an approved vendor from the market
+ * (their vendor account stays). Null: nothing to decide from here.
  */
 export function applicationDecision(
   approve: boolean,
   current: ApplicationStatus,
 ): { to: 'approved' | 'denied'; removing: boolean } | null {
-  if (approve) return current === 'pending' ? { to: 'approved', removing: false } : null;
-  if (current === 'pending') return { to: 'denied', removing: false };
+  const undecided = current === 'pending' || current === 'waitlisted';
+  if (approve) return undecided ? { to: 'approved', removing: false } : null;
+  if (undecided) return { to: 'denied', removing: false };
   if (current === 'approved') return { to: 'denied', removing: true };
   return null;
 }

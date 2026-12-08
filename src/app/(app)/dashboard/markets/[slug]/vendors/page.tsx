@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronRight, Globe, Inbox, MapPinned, Users } from 'lucide-react';
+import { CalendarRange, ChevronRight, Globe, Inbox, MapPinned, Settings2, Users } from 'lucide-react';
 import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
 import { marketVendorDesk, type DeskApplication } from '@/lib/vendors';
 import { attendanceLabel } from '@/lib/vendorRules';
@@ -14,8 +14,14 @@ import { FormAlert } from '@/components/organizer/auth/FormBits';
 import { ApplyLink } from '@/components/organizer/vendors/ApplyLink';
 import { ChecklistEditor } from '@/components/organizer/vendors/ChecklistEditor';
 import { DeskTabs } from '@/components/organizer/vendors/DeskTabs';
+import { WaitlistList } from '@/components/organizer/season/WaitlistList';
+import type { SeasonView } from '@/lib/seasonsData';
+import type { CategoryStanding } from '@/lib/seasonRules';
+import { PRODUCT_LABELS } from '@/components/organizer/editor/labels';
+import { formatDay } from '@/components/vendor/bits';
 import {
   ConfirmedPill,
+  categoryLabel,
   VendorThumb,
   productsLabel,
   progressSummary,
@@ -35,15 +41,17 @@ export default async function VendorDeskPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ tab?: string | string[] }>;
+  searchParams: Promise<{ tab?: string | string[]; season?: string | string[] }>;
 }) {
   const { slug } = await params;
-  const { tab } = await searchParams;
+  const { tab, season: seasonParam } = await searchParams;
   const user = await requireOrganizer(`/dashboard/markets/${slug}/vendors`);
   const market = await getPublishedMarket(slug);
   if (!market) notFound();
-  const desk = await marketVendorDesk(user, market);
+  const desk = await marketVendorDesk(user, market, typeof seasonParam === 'string' ? seasonParam : null);
   if (!desk) notFound();
+  const { season, seasons } = desk;
+  const ended = season.status === 'past';
 
   const base = `/dashboard/markets/${market.slug}/vendors`;
   const lat = market.location?.lat;
@@ -52,6 +60,8 @@ export default async function VendorDeskPage({
   const pending = desk.applications.filter((row) => row.status === 'pending');
   const approved = desk.applications.filter((row) => row.status === 'approved');
   const denied = desk.applications.filter((row) => row.status === 'denied');
+  const waitlisted = desk.applications.filter((row) => row.status === 'waitlisted');
+  const fullCodes = new Set(desk.standings.filter((standing) => standing.full).map((standing) => standing.code as string));
   const place = [market.city, market.state].filter(Boolean).join(', ');
 
   return (
@@ -66,6 +76,8 @@ export default async function VendorDeskPage({
 
       <ApplyLink url={desk.applyUrl} accepting={desk.checklist.settings.accepting} />
 
+      <SeasonStrip base={base} slug={market.slug} season={season} current={seasons.current} upcoming={seasons.upcoming} past={seasons.past} waitingElsewhere={desk.waitingElsewhere} />
+
       <DeskTabs
         initialTab={readDeskTab(tab)}
         pendingCount={desk.counts.pending}
@@ -77,9 +89,10 @@ export default async function VendorDeskPage({
               </FormAlert>
             )}
             {pending.length === 0 ? (
-              <EmptyState icon={<Inbox aria-hidden="true" className="size-6" />} title="No applications waiting">
-                Vendors apply from your application link above. Once they send one, it shows up here and we email you. Set the documents
-                you want them to send under Checklist.
+              <EmptyState icon={<Inbox aria-hidden="true" className="size-6" />} title={ended ? 'Nothing was left waiting' : 'No applications waiting'}>
+                {ended
+                  ? 'This season has ended. Its vendors are under Vendors.'
+                  : 'Vendors apply from your application link above. Once they send one, it shows up here and we email you. Set the documents you want them to send under Checklist.'}
               </EmptyState>
             ) : (
               <>
@@ -93,6 +106,30 @@ export default async function VendorDeskPage({
                 </ul>
               </>
             )}
+            {waitlisted.length > 0 ? (
+              <section aria-labelledby="waitlist" className="mt-3 flex flex-col gap-2">
+                <div>
+                  <h2 id="waitlist" className="text-base font-semibold tracking-tight">
+                    Wait-list <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{waitlisted.length}</span>
+                  </h2>
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                    In line for a spot, first at the top. Give the spot to approve a vendor and email them.
+                  </p>
+                </div>
+                <WaitlistList
+                  slug={market.slug}
+                  readOnly={ended}
+                  entries={waitlisted.map((application) => ({
+                    id: application.id,
+                    place: application.waitlistPlace ?? 0,
+                    name: application.vendor.name,
+                    detail: categoryLabel(application.category) || productsLabel(application.vendor.products),
+                    categoryFull: Boolean(application.category && fullCodes.has(application.category)),
+                    canApprove: application.vendor.live,
+                  }))}
+                />
+              </section>
+            ) : null}
           </div>
         }
         vendors={
@@ -101,9 +138,12 @@ export default async function VendorDeskPage({
               <h2 id="approved-vendors" className="text-base font-semibold tracking-tight">
                 Approved <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{approved.length}</span>
               </h2>
+              <CategoryStandings standings={desk.standings} limited={season.categories.limited} />
               {approved.length === 0 ? (
                 <EmptyState icon={<Users aria-hidden="true" className="size-6" />} title="No approved vendors yet">
-                  Vendors you approve show up here and on your market page.
+                  {season.status === 'upcoming'
+                    ? `Vendors you approve for the ${season.name} show up here, and on your market page once that season starts.`
+                    : 'Vendors you approve show up here and on your market page.'}
                 </EmptyState>
               ) : (
                 <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
@@ -137,6 +177,140 @@ export default async function VendorDeskPage({
         checklist={<ChecklistEditor slug={market.slug} checklist={desk.checklist} />}
       />
     </div>
+  );
+}
+
+const SEASON_TAB =
+  'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-green-700/40';
+
+function windowLine(season: SeasonView): string {
+  if (season.status === 'past') return 'This season has ended.';
+  if (season.window === 'not_yet') return `Applications open on ${formatDay(season.applicationsOpenOn!)}.`;
+  if (season.window === 'closed') return `Applications closed on ${formatDay(season.applicationsCloseOn!)}.`;
+  return season.applicationsCloseOn ? `Taking applications until ${formatDay(season.applicationsCloseOn)}.` : 'Taking applications.';
+}
+
+/** Which season the desk shows, how its applications stand, and the way to its settings. */
+function SeasonStrip({
+  base,
+  slug,
+  season,
+  current,
+  upcoming,
+  past,
+  waitingElsewhere,
+}: {
+  base: string;
+  slug: string;
+  season: SeasonView;
+  current: SeasonView;
+  upcoming: SeasonView | null;
+  past: SeasonView[];
+  waitingElsewhere: number;
+}) {
+  const tabs = [
+    { season: current, href: base, tag: 'Current' },
+    ...(upcoming ? [{ season: upcoming, href: `${base}?season=${upcoming.id}`, tag: 'Next' }] : []),
+  ];
+  const settingsHref = `/dashboard/markets/${slug}/season${season.status === 'upcoming' ? '?season=next' : ''}`;
+  return (
+    <section aria-labelledby="desk-season" className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h2 id="desk-season" className="flex items-center gap-2 text-sm font-semibold break-words text-zinc-900 dark:text-zinc-100">
+            <CalendarRange aria-hidden="true" className="size-4 shrink-0 text-zinc-500" />
+            {season.name}
+          </h2>
+          <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">
+            {[season.startsOn && season.endsOn ? `${formatDay(season.startsOn)} to ${formatDay(season.endsOn)}.` : null, windowLine(season)]
+              .filter(Boolean)
+              .join(' ')}
+          </p>
+        </div>
+        {season.status === 'past' ? null : (
+          <Link
+            href={settingsHref}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-zinc-200 px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <Settings2 aria-hidden="true" className="size-4" />
+            Season and form
+          </Link>
+        )}
+      </div>
+      {tabs.length > 1 || season.status === 'past' ? (
+        <nav aria-label="Seasons" className="mt-3 flex flex-wrap gap-2">
+          {tabs.map((tab) => {
+            const active = tab.season.id === season.id;
+            return (
+              <Link
+                key={tab.tag}
+                href={tab.href}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  SEASON_TAB,
+                  active
+                    ? 'border-green-700 bg-green-700 text-white dark:border-green-600'
+                    : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300',
+                )}
+              >
+                <span className="break-words">{tab.season.name}</span>
+                <span className={cn('text-xs font-normal', active ? 'text-green-100' : 'text-zinc-500 dark:text-zinc-400')}>{tab.tag}</span>
+                {!active && waitingElsewhere > 0 && season.status !== 'past' ? (
+                  <span className="rounded-full bg-green-700 px-1.5 py-px text-xs font-semibold text-white tabular-nums">
+                    {waitingElsewhere}
+                    <span className="sr-only"> waiting</span>
+                  </span>
+                ) : null}
+              </Link>
+            );
+          })}
+        </nav>
+      ) : null}
+      {past.length > 0 ? (
+        <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+          Past seasons:{' '}
+          {past.map((old, index) => (
+            <span key={old.id}>
+              {index > 0 ? ', ' : null}
+              {old.id === season.id ? (
+                <span className="font-medium text-zinc-900 dark:text-zinc-100">{old.name}</span>
+              ) : (
+                <Link href={`${base}?season=${old.id}`} className="font-medium text-green-700 underline underline-offset-2 dark:text-green-400">
+                  {old.name}
+                </Link>
+              )}
+            </span>
+          ))}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** Approved vendors per category against the season's limits. Hidden until the organizer limits something. */
+function CategoryStandings({ standings, limited }: { standings: CategoryStanding[]; limited: boolean }) {
+  const shown = standings.filter((standing) => limited || standing.cap !== null);
+  if (shown.length === 0) return null;
+  return (
+    <ul className="flex flex-wrap gap-1.5" aria-label="Spots by category">
+      {shown.map((standing) => (
+        <li
+          key={standing.code}
+          className={cn(
+            'rounded-full border px-2.5 py-1 text-xs',
+            standing.full
+              ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
+              : 'border-zinc-200 bg-white text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300',
+          )}
+        >
+          {PRODUCT_LABELS[standing.code]}{' '}
+          <span className="font-semibold tabular-nums">
+            {standing.cap === null ? standing.approved : `${standing.approved} of ${standing.cap}`}
+          </span>
+          {standing.full ? ', full' : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 

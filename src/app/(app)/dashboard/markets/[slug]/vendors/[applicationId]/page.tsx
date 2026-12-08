@@ -13,7 +13,8 @@ import { TEXT_LINK } from '@/components/organizer/auth/FormBits';
 import { SOCIAL_LABELS } from '@/components/organizer/editor/labels';
 import { ApplicationDecision } from '@/components/organizer/vendors/ApplicationDecision';
 import { DocumentDecision } from '@/components/organizer/vendors/DocumentDecision';
-import { ApplicationStatusPill, ConfirmedPill, DocumentStatusPill, VendorThumb, productsLabel } from '@/components/organizer/vendors/bits';
+import { ApplicationStatusPill, ConfirmedPill, DocumentStatusPill, VendorThumb, categoryLabel, productsLabel } from '@/components/organizer/vendors/bits';
+import { answerText } from '@/lib/seasonRules';
 import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -47,7 +48,9 @@ export default async function VendorApplicationPage({
   });
   const requiredNotReady = application.checklist.filter((line) => line.item.required && line.submission?.status !== 'approved').length;
   // Verdicts can still change while the vendor is waiting or selling here.
-  const canDecideDocuments = application.status === 'pending' || application.status === 'approved';
+  const ended = application.season.status === 'past';
+  const canDecideDocuments = !ended && (application.status === 'pending' || application.status === 'approved' || application.status === 'waitlisted');
+  const category = categoryLabel(application.category);
 
   return (
     <div className="mx-auto flex max-w-6xl min-w-0 flex-col gap-5">
@@ -61,6 +64,7 @@ export default async function VendorApplicationPage({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-600 dark:text-zinc-400">
             <ApplicationStatusPill status={application.status} />
             {application.status === 'approved' && application.confirmed ? <ConfirmedPill /> : null}
+            <span>{application.season.name}</span>
             <span>
               Applied <TimeAgo date={application.createdAt} />
             </span>
@@ -145,6 +149,13 @@ export default async function VendorApplicationPage({
                   <TimeAgo date={application.decidedAt} />
                 </Fact>
               ) : null}
+              <Fact label="Season">{application.season.name}</Fact>
+              <Fact label="Applying as">
+                {category || <Muted>No category picked</Muted>}
+                {application.categoryFull && application.status !== 'approved' ? (
+                  <span className="mt-0.5 block text-xs text-amber-900 dark:text-amber-200">This category is full.</span>
+                ) : null}
+              </Fact>
               <Fact label="Days">{days || <Muted>Not given</Muted>}</Fact>
               <Fact label="Stall">{application.stallNote ? application.stallNote : <Muted>No stall note</Muted>}</Fact>
               <Fact label="Their message">
@@ -152,6 +163,22 @@ export default async function VendorApplicationPage({
               </Fact>
             </Facts>
           </Card>
+
+          {application.answers.length > 0 ? (
+            <Card title="Their answers">
+              <Facts>
+                {application.answers.map(({ question, value }) => (
+                  <Fact key={question.id} label={question.label}>
+                    {value === null ? (
+                      <Muted>Not answered{question.required ? ' (required)' : ''}</Muted>
+                    ) : (
+                      <span className="break-words whitespace-pre-line">{answerText(value)}</span>
+                    )}
+                  </Fact>
+                ))}
+              </Facts>
+            </Card>
+          ) : null}
 
           <Card title="Documents">
             {application.checklist.length === 0 ? (
@@ -174,9 +201,10 @@ export default async function VendorApplicationPage({
         {/* First on a phone, like the approve and reject buttons at the top of a
             request in banking apps: the call is one tap away, the details below. */}
         <div className="order-first flex min-w-0 flex-col gap-5 lg:sticky lg:top-6 lg:order-none">
-          {done === 'approved' || done === 'denied' ? (
+          {done === 'approved' || done === 'denied' || done === 'waitlisted' ? (
             <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-900 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-100">
-              {done === 'approved' ? 'Approved.' : 'Denied.'} We emailed the vendor. Here is the next application waiting.
+              {done === 'approved' ? 'Approved.' : done === 'waitlisted' ? 'Put on the wait-list.' : 'Denied.'} We emailed the vendor. Here is the next
+              application waiting.
             </p>
           ) : null}
           <ApplicationDecision
@@ -188,6 +216,11 @@ export default async function VendorApplicationPage({
             decisionNote={application.decisionNote}
             requiredNotReady={requiredNotReady}
             vendorLive={vendor.live}
+            seasonName={application.season.name}
+            upcoming={application.season.status === 'upcoming'}
+            ended={ended}
+            waitlistPlace={application.waitlistPlace}
+            categoryFull={application.categoryFull}
           />
         </div>
       </div>

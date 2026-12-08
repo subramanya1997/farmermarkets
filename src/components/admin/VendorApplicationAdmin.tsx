@@ -3,16 +3,25 @@
 import { useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, LoaderCircle, X } from 'lucide-react';
+import { Check, ListOrdered, LoaderCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { adminDecideApplicationAction, adminDecideDocumentAction } from '@/app/(app)/admin/vendors/actions';
+import { adminWaitlistApplicationAction } from '@/app/(app)/admin/vendors/seasonActions';
 import { Field, FieldErrorsContext, TextInput } from '@/components/vendor/fields';
 import { StatusPill, TimeAgo } from './bits';
 
 export interface AdminApplicationProps {
   id: string;
   market: { slug: string; name: string; place: string } | null;
-  status: 'pending' | 'approved' | 'denied' | 'withdrawn';
+  status: 'pending' | 'approved' | 'denied' | 'withdrawn' | 'waitlisted';
+  /** The season applied for, and whether it has ended (then nothing can be decided). */
+  season: { name: string; status: 'upcoming' | 'current' | 'past' } | null;
+  /** The product category applied under, already worded. */
+  category: string;
+  /** Place in line while wait-listed. */
+  waitlistPlace: number | null;
+  /** The season's questions with the vendor's answers as text ('' when left empty). */
+  answers: { id: string; label: string; required: boolean; text: string }[];
   decider: 'organizer' | 'admin';
   waitingOnProfile: boolean;
   days: string;
@@ -44,10 +53,10 @@ function Notice({ ok, children }: { ok: boolean; children: string }) {
 }
 
 function AppStatus({ status }: { status: AdminApplicationProps['status'] }) {
-  if (status === 'withdrawn') {
+  if (status === 'withdrawn' || status === 'waitlisted') {
     return (
       <span className="inline-flex items-center rounded-md border border-zinc-300 bg-zinc-50 px-1.5 py-0.5 text-xs font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-        Withdrawn
+        {status === 'withdrawn' ? 'Withdrawn' : 'Wait-listed'}
       </span>
     );
   }
@@ -91,6 +100,24 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
     });
   }
 
+  /** Not a yes, not a no: the end of the market's wait-list. The note is optional, as it is good news of a kind. */
+  function waitlist() {
+    setNotice(null);
+    setFieldErrors({});
+    setBusy('waitlist');
+    startTransition(async () => {
+      const result = await adminWaitlistApplicationAction(vendorId, application.id, note.trim() || undefined);
+      setBusy(null);
+      if (!result.ok) {
+        setNotice({ ok: false, text: result.error });
+        return;
+      }
+      setNote('');
+      setNotice({ ok: true, text: result.message ?? 'Done.' });
+      router.refresh();
+    });
+  }
+
   function decideDocument(submissionId: string, approve: boolean) {
     setNotice(null);
     setFieldErrors({});
@@ -115,6 +142,8 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
   }
 
   const { market } = application;
+  const ended = application.season?.status === 'past';
+  const undecided = !ended && (application.status === 'pending' || application.status === 'waitlisted');
   return (
     <article id={`app-${application.id}`} className="scroll-mt-4 space-y-3 px-4 py-4 text-sm target:bg-amber-50/60 dark:target:bg-amber-950/20">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -139,6 +168,23 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
             <dd>Waiting for the vendor’s profile to be approved first.</dd>
           </>
         ) : null}
+        {application.season ? (
+          <>
+            <dt className="text-zinc-500 dark:text-zinc-400">Season</dt>
+            <dd className="break-words">
+              {application.season.name}
+              {application.season.status === 'upcoming' ? ' (next season, not on the public page yet)' : ended ? ' (ended)' : ''}
+            </dd>
+          </>
+        ) : null}
+        {application.status === 'waitlisted' && !ended ? (
+          <>
+            <dt className="text-zinc-500 dark:text-zinc-400">Wait-list</dt>
+            <dd>Number {application.waitlistPlace ?? 1} in line</dd>
+          </>
+        ) : null}
+        <dt className="text-zinc-500 dark:text-zinc-400">Applying as</dt>
+        <dd className="break-words">{application.category || <span className="text-zinc-400 dark:text-zinc-600">No category picked</span>}</dd>
         <dt className="text-zinc-500 dark:text-zinc-400">Days</dt>
         <dd>{application.days || <span className="text-zinc-400 dark:text-zinc-600">Not given</span>}</dd>
         <dt className="text-zinc-500 dark:text-zinc-400">Stall note</dt>
@@ -152,6 +198,22 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
           </>
         ) : null}
       </dl>
+
+      {application.answers.length > 0 ? (
+        <div>
+          <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">Answers to the market’s questions</h3>
+          <dl className="divide-y border-y">
+            {application.answers.map((answer) => (
+              <div key={answer.id} className="grid gap-0.5 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-4">
+                <dt className="break-words text-zinc-500 dark:text-zinc-400">{answer.label}</dt>
+                <dd className="break-words whitespace-pre-line">
+                  {answer.text || <span className="text-zinc-400 dark:text-zinc-600">Not answered{answer.required ? ' (required)' : ''}</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
 
       <div>
         <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">Documents asked for</h3>
@@ -257,7 +319,7 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
         )}
       </div>
 
-      {application.status === 'pending' ? (
+      {undecided ? (
         <div className="space-y-2 pt-1">
           {application.decider === 'organizer' ? (
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
@@ -274,8 +336,14 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={() => decideApplication(true, 'approve')} disabled={isPending} className="h-11 sm:h-9">
               {busy === 'approve' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
-              Approve
+              {application.status === 'waitlisted' ? 'Give them the spot' : 'Approve'}
             </Button>
+            {application.status === 'pending' ? (
+              <Button type="button" variant="outline" onClick={waitlist} disabled={isPending} className="h-11 sm:h-9">
+                {busy === 'waitlist' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <ListOrdered aria-hidden="true" />}
+                Wait-list
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="outline"
@@ -290,7 +358,7 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
         </div>
       ) : null}
 
-      {application.status === 'approved' ? (
+      {application.status === 'approved' && !ended ? (
         <div className="space-y-2">
           <FieldErrorsContext.Provider value={fieldErrors}>
             <Field label="Note to the vendor" path="note" hint="Emailed to the vendor. Needed to remove them.">

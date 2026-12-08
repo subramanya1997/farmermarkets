@@ -24,6 +24,7 @@ import {
 import { readDays } from './vendorProfile';
 import { resolveMarketId, type ApplicationStatus } from './vendorRules';
 import { deskVendor, getVendorForUser, type VendorActionResult } from './vendors';
+import { inCurrentSeason } from './seasonsSql';
 import mergedMarkets from '../../data/overrides/merged-markets.json';
 
 const { vendorApplications, vendorOfferings } = dbSchema;
@@ -67,7 +68,8 @@ async function applicationsByMarket(vendorId: string) {
   const rows = await getDb()
     .select({ marketId: vendorApplications.marketId, status: vendorApplications.status, days: vendorApplications.days, updatedAt: vendorApplications.updatedAt })
     .from(vendorApplications)
-    .where(eq(vendorApplications.vendorId, vendorId));
+    // Posting is for the season being sold now.
+    .where(and(eq(vendorApplications.vendorId, vendorId), inCurrentSeason()));
   const byMarket = new Map<string, { status: ApplicationStatus; days: string[] }>();
   for (const row of rows) {
     const marketId = resolveMarketId(row.marketId, MERGES);

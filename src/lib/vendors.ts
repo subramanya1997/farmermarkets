@@ -82,6 +82,35 @@ import {
   vendorProfileDecisionEmail,
   vendorSignInUrl,
 } from './vendorEmails';
+import { inCurrentSeason } from './seasonsSql';
+import {
+  applySeason,
+  approvedByCategory,
+  earlierAnswers,
+  ensureCurrentSeason,
+  seasonOf,
+  seasonsFor,
+  seasonsForMarkets,
+  waitlistPlaces,
+  type MarketSeasons,
+  type SeasonView,
+} from './seasonsData';
+import {
+  acceptedCategories,
+  categoryStandings,
+  checkAnswers,
+  defaultCategory,
+  readAnswers,
+  suggestAnswers,
+  waitlistOrder,
+  type AnswerValue,
+  type Answers,
+  type CategoryStanding,
+  type ProductCode,
+  type SeasonQuestion,
+  type SeasonStatus,
+} from './seasonRules';
+import { seasonApprovedEmail } from './seasonEmails';
 import mergedMarkets from '../../data/overrides/merged-markets.json';
 
 const {
@@ -270,10 +299,43 @@ export interface ApplicationProgress {
   readyToSend: boolean;
 }
 
+/** The season an application belongs to, as pages show it. */
+export interface SeasonRef {
+  /** Null for the default season of a market that has not saved one yet. */
+  id: string | null;
+  name: string;
+  status: SeasonStatus;
+}
+
+/** One of the season's questions with what the vendor answered (null: left empty). */
+export interface AnswerLine {
+  question: SeasonQuestion;
+  value: AnswerValue | null;
+}
+
+export function answerLines(questions: readonly SeasonQuestion[], stored: unknown): AnswerLine[] {
+  const answers = readAnswers(questions, stored);
+  return questions.map((question) => ({ question, value: answers[question.id] ?? null }));
+}
+
+function seasonRef(season: SeasonView): SeasonRef {
+  return { id: season.id, name: season.name, status: season.status };
+}
+
 export interface VendorApplicationView {
   id: string;
   /** Null when the market has left the dataset. */
   market: MarketRef | null;
+  season: SeasonRef | null;
+  /** In a season that has ended: history, not a live application. */
+  past: boolean;
+  /** The product category applied under. */
+  category: string | null;
+  answers: AnswerLine[];
+  /** Place in line while wait-listed (1 is next). */
+  waitlist: { place: number; of: number } | null;
+  /** A newer season at this market is open and the vendor has not applied to it yet. */
+  reapply: { seasonId: string | null; seasonName: string } | null;
   status: ApplicationStatus;
   days: string[];
   stallNote: string | null;
@@ -387,26 +449,39 @@ function checklistLines(checklist: MarketChecklist, submissions: readonly Submis
     });
 }
 
-async function applicationViews(vendor: VendorRow, rows: readonly ApplicationRow[]): Promise<VendorApplicationView[]> {
+/**
+ * `complete`: `rows` are all of the vendor's applications, so each market can
+ * also say whether a newer season is waiting for them (`reapply`).
+ */
+async function applicationViews(vendor: VendorRow, rows: readonly ApplicationRow[], complete = false): Promise<VendorApplicationView[]> {
   if (rows.length === 0) return [];
   const db = getDb();
   const marketIds = rows.map((row) => row.marketId);
-  const [markets, organizers, checklists, submissions, documents] = await Promise.all([
+  const [markets, organizers, checklists, submissions, documents, seasons, places] = await Promise.all([
     marketsByStoredId(marketIds),
     marketsWithOrganizers(marketIds),
     checklistsFor(marketIds),
     db.select().from(vendorDocumentSubmissions).where(inArray(vendorDocumentSubmissions.applicationId, rows.map((row) => row.id))),
     db.select().from(vendorDocuments).where(eq(vendorDocuments.vendorId, vendor.id)),
+    seasonsForMarkets(marketIds),
+    waitlistPlaces(rows.flatMap((row) => (row.status === 'waitlisted' && row.seasonId ? [row.seasonId] : []))),
   ]);
   const documentById = new Map(documents.map((row) => [row.id, row]));
   const live = isLive(vendor);
-  return rows.map((row) => {
+  const views = rows.map((row): VendorApplicationView => {
     const market = markets.get(row.marketId);
     const checklist = checklists.get(row.marketId) ?? readChecklist(undefined, undefined);
     const mine = submissions.filter((submission) => submission.applicationId === row.id);
+    const season = seasonOf(seasons.get(row.marketId), row.seasonId);
     return {
       id: row.id,
       market: market ? marketRef(market) : null,
+      season: season ? seasonRef(season) : null,
+      past: season?.status === 'past',
+      category: row.category,
+      answers: season ? answerLines(season.questions, row.answers) : [],
+      waitlist: row.status === 'waitlisted' ? (places.get(row.id) ?? { place: 1, of: 1 }) : null,
+      reapply: null,
       status: row.status,
       days: readDays(row.days),
       stallNote: row.stallNote,
@@ -421,6 +496,20 @@ async function applicationViews(vendor: VendorRow, rows: readonly ApplicationRow
       decidedAt: row.decidedAt,
     };
   });
+  if (!complete) return views;
+
+  // A vendor who sold at a market is offered its next season as soon as it opens.
+  for (const marketId of new Set(marketIds)) {
+    const marketSeasons = seasons.get(marketId);
+    const target = marketSeasons ? applySeason(marketSeasons) : null;
+    const accepting = (checklists.get(marketId) ?? readChecklist(undefined, undefined)).settings.accepting;
+    if (!target || !accepting) continue;
+    const here = views.filter((view, index) => rows[index].marketId === marketId);
+    if (here.some((view) => view.season?.id === target.id)) continue;
+    const anchor = here.find((view) => view.status === 'approved');
+    if (anchor) anchor.reapply = { seasonId: target.id, seasonName: target.name };
+  }
+  return views;
 }
 
 async function documentViews(vendorId: string): Promise<VendorDocumentView[]> {
@@ -464,11 +553,21 @@ export async function vendorOverview(user: SessionUser): Promise<VendorOverview>
     .orderBy(desc(vendorApplications.createdAt));
   const invited = Array.isArray(vendor.invitedMarkets) ? vendor.invitedMarkets.filter((id): id is string => typeof id === 'string') : [];
   const applied = new Set(rows.filter((row) => row.status !== 'withdrawn').map((row) => row.marketId));
-  const [applications, documents, suggested] = await Promise.all([
-    applicationViews(vendor, rows),
+  const [everyApplication, documents, suggested] = await Promise.all([
+    applicationViews(vendor, rows, true),
     documentViews(vendor.id),
     marketsByStoredId(invited.filter((id) => !applied.has(id))),
   ]);
+  // Seasons that ended are history: one line per market, and only where nothing newer exists.
+  const liveMarkets = new Set(rows.filter((row, index) => !everyApplication[index].past).map((row) => row.marketId));
+  const shownPast = new Set<string>();
+  const applications = everyApplication.filter((view, index) => {
+    if (!view.past) return true;
+    const marketId = rows[index].marketId;
+    if (liveMarkets.has(marketId) || shownPast.has(marketId)) return false;
+    shownPast.add(marketId);
+    return true;
+  });
   const live = liveProfile(vendor);
   return {
     vendorId: vendor.id,
@@ -781,32 +880,101 @@ export interface ApplicationForm {
   checklist: MarketChecklist;
   /** The market's organizers are on the site and will decide. */
   hasOrganizer: boolean;
+  /** The season this form is for. */
+  season: SeasonView;
+  /** Why a new application cannot be sent to `season` today; null when it can. */
+  closed: 'paused' | 'not_yet' | 'closed' | null;
+  /** The vendor's application in `season`, if any. */
   application: VendorApplicationView | null;
+  /** The market's other live season, when the vendor has something to do there. */
+  otherSeason: { season: SeasonRef; status: ApplicationStatus | null; open: boolean } | null;
+  /** How each accepted product category stands against its cap. */
+  standings: CategoryStanding[];
+  /** Answers the vendor gave on earlier applications that fit this form. */
+  suggested: Answers;
+  /** Days, stall note and category from the vendor's other application here, to start a new one from. */
+  carry: { days: string[]; stallNote: string | null; category: string | null; seasonName: string | null } | null;
+  /** What the vendor sells, for the default category. */
+  products: string[];
   documents: VendorDocumentView[];
   documentsEnabled: boolean;
   profileState: VendorProfileState;
 }
 
+const OPEN_STATUSES: readonly ApplicationStatus[] = ['pending', 'approved', 'waitlisted'];
+
+/** The vendor's row in one of a market's live seasons; a row without a season is in the current one. */
+function rowInSeason<T extends { seasonId: string | null }>(rows: readonly T[], seasons: MarketSeasons, season: SeasonView | null): T | undefined {
+  if (!season || season.status === 'past') return undefined;
+  return rows.find((row) => (row.seasonId ?? seasons.current.id) === season.id);
+}
+
+/**
+ * Which season the vendor is looking at: the one asked for, else the one
+ * they are already in, else the one taking applications.
+ */
+function pickSeason(seasons: MarketSeasons, rows: readonly ApplicationRow[], seasonId?: string | null): SeasonView {
+  if (seasonId && seasons.upcoming?.id === seasonId) return seasons.upcoming;
+  if (seasonId && seasons.current.id === seasonId) return seasons.current;
+  const inCurrent = rowInSeason(rows, seasons, seasons.current);
+  if (inCurrent && OPEN_STATUSES.includes(inCurrent.status)) return seasons.current;
+  if (seasons.upcoming && rowInSeason(rows, seasons, seasons.upcoming)) return seasons.upcoming;
+  return applySeason(seasons) ?? seasons.current;
+}
+
+function closedReason(checklist: MarketChecklist, season: SeasonView): ApplicationForm['closed'] {
+  if (!checklist.settings.accepting) return 'paused';
+  return season.window === 'open' ? null : season.window;
+}
+
+async function vendorRowsAt(vendorId: string, marketId: string): Promise<ApplicationRow[]> {
+  return getDb()
+    .select()
+    .from(vendorApplications)
+    .where(and(eq(vendorApplications.vendorId, vendorId), eq(vendorApplications.marketId, marketId)))
+    .orderBy(desc(vendorApplications.createdAt));
+}
+
 /** What the apply page needs for one market. Creates nothing. */
-export async function applicationFormFor(user: SessionUser, market: FarmerMarket): Promise<ApplicationForm> {
+export async function applicationFormFor(user: SessionUser, market: FarmerMarket, seasonId?: string | null): Promise<ApplicationForm> {
   const vendor = await deskVendor(user);
-  const [checklist, organizers] = await Promise.all([getChecklist(market.id), marketsWithOrganizers([market.id])]);
-  let application: VendorApplicationView | null = null;
-  let documents: VendorDocumentView[] = [];
-  if (vendor) {
-    const rows = await getDb()
-      .select()
-      .from(vendorApplications)
-      .where(and(eq(vendorApplications.vendorId, vendor.id), eq(vendorApplications.marketId, market.id)))
-      .limit(1);
-    [application] = await applicationViews(vendor, rows);
-    documents = await documentViews(vendor.id);
-  }
+  const [checklist, organizers, seasons, rows] = await Promise.all([
+    getChecklist(market.id),
+    marketsWithOrganizers([market.id]),
+    seasonsFor(market.id),
+    vendor ? vendorRowsAt(vendor.id, market.id) : Promise.resolve([]),
+  ]);
+  const season = pickSeason(seasons, rows, seasonId);
+  const row = rowInSeason(rows, seasons, season);
+  const other = season.status === 'current' ? seasons.upcoming : seasons.current;
+  const otherRow = other ? rowInSeason(rows, seasons, other) : undefined;
+  const [views, documents, approved, earlier] = await Promise.all([
+    vendor && row ? applicationViews(vendor, [row]) : Promise.resolve([]),
+    vendor ? documentViews(vendor.id) : Promise.resolve([]),
+    approvedByCategory(season),
+    vendor ? earlierAnswers(vendor.id, row?.id) : Promise.resolve([]),
+  ]);
+  const source = row ? undefined : (rows.find((candidate) => candidate.status === 'approved') ?? rows[0]);
+  const otherOpen = other ? closedReason(checklist, other) === null : false;
   return {
     market: marketRef(market),
     checklist: { ...checklist, items: checklist.items.filter((item) => !item.archived) },
     hasOrganizer: organizers.has(market.id),
-    application: application ?? null,
+    season,
+    closed: closedReason(checklist, season),
+    application: views[0] ?? null,
+    otherSeason: other && (otherRow || otherOpen) ? { season: seasonRef(other), status: otherRow?.status ?? null, open: otherOpen } : null,
+    standings: categoryStandings(season.categories, approved),
+    suggested: suggestAnswers(season.questions, earlier),
+    carry: source
+      ? {
+          days: readDays(source.days),
+          stallNote: source.stallNote,
+          category: source.category,
+          seasonName: seasonOf(seasons, source.seasonId)?.name ?? null,
+        }
+      : null,
+    products: (liveProfile(vendor) ?? readVendorDraft(vendor?.proposed ?? null)).products,
     documents,
     documentsEnabled: documentsEnabled(),
     profileState: profileState(vendor),
@@ -819,6 +987,12 @@ export interface ApplicationInput {
   message?: string;
   /** Checklist item id to the vendor's document id. */
   documents?: Record<string, string>;
+  /** The season applied for; left out, it is the one the vendor is in or the one taking applications. */
+  season_id?: string | null;
+  /** The product category the vendor mainly sells here. */
+  category?: string | null;
+  /** Answers to the season's questions by question id. Left out: earlier answers are reused. */
+  answers?: unknown;
 }
 
 /**
@@ -879,23 +1053,23 @@ export async function attachApplicationDocument(
   market: FarmerMarket,
   requirementKey: string,
   documentId: string,
+  /** The season whose application gets the document, when the vendor has one in each. */
+  seasonId?: string | null,
 ): Promise<VendorActionResult> {
   const vendor = await ensureVendor(user);
   const db = getDb();
-  const [checklist, [existing], [document]] = await Promise.all([
+  const [checklist, rows, [document]] = await Promise.all([
     getChecklist(market.id),
-    db
-      .select()
-      .from(vendorApplications)
-      .where(and(eq(vendorApplications.vendorId, vendor.id), eq(vendorApplications.marketId, market.id)))
-      .limit(1),
+    vendorRowsAt(vendor.id, market.id),
     db
       .select({ id: vendorDocuments.id })
       .from(vendorDocuments)
       .where(and(eq(vendorDocuments.id, documentId), eq(vendorDocuments.vendorId, vendor.id)))
       .limit(1),
   ]);
-  if (!existing || (existing.status !== 'pending' && existing.status !== 'approved')) {
+  const open = rows.filter((row) => OPEN_STATUSES.includes(row.status));
+  const existing = (seasonId ? open.find((row) => row.seasonId === seasonId) : undefined) ?? open[0];
+  if (!existing) {
     return { ok: false, error: 'This application is no longer open. Reload the page to see where it stands.' };
   }
   if (!checklist.items.some((item) => item.id === requirementKey && !item.archived)) {
@@ -916,7 +1090,18 @@ export async function attachApplicationDocument(
   return { ok: true, message: 'Sent to the market.' };
 }
 
-export async function submitApplication(user: SessionUser, market: FarmerMarket, input: ApplicationInput): Promise<VendorActionResult> {
+/**
+ * Send or update the vendor's application for one season of a market.
+ * `lenient` is for applications opened on the vendor's behalf in bulk (the
+ * first screen): a required question left empty does not hold them back, and
+ * the market sees it as not answered.
+ */
+export async function submitApplication(
+  user: SessionUser,
+  market: FarmerMarket,
+  input: ApplicationInput,
+  options: { lenient?: boolean } = {},
+): Promise<VendorActionResult & { applicationId?: string }> {
   const parsed = applicationDetailsSchema.safeParse({ days: input.days, stall_note: input.stall_note ?? '', message: input.message ?? '' });
   if (!parsed.success) {
     return {
@@ -928,19 +1113,60 @@ export async function submitApplication(user: SessionUser, market: FarmerMarket,
   const details = parsed.data;
   const vendor = await ensureVendor(user);
   const db = getDb();
-  const [checklist, [existing], mine] = await Promise.all([
+  const [checklist, seasons, rows, mine] = await Promise.all([
     getChecklist(market.id),
-    db
-      .select()
-      .from(vendorApplications)
-      .where(and(eq(vendorApplications.vendorId, vendor.id), eq(vendorApplications.marketId, market.id)))
-      .limit(1),
+    seasonsFor(market.id),
+    vendorRowsAt(vendor.id, market.id),
     db.select().from(vendorDocuments).where(eq(vendorDocuments.vendorId, vendor.id)),
   ]);
-  const listed = existing?.status === 'approved';
-  if (!checklist.settings.accepting && !listed) {
-    return { ok: false, error: 'This market is not taking vendor applications right now.' };
+  if (input.season_id && input.season_id !== seasons.current.id && input.season_id !== seasons.upcoming?.id) {
+    return { ok: false, error: 'That season is no longer open. Reload the page.' };
   }
+  const season = pickSeason(seasons, rows, input.season_id);
+  const existing = rowInSeason(rows, seasons, season);
+  const listed = existing?.status === 'approved';
+  const reopening = existing?.status === 'denied' || existing?.status === 'withdrawn';
+  // Someone already in line or listed can keep their details current after the window shuts.
+  if (!existing || reopening) {
+    const closed = closedReason(checklist, season);
+    if (closed === 'paused') return { ok: false, error: 'This market is not taking vendor applications right now.' };
+    if (closed === 'not_yet') return { ok: false, error: `Applications for the ${season.name} are not open yet.` };
+    if (closed === 'closed') return { ok: false, error: `Applications for the ${season.name} have closed.` };
+  }
+
+  // The category: what the vendor picked, else what they had, else the first thing they sell that the market takes.
+  const accepted = acceptedCategories(season.categories);
+  const takes = (code: string | null | undefined): code is ProductCode => Boolean(code) && accepted.includes(code as ProductCode);
+  const profile = liveProfile(vendor) ?? readVendorDraft(vendor.proposed);
+  if (input.category && !takes(input.category) && !options.lenient) {
+    return {
+      ok: false,
+      error: 'This market is not taking that category this season. Pick another one.',
+      fieldErrors: [{ path: 'category', message: 'Pick one the market takes' }],
+    };
+  }
+  const category = takes(input.category) ? input.category : takes(existing?.category) ? existing!.category : defaultCategory(season.categories, profile.products);
+  if (!category && season.categories.limited && !options.lenient) {
+    return {
+      ok: false,
+      error: 'Pick what you will mainly sell at this market.',
+      fieldErrors: [{ path: 'category', message: 'Pick one' }],
+    };
+  }
+
+  // The answers: what the form sent, else what is on file, else what the vendor told other markets.
+  const given =
+    input.answers !== undefined
+      ? input.answers
+      : existing
+        ? existing.answers
+        : suggestAnswers(season.questions, await earlierAnswers(vendor.id));
+  const checked = checkAnswers(season.questions, given);
+  if (checked.issues.length && !options.lenient) {
+    return { ok: false, error: 'A few questions still need an answer.', fieldErrors: checked.issues };
+  }
+  // The season becomes a real row the first time someone applies to it.
+  const seasonId = season.id ?? (await ensureCurrentSeason(market.id)).id;
 
   // Only this vendor's own documents, only for items the market still asks for.
   const active = checklist.items.filter((item) => !item.archived);
@@ -963,7 +1189,6 @@ export async function submitApplication(user: SessionUser, market: FarmerMarket,
   const now = new Date();
   let applicationId = existing?.id;
   let newlyWaiting = false;
-  const reopening = existing?.status === 'denied' || existing?.status === 'withdrawn';
   if (!existing || reopening) {
     const [pending] = await db
       .select({ n: count() })
@@ -976,7 +1201,16 @@ export async function submitApplication(user: SessionUser, market: FarmerMarket,
   if (!existing) {
     const [created] = await db
       .insert(vendorApplications)
-      .values({ vendorId: vendor.id, marketId: market.id, days: details.days, stallNote: details.stall_note ?? null, message: details.message ?? null })
+      .values({
+        vendorId: vendor.id,
+        marketId: market.id,
+        seasonId,
+        category,
+        answers: checked.answers,
+        days: details.days,
+        stallNote: details.stall_note ?? null,
+        message: details.message ?? null,
+      })
       .onConflictDoNothing()
       .returning({ id: vendorApplications.id });
     if (!created) return { ok: false, error: 'You already applied to this market. Reload the page to see it.' };
@@ -989,9 +1223,21 @@ export async function submitApplication(user: SessionUser, market: FarmerMarket,
         days: details.days,
         stallNote: details.stall_note ?? null,
         message: details.message ?? null,
+        seasonId,
+        category,
+        answers: checked.answers,
         updatedAt: now,
         ...(reopening
-          ? { status: 'pending' as const, decidedBy: null, decidedRole: null, decisionNote: null, decidedAt: null, notifiedAt: null, createdAt: now }
+          ? {
+              status: 'pending' as const,
+              decidedBy: null,
+              decidedRole: null,
+              decisionNote: null,
+              decidedAt: null,
+              notifiedAt: null,
+              waitlistPosition: null,
+              createdAt: now,
+            }
           : {}),
       })
       .where(and(eq(vendorApplications.id, existing.id), eq(vendorApplications.vendorId, vendor.id)));
@@ -1014,7 +1260,7 @@ export async function submitApplication(user: SessionUser, market: FarmerMarket,
   }
 
   const live = isLive(vendor);
-  if (listed) {
+  if (listed && season.status === 'current') {
     // Days and stall note of a listed vendor publish right away.
     await revalidateMarket(market.slug);
     revalidatePath(`/vendors/${vendor.slug}`);
@@ -1022,12 +1268,18 @@ export async function submitApplication(user: SessionUser, market: FarmerMarket,
     await notifyDeciders(vendor, market, applicationId!);
   }
   capture(vendor.id, listed ? 'Vendor Application Updated' : 'Vendor Application Submitted', { market_id: market.id, documents: chosen.size });
-  if (listed) return { ok: true, message: 'Saved. Your listing at this market is updated.' };
+  if (listed) {
+    return { ok: true, applicationId, message: season.status === 'current' ? 'Saved. Your listing at this market is updated.' : 'Saved.' };
+  }
+  if (!newlyWaiting) return { ok: true, applicationId, message: 'Saved. The market sees your changes.' };
   const owed = active.filter((item) => item.required && !chosen.has(item.id) && !currentByKey.has(item.id)).length;
   const next = owed ? ` This market asks for ${owed === 1 ? 'a document' : `${owed} documents`}. Add ${owed === 1 ? 'it' : 'them'} when you can.` : '';
+  const standing = category ? categoryStandings(season.categories, await approvedByCategory(season)).find((entry) => entry.code === category) : undefined;
+  const full = standing?.full ? ' That category is full right now, so the market may put you on its wait-list.' : '';
   return {
     ok: true,
-    message: `${live.hasLiveProfile ? 'Application sent. We will email you when it is decided.' : 'Application saved. The market will see it once your profile is approved.'}${next}`,
+    applicationId,
+    message: `${live.hasLiveProfile ? 'Application sent. We will email you when it is decided.' : 'Application saved. The market will see it once your profile is approved.'}${full}${next}`,
   };
 }
 
@@ -1061,7 +1313,7 @@ export async function startVendor(user: SessionUser, input: unknown): Promise<Ve
   let applied = 0;
   for (const slug of [...new Set(start.markets)]) {
     const market = await getPublishedMarket(slug);
-    const result = market ? await submitApplication(user, market, { days: [] }) : null;
+    const result = market ? await submitApplication(user, market, { days: [] }, { lenient: true }) : null;
     if (result?.ok) applied += 1;
     else {
       skipped.push(market?.name ?? slug);
@@ -1079,8 +1331,14 @@ export async function withdrawApplication(user: SessionUser, applicationId: stri
   if (!vendor) return { ok: false, error: 'Unknown application.' };
   const [row] = await getDb()
     .update(vendorApplications)
-    .set({ status: 'withdrawn', updatedAt: new Date() })
-    .where(and(eq(vendorApplications.id, applicationId), eq(vendorApplications.vendorId, vendor.id), inArray(vendorApplications.status, ['pending', 'approved'])))
+    .set({ status: 'withdrawn', waitlistPosition: null, updatedAt: new Date() })
+    .where(
+      and(
+        eq(vendorApplications.id, applicationId),
+        eq(vendorApplications.vendorId, vendor.id),
+        inArray(vendorApplications.status, ['pending', 'approved', 'waitlisted']),
+      ),
+    )
     .returning({ marketId: vendorApplications.marketId });
   if (!row) return { ok: false, error: 'This application was already closed.' };
   const market = (await marketsByStoredId([row.marketId])).get(row.marketId);
@@ -1240,6 +1498,10 @@ export interface DeskApplication {
   vendor: { id: string; name: string; slug: string; live: boolean; products: string[]; cover?: { url: string; alt?: string } };
   days: string[];
   stallNote: string | null;
+  /** The product category applied under. */
+  category: string | null;
+  /** Place in line while wait-listed (1 is next). */
+  waitlistPlace: number | null;
   confirmed: boolean;
   progress: ApplicationProgress;
   createdAt: Date;
@@ -1250,17 +1512,25 @@ export interface VendorDesk {
   checklist: MarketChecklist;
   applyUrl: string;
   hasOrganizer: boolean;
+  seasons: MarketSeasons;
+  /** The season on screen: the current one unless another was asked for. */
+  season: SeasonView;
+  /** Applications waiting in the market's other live season, so its tab can say so. */
+  waitingElsewhere: number;
+  standings: CategoryStanding[];
+  /** This season's applications; the wait-listed ones are in line order. */
   applications: DeskApplication[];
-  counts: { pending: number; approved: number; denied: number };
+  counts: { pending: number; approved: number; denied: number; waitlisted: number };
 }
 
-/** The organizer's vendor page for one market. Admins see held applications too. */
-export async function marketVendorDesk(user: SessionUser, market: FarmerMarket): Promise<VendorDesk | null> {
+/** The organizer's vendor page for one market and season. Admins see held applications too. */
+export async function marketVendorDesk(user: SessionUser, market: FarmerMarket, seasonId?: string | null): Promise<VendorDesk | null> {
   if (!(await canManageMarket(user, market.id))) return null;
   const db = getDb();
-  const [checklist, organizers, rows] = await Promise.all([
+  const [checklist, organizers, seasons, rows] = await Promise.all([
     getChecklist(market.id),
     marketsWithOrganizers([market.id]),
+    seasonsFor(market.id),
     db
       .select({ application: vendorApplications, vendor: vendors })
       .from(vendorApplications)
@@ -1268,39 +1538,60 @@ export async function marketVendorDesk(user: SessionUser, market: FarmerMarket):
       .where(and(eq(vendorApplications.marketId, market.id), ne(vendorApplications.status, 'withdrawn')))
       .orderBy(asc(vendorApplications.createdAt)),
   ]);
+  const season = [seasons.upcoming, ...seasons.past].find((candidate) => candidate && candidate.id === seasonId) ?? seasons.current;
   const visible = rows.filter((row) => isAdmin(user) || applicationVisibleToOrganizer(isLive(row.vendor), row.application.status));
-  const submissions = visible.length
-    ? await db.select().from(vendorDocumentSubmissions).where(inArray(vendorDocumentSubmissions.applicationId, visible.map((row) => row.application.id)))
+  const inSeason = visible.filter((row) => (row.application.seasonId ?? seasons.current.id) === season.id);
+  const other = season.status === 'current' ? seasons.upcoming : season.status === 'upcoming' ? seasons.current : null;
+  const waitingElsewhere = other
+    ? visible.filter((row) => row.application.status === 'pending' && (row.application.seasonId ?? seasons.current.id) === other.id).length
+    : 0;
+  const submissions = inSeason.length
+    ? await db.select().from(vendorDocumentSubmissions).where(inArray(vendorDocumentSubmissions.applicationId, inSeason.map((row) => row.application.id)))
     : [];
-  const applications = visible.map(({ application, vendor }): DeskApplication => {
-    const profile = liveProfile(vendor) ?? readVendorDraft(vendor.proposed);
-    const cover = profile.photos[0];
-    return {
-      id: application.id,
-      status: application.status,
-      vendor: {
-        id: vendor.id,
-        name: profile.name || vendor.name || 'Unnamed vendor',
-        slug: vendor.slug,
-        live: vendor.profile !== null && vendor.suspendedAt === null,
-        products: profile.products,
-        cover: cover ? { url: cover.url, alt: cover.alt } : undefined,
-      },
-      days: readDays(application.days),
-      stallNote: application.stallNote,
-      confirmed: confirmedByMarket(application),
-      progress: progressOf(checklist, submissions.filter((row) => row.applicationId === application.id)),
-      createdAt: application.createdAt,
-      decidedAt: application.decidedAt,
-    };
-  });
+  const places = new Map(
+    waitlistOrder(inSeason.filter((row) => row.application.status === 'waitlisted').map((row) => row.application)).map((row) => [row.id, row.place]),
+  );
+  const applications = inSeason
+    .map(({ application, vendor }): DeskApplication => {
+      const profile = liveProfile(vendor) ?? readVendorDraft(vendor.proposed);
+      const cover = profile.photos[0];
+      return {
+        id: application.id,
+        status: application.status,
+        vendor: {
+          id: vendor.id,
+          name: profile.name || vendor.name || 'Unnamed vendor',
+          slug: vendor.slug,
+          live: vendor.profile !== null && vendor.suspendedAt === null,
+          products: profile.products,
+          cover: cover ? { url: cover.url, alt: cover.alt } : undefined,
+        },
+        days: readDays(application.days),
+        stallNote: application.stallNote,
+        category: application.category,
+        waitlistPlace: places.get(application.id) ?? null,
+        confirmed: confirmedByMarket(application),
+        progress: progressOf(checklist, submissions.filter((row) => row.applicationId === application.id)),
+        createdAt: application.createdAt,
+        decidedAt: application.decidedAt,
+      };
+    })
+    .sort((a, b) => (a.waitlistPlace ?? 0) - (b.waitlistPlace ?? 0));
   const countOf = (status: ApplicationStatus) => applications.filter((row) => row.status === status).length;
+  const approvedCounts: Record<string, number> = {};
+  for (const row of applications) {
+    if (row.status === 'approved' && row.category) approvedCounts[row.category] = (approvedCounts[row.category] ?? 0) + 1;
+  }
   return {
     checklist,
     applyUrl: absoluteUrl(`/markets/${market.slug}/apply`),
     hasOrganizer: organizers.has(market.id),
+    seasons,
+    season,
+    waitingElsewhere,
+    standings: categoryStandings(season.categories, approvedCounts),
     applications,
-    counts: { pending: countOf('pending'), approved: countOf('approved'), denied: countOf('denied') },
+    counts: { pending: countOf('pending'), approved: countOf('approved'), denied: countOf('denied'), waitlisted: countOf('waitlisted') },
   };
 }
 
@@ -1311,6 +1602,12 @@ export interface DeskApplicationDetail extends DeskApplication {
   message: string | null;
   decisionNote: string | null;
   checklist: ChecklistLine[];
+  season: SeasonRef;
+  answers: AnswerLine[];
+  /** How many vendors are on this season's wait-list. */
+  waitlistLength: number;
+  /** The category applied under has reached its cap. */
+  categoryFull: boolean;
 }
 
 export async function deskApplication(user: SessionUser, market: FarmerMarket, applicationId: string): Promise<DeskApplicationDetail | null> {
@@ -1326,11 +1623,16 @@ export async function deskApplication(user: SessionUser, market: FarmerMarket, a
     .limit(1);
   if (!row) return null;
   if (!isAdmin(user) && !applicationVisibleToOrganizer(isLive(row.vendor), row.application.status)) return null;
-  const [checklist, submissions, documents] = await Promise.all([
+  const [checklist, submissions, documents, seasons] = await Promise.all([
     getChecklist(market.id),
     db.select().from(vendorDocumentSubmissions).where(eq(vendorDocumentSubmissions.applicationId, applicationId)),
     db.select().from(vendorDocuments).where(eq(vendorDocuments.vendorId, row.vendor.id)),
+    seasonsFor(market.id),
   ]);
+  const season = seasonOf(seasons, row.application.seasonId) ?? seasons.current;
+  const [places, approved] = await Promise.all([waitlistPlaces(season.id ? [season.id] : []), approvedByCategory(season)]);
+  const place = places.get(row.application.id);
+  const standing = categoryStandings(season.categories, approved).find((entry) => entry.code === row.application.category);
   const profile = liveProfile(row.vendor) ?? readVendorDraft(row.vendor.proposed);
   const cover = profile.photos[0];
   return {
@@ -1346,6 +1648,12 @@ export async function deskApplication(user: SessionUser, market: FarmerMarket, a
     },
     days: readDays(row.application.days),
     stallNote: row.application.stallNote,
+    category: row.application.category,
+    waitlistPlace: place?.place ?? null,
+    season: seasonRef(season),
+    answers: answerLines(season.questions, row.application.answers),
+    waitlistLength: place?.of ?? [...places.values()][0]?.of ?? 0,
+    categoryFull: Boolean(standing?.full),
     confirmed: confirmedByMarket(row.application),
     progress: progressOf(checklist, submissions),
     createdAt: row.application.createdAt,
@@ -1390,6 +1698,10 @@ export async function decideApplication(
   const decision = applicationDecision(approve, row.application.status);
   if (!decision) return { ok: false, error: 'This application was already decided.' };
   const { removing } = decision;
+  const season = seasonOf(await seasonsFor(row.application.marketId), row.application.seasonId);
+  if (season?.status === 'past') return { ok: false, error: `The ${season.name} has ended, so this can no longer be changed.` };
+  const promoted = approve && row.application.status === 'waitlisted';
+  const upcoming = season?.status === 'upcoming';
   const manages = (await managedMarketIds(user.id)).includes(row.application.marketId);
   const now = new Date();
   const [decided] = await db
@@ -1399,6 +1711,7 @@ export async function decideApplication(
       decidedBy: user.id,
       decidedRole: manages ? 'organizer' : 'admin',
       decisionNote: note || null,
+      waitlistPosition: null,
       decidedAt: now,
       updatedAt: now,
     })
@@ -1412,7 +1725,9 @@ export async function decideApplication(
     await revalidateMarket(market.slug);
     await sendOrganizerEmail(
       row.email,
-      applicationDecisionEmail({ approved: approve, removed: removing, marketName: market.name, marketSlug: market.slug, note }),
+      approve
+        ? seasonApprovedEmail({ marketName: market.name, marketSlug: market.slug, seasonName: season?.name ?? 'season', promoted, upcoming, note })
+        : applicationDecisionEmail({ approved: false, removed: removing, marketName: market.name, marketSlug: market.slug, note }),
     );
   }
   revalidatePath(`/vendors/${row.vendor.slug}`);
@@ -1420,7 +1735,15 @@ export async function decideApplication(
     market_id: row.application.marketId,
     decided_role: manages ? 'organizer' : 'admin',
   });
-  return { ok: true, message: approve ? 'Approved. The vendor now shows on the market page.' : removing ? 'Removed from this market.' : 'Denied.' };
+  if (approve) {
+    return {
+      ok: true,
+      message: upcoming
+        ? `Approved for the ${season?.name ?? 'next season'}. They show on the market page when that season starts.`
+        : 'Approved. The vendor now shows on the market page.',
+    };
+  }
+  return { ok: true, message: removing ? 'Removed from this market.' : 'Denied.' };
 }
 
 /** The organizer's verdict on one attached document. Can be changed later. */
@@ -1541,7 +1864,7 @@ export async function adminVendors(): Promise<AdminVendorRow[]> {
     db
       .select({ vendorId: vendorApplications.vendorId, marketId: vendorApplications.marketId, status: vendorApplications.status })
       .from(vendorApplications)
-      .where(inArray(vendorApplications.status, ['pending', 'approved'])),
+      .where(or(eq(vendorApplications.status, 'pending'), and(eq(vendorApplications.status, 'approved'), inCurrentSeason()))),
     db.select({ vendorId: vendorDocuments.vendorId, n: count() }).from(vendorDocuments).groupBy(vendorDocuments.vendorId),
   ]);
   const markets = await marketsByStoredId([...new Set(applications.map((row) => row.marketId))]);

@@ -64,14 +64,32 @@ function profileStep(overview: VendorOverview): Step {
 
 function marketsStep(overview: VendorOverview): Step {
   const base = { href: '/vendor/markets', title: 'Your markets', icon: <MapPin /> };
-  const open = overview.applications.filter((application) => application.market && (application.status === 'pending' || application.status === 'approved'));
-  const listed = open.filter((application) => application.status === 'approved').length;
+  const open = overview.applications.filter(
+    (application) =>
+      application.market && !application.past && (application.status === 'pending' || application.status === 'approved' || application.status === 'waitlisted'),
+  );
+  // Approved for a season that has not started is good news, but not a listing yet.
+  const listed = open.filter((application) => application.status === 'approved' && application.season?.status !== 'upcoming').length;
   const waiting = open.filter((application) => application.status === 'pending').length;
+  const inLine = open.filter((application) => application.status === 'waitlisted').length;
   const missing = overview.applications.filter(needsDocument).length;
+  const reopened = overview.applications.filter((application) => application.reapply).length;
+  if (reopened > 0) {
+    return {
+      ...base,
+      status: reopened === 1 ? 'A market you sell at opened its next season. Apply again with one tap.' : `${reopened} markets you sell at opened their next season. Apply again with one tap.`,
+      tone: 'attention',
+    };
+  }
   if (open.length === 0) {
     return { ...base, status: 'Add the markets you sell at.', tone: 'todo' };
   }
-  const parts = [listed ? `Listed at ${plural(listed, 'market', 'markets')}` : null, waiting ? `${waiting} waiting` : null].filter(Boolean);
+  const parts = [
+    listed ? `Listed at ${plural(listed, 'market', 'markets')}` : null,
+    waiting ? `${waiting} waiting` : null,
+    inLine ? `${inLine} on a wait-list` : null,
+  ].filter(Boolean);
+  if (parts.length === 0) parts.push('Approved for next season');
   if (missing > 0) {
     return {
       ...base,
