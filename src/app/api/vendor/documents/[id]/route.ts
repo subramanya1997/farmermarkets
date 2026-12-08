@@ -10,6 +10,7 @@
 import { get } from '@vercel/blob';
 import { getSessionUser } from '@/lib/organizer';
 import { documentForDownload, documentsToken } from '@/lib/vendors';
+import { versionForDownload } from '@/lib/compliance';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,12 +19,14 @@ const EXTENSIONS: Record<string, string> = { 'application/pdf': 'pdf', 'image/jp
 
 const notFound = () => new Response('Not found', { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await getSessionUser();
   const token = documentsToken();
   if (!user?.emailVerified || !token) return notFound();
-  const document = await documentForDownload(user, id);
+  // `?version=` opens an earlier copy the vendor replaced; the same people may read it.
+  const version = new URL(request.url).searchParams.get('version');
+  const document = version ? await versionForDownload(user, id, version) : await documentForDownload(user, id);
   if (!document) return notFound();
 
   const file = await get(document.pathname, { access: 'private', token, useCache: false }).catch((error) => {

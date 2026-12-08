@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, LoaderCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { formatDay } from '@/components/compliance/bits';
 import { adminDecideApplicationAction, adminDecideDocumentAction } from '@/app/(app)/admin/vendors/actions';
 import { Field, FieldErrorsContext, TextInput } from '@/components/vendor/fields';
 import { StatusPill, TimeAgo } from './bits';
@@ -24,7 +25,7 @@ export interface AdminApplicationProps {
     key: string;
     label: string;
     required: boolean;
-    submission: { id: string; documentId: string; documentLabel: string; status: 'pending' | 'approved' | 'rejected'; note: string | null } | null;
+    submission: { id: string; documentId: string; documentLabel: string; status: 'pending' | 'approved' | 'rejected'; note: string | null; expiresOn?: string | null; expired?: boolean } | null;
   }[];
 }
 
@@ -181,6 +182,11 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
                         </a>
                         <StatusPill status={submission.status} />
                       </div>
+                      {submission.expiresOn ? (
+                        <p className={submission.expired ? 'text-xs font-medium text-red-700 dark:text-red-400' : 'text-xs text-zinc-600 dark:text-zinc-400'}>
+                          {submission.expired ? 'Expired' : 'Good through'} {formatDay(submission.expiresOn)}
+                        </p>
+                      ) : null}
                       {submission.note ? <p className="text-xs break-words whitespace-pre-line text-zinc-600 dark:text-zinc-400">Note: {submission.note}</p> : null}
                       {denying ? (
                         <div className="space-y-2">

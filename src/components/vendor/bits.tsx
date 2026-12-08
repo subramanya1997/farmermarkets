@@ -24,6 +24,8 @@ export interface LockerDocument {
   expiresOn: string | null;
   expired: boolean;
   usedBy: number;
+  /** Earlier copies this document replaced, newest first (ISO times). */
+  history?: { id: string; expiresOn: string | null; replacedAt: string }[];
 }
 
 export function place(market: { city?: string; state?: string } | null | undefined): string {

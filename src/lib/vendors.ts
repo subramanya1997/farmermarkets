@@ -72,6 +72,7 @@ import {
   toCsv,
   type ApplicationStatus,
 } from './vendorRules';
+import { checklistForProducts } from './complianceRules';
 import {
   announcementEmail,
   applicationAlertEmail,
@@ -93,6 +94,7 @@ const {
   vendorDocuments,
   vendorDocumentSubmissions,
   vendorAnnouncements,
+  vendorDocumentVersions,
 } = dbSchema;
 
 export type VendorRow = typeof vendors.$inferSelect;
@@ -215,7 +217,7 @@ function marketRef(market: FarmerMarket): MarketRef {
 }
 
 /** Dataset markets for stored ids, following merges, keyed by the id that was stored. */
-async function marketsByStoredId(ids: readonly string[]): Promise<Map<string, FarmerMarket>> {
+export async function marketsByStoredId(ids: readonly string[]): Promise<Map<string, FarmerMarket>> {
   const resolved = new Map(ids.map((id) => [id, resolveMarketId(id, MERGES)]));
   const found = new Map((await getMarketsByIds([...new Set(resolved.values())])).map((market) => [market.id, market]));
   const result = new Map<string, FarmerMarket>();
@@ -258,6 +260,9 @@ export interface ChecklistLine {
     documentLabel: string;
     status: 'pending' | 'approved' | 'rejected';
     note: string | null;
+    /** The attached document's expiry (YYYY-MM-DD), if it has one. */
+    expiresOn: string | null;
+    expired: boolean;
   } | null;
 }
 
@@ -334,6 +339,12 @@ function liveProfile(vendor: VendorRow | null): VendorProfile | null {
   return vendor?.profile ? readVendorProfile(vendor.profile) : null;
 }
 
+/** What the vendor sells, which decides the document rules that apply to them. */
+export function vendorProducts(vendor: VendorRow | null): string[] {
+  if (!vendor) return [];
+  return (liveProfile(vendor) ?? readVendorDraft(vendor.proposed)).products;
+}
+
 function isLive(vendor: Pick<VendorRow, 'profile' | 'suspendedAt'>): { hasLiveProfile: boolean; suspended: boolean } {
   return { hasLiveProfile: vendor.profile !== null, suspended: vendor.suspendedAt !== null };
 }
@@ -381,7 +392,15 @@ function checklistLines(checklist: MarketChecklist, submissions: readonly Submis
         item,
         submission:
           submission && document
-            ? { id: submission.id, documentId: document.id, documentLabel: document.label, status: submission.status, note: submission.note }
+            ? {
+                id: submission.id,
+                documentId: document.id,
+                documentLabel: document.label,
+                status: submission.status,
+                note: submission.note,
+                expiresOn: document.expiresOn,
+                expired: Boolean(document.expiresOn && document.expiresOn < today()),
+              }
             : null,
       };
     });
@@ -400,9 +419,11 @@ async function applicationViews(vendor: VendorRow, rows: readonly ApplicationRow
   ]);
   const documentById = new Map(documents.map((row) => [row.id, row]));
   const live = isLive(vendor);
+  const products = vendorProducts(vendor);
   return rows.map((row) => {
     const market = markets.get(row.marketId);
-    const checklist = checklists.get(row.marketId) ?? readChecklist(undefined, undefined);
+    // Only the rules for what this vendor sells.
+    const checklist = checklistForProducts(checklists.get(row.marketId) ?? readChecklist(undefined, undefined), products);
     const mine = submissions.filter((submission) => submission.applicationId === row.id);
     return {
       id: row.id,
@@ -495,7 +516,7 @@ export async function vendorOverview(user: SessionUser): Promise<VendorOverview>
  * further folders, nothing a URL parser would resolve away (`..`), no
  * percent-encoding or backslashes to smuggle those in.
  */
-function fileInFolder(pathname: string, prefix: string): boolean {
+export function fileInFolder(pathname: string, prefix: string): boolean {
   if (!pathname.startsWith(prefix)) return false;
   const name = pathname.slice(prefix.length);
   return name.length > 0 && name.length <= 300 && !/[\/\\%]|\.\.|[\u0000-\u001f]/.test(name);
@@ -738,13 +759,19 @@ export async function deleteVendor(admin: SessionUser, vendorId: string): Promis
   const db = getDb();
   const [vendor] = await db.select().from(vendors).where(eq(vendors.id, vendorId)).limit(1);
   if (!vendor) return { ok: false, error: 'Unknown vendor.' };
-  const [documents, approved] = await Promise.all([
+  const [current, earlier, approved] = await Promise.all([
     db.select({ pathname: vendorDocuments.pathname }).from(vendorDocuments).where(eq(vendorDocuments.vendorId, vendorId)),
+    db
+      .select({ pathname: vendorDocumentVersions.pathname })
+      .from(vendorDocumentVersions)
+      .innerJoin(vendorDocuments, eq(vendorDocuments.id, vendorDocumentVersions.documentId))
+      .where(eq(vendorDocuments.vendorId, vendorId)),
     db
       .select({ marketId: vendorApplications.marketId })
       .from(vendorApplications)
       .where(and(eq(vendorApplications.vendorId, vendorId), eq(vendorApplications.status, 'approved'))),
   ]);
+  const documents = [...current, ...earlier];
   // Files first, while the rows still say where they are.
   if (documents.length && documentsToken()) await deleteBlobs(documents.map((row) => row.pathname), documentsToken());
   try {
@@ -790,7 +817,8 @@ export interface ApplicationForm {
 /** What the apply page needs for one market. Creates nothing. */
 export async function applicationFormFor(user: SessionUser, market: FarmerMarket): Promise<ApplicationForm> {
   const vendor = await deskVendor(user);
-  const [checklist, organizers] = await Promise.all([getChecklist(market.id), marketsWithOrganizers([market.id])]);
+  const [full, organizers] = await Promise.all([getChecklist(market.id), marketsWithOrganizers([market.id])]);
+  const checklist = checklistForProducts(full, vendorProducts(vendor));
   let application: VendorApplicationView | null = null;
   let documents: VendorDocumentView[] = [];
   if (vendor) {
@@ -882,7 +910,7 @@ export async function attachApplicationDocument(
 ): Promise<VendorActionResult> {
   const vendor = await ensureVendor(user);
   const db = getDb();
-  const [checklist, [existing], [document]] = await Promise.all([
+  const [full, [existing], [document]] = await Promise.all([
     getChecklist(market.id),
     db
       .select()
@@ -895,6 +923,7 @@ export async function attachApplicationDocument(
       .where(and(eq(vendorDocuments.id, documentId), eq(vendorDocuments.vendorId, vendor.id)))
       .limit(1),
   ]);
+  const checklist = checklistForProducts(full, vendorProducts(vendor));
   if (!existing || (existing.status !== 'pending' && existing.status !== 'approved')) {
     return { ok: false, error: 'This application is no longer open. Reload the page to see where it stands.' };
   }
@@ -943,7 +972,7 @@ export async function submitApplication(user: SessionUser, market: FarmerMarket,
   }
 
   // Only this vendor's own documents, only for items the market still asks for.
-  const active = checklist.items.filter((item) => !item.archived);
+  const active = checklistForProducts(checklist, vendorProducts(vendor)).items.filter((item) => !item.archived);
   const ownDocuments = new Map(mine.map((row) => [row.id, row]));
   const chosen = new Map<string, string>();
   for (const item of active) {
@@ -1151,12 +1180,30 @@ export async function updateDocument(user: SessionUser, documentId: string, inpu
   }
   const vendor = await getVendorForUser(user.id);
   if (!vendor) return { ok: false, error: 'Unknown document.' };
-  const updated = await getDb()
+  const db = getDb();
+  const expiresOn = details.data.expires_on ?? null;
+  const [before] = await db
+    .select({ expiresOn: vendorDocuments.expiresOn })
+    .from(vendorDocuments)
+    .where(and(eq(vendorDocuments.id, documentId), eq(vendorDocuments.vendorId, vendor.id)))
+    .limit(1);
+  if (!before) return { ok: false, error: 'Unknown document.' };
+  const updated = await db
     .update(vendorDocuments)
-    .set({ label: details.data.label, expiresOn: details.data.expires_on ?? null })
+    .set({ label: details.data.label, expiresOn })
     .where(and(eq(vendorDocuments.id, documentId), eq(vendorDocuments.vendorId, vendor.id)))
     .returning({ id: vendorDocuments.id });
-  return updated.length ? { ok: true, message: 'Saved.' } : { ok: false, error: 'Unknown document.' };
+  if (!updated.length) return { ok: false, error: 'Unknown document.' };
+  if (before.expiresOn !== expiresOn) {
+    // A market approved the document with the old date; a new date is theirs to check again.
+    const reopened = await db
+      .update(vendorDocumentSubmissions)
+      .set({ status: 'pending', note: null, decidedBy: null, decidedAt: null })
+      .where(and(eq(vendorDocumentSubmissions.documentId, documentId), eq(vendorDocumentSubmissions.status, 'approved')))
+      .returning({ id: vendorDocumentSubmissions.id });
+    if (reopened.length) return { ok: true, message: 'Saved. The markets that have this document will check the new date.' };
+  }
+  return { ok: true, message: 'Saved.' };
 }
 
 /** Deletes the file for good, and with it every copy attached to an application. */
@@ -1164,12 +1211,18 @@ export async function removeDocument(user: SessionUser, documentId: string): Pro
   if (!UUID.test(documentId)) return { ok: false, error: 'Unknown document.' };
   const vendor = await getVendorForUser(user.id);
   if (!vendor) return { ok: false, error: 'Unknown document.' };
+  // Earlier copies (src/lib/compliance.ts) go with it; their rows cascade.
+  const earlier = await getDb()
+    .select({ pathname: vendorDocumentVersions.pathname })
+    .from(vendorDocumentVersions)
+    .innerJoin(vendorDocuments, eq(vendorDocuments.id, vendorDocumentVersions.documentId))
+    .where(and(eq(vendorDocumentVersions.documentId, documentId), eq(vendorDocuments.vendorId, vendor.id)));
   const [removed] = await getDb()
     .delete(vendorDocuments)
     .where(and(eq(vendorDocuments.id, documentId), eq(vendorDocuments.vendorId, vendor.id)))
     .returning({ pathname: vendorDocuments.pathname });
   if (!removed) return { ok: false, error: 'Unknown document.' };
-  await deleteBlobs([removed.pathname], documentsToken());
+  await deleteBlobs([removed.pathname, ...earlier.map((row) => row.pathname)], documentsToken());
   return { ok: true, message: 'Document deleted.' };
 }
 
@@ -1289,7 +1342,7 @@ export async function marketVendorDesk(user: SessionUser, market: FarmerMarket):
       days: readDays(application.days),
       stallNote: application.stallNote,
       confirmed: confirmedByMarket(application),
-      progress: progressOf(checklist, submissions.filter((row) => row.applicationId === application.id)),
+      progress: progressOf(checklistForProducts(checklist, profile.products), submissions.filter((row) => row.applicationId === application.id)),
       createdAt: application.createdAt,
       decidedAt: application.decidedAt,
     };
@@ -1326,12 +1379,13 @@ export async function deskApplication(user: SessionUser, market: FarmerMarket, a
     .limit(1);
   if (!row) return null;
   if (!isAdmin(user) && !applicationVisibleToOrganizer(isLive(row.vendor), row.application.status)) return null;
-  const [checklist, submissions, documents] = await Promise.all([
+  const [full, submissions, documents] = await Promise.all([
     getChecklist(market.id),
     db.select().from(vendorDocumentSubmissions).where(eq(vendorDocumentSubmissions.applicationId, applicationId)),
     db.select().from(vendorDocuments).where(eq(vendorDocuments.vendorId, row.vendor.id)),
   ]);
   const profile = liveProfile(row.vendor) ?? readVendorDraft(row.vendor.proposed);
+  const checklist = checklistForProducts(full, profile.products);
   const cover = profile.photos[0];
   return {
     id: row.application.id,

@@ -198,6 +198,10 @@ export const checklistItemSchema = z.object({
   description: line(300),
   required: z.boolean(),
   archived: z.boolean().optional(),
+  /** Only vendors selling one of these need it; absent or empty means every vendor (src/lib/complianceRules.ts). */
+  applies_to: z.array(z.enum(PRODUCT_CODES)).max(PRODUCT_CODES.length).optional(),
+  /** The document must carry an expiry date. */
+  needs_expiry: z.boolean().optional(),
 });
 
 export const checklistSettingsSchema = z.object({

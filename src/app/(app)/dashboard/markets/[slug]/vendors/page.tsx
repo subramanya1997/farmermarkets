@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronRight, Globe, Inbox, MapPinned, Users } from 'lucide-react';
+import { ChevronRight, FileCheck2, Globe, Inbox, MapPinned, Users } from 'lucide-react';
 import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
 import { marketVendorDesk, type DeskApplication } from '@/lib/vendors';
+import { complianceBoard } from '@/lib/compliance';
+import { ExpiredPaperworkBadge } from '@/components/compliance/bits';
 import { attendanceLabel } from '@/lib/vendorRules';
 import { getOutreachVendors, type OutreachVendor } from '@/lib/directoryVendors';
 import { ProductIconBadge, productCodeIcon } from '@/components/ProductIcon';
@@ -42,8 +44,10 @@ export default async function VendorDeskPage({
   const user = await requireOrganizer(`/dashboard/markets/${slug}/vendors`);
   const market = await getPublishedMarket(slug);
   if (!market) notFound();
-  const desk = await marketVendorDesk(user, market);
+  const [desk, paperwork] = await Promise.all([marketVendorDesk(user, market), complianceBoard(user, market)]);
   if (!desk) notFound();
+  // Organizer only: which vendors have an expired document. Never shown on a public page.
+  const expiredPaperwork = new Set((paperwork?.vendors ?? []).filter((vendor) => vendor.buckets.includes('expired')).map((vendor) => vendor.applicationId));
 
   const base = `/dashboard/markets/${market.slug}/vendors`;
   const lat = market.location?.lat;
@@ -65,6 +69,8 @@ export default async function VendorDeskPage({
       </header>
 
       <ApplyLink url={desk.applyUrl} accepting={desk.checklist.settings.accepting} />
+
+      {paperwork ? <PaperworkLink href={`${base}/paperwork`} rules={paperwork.rules} counts={paperwork.counts} /> : null}
 
       <DeskTabs
         initialTab={readDeskTab(tab)}
@@ -109,7 +115,7 @@ export default async function VendorDeskPage({
                 <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
                   {approved.map((application) => (
                     <li key={application.id}>
-                      <VendorRow application={application} href={`${base}/${application.id}`} />
+                      <VendorRow application={application} href={`${base}/${application.id}`} expiredPaperwork={expiredPaperwork.has(application.id)} />
                     </li>
                   ))}
                 </ul>
@@ -137,6 +143,31 @@ export default async function VendorDeskPage({
         checklist={<ChecklistEditor slug={market.slug} checklist={desk.checklist} />}
       />
     </div>
+  );
+}
+
+/** The way into the paperwork board, with what needs the organizer in one line. */
+function PaperworkLink({ href, rules, counts }: { href: string; rules: number; counts: { expired: number; missing: number; waiting: number; expiring: number } }) {
+  const parts = [
+    counts.expired ? `${counts.expired} expired` : null,
+    counts.missing ? `${counts.missing} missing` : null,
+    counts.waiting ? `${counts.waiting} to review` : null,
+    counts.expiring ? `${counts.expiring} expiring soon` : null,
+  ].filter(Boolean);
+  const attention = counts.expired + counts.missing + counts.waiting > 0;
+  const detail = rules === 0 ? 'Ask for insurance, permits and licenses by what each vendor sells.' : parts.length ? parts.join(', ') : 'Every vendor is up to date.';
+  return (
+    <Link
+      href={rules === 0 ? `${href}?tab=rules` : href}
+      className="flex min-h-16 items-center gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs outline-none transition-colors hover:border-zinc-300 focus-visible:ring-2 focus-visible:ring-green-700/40 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
+    >
+      <FileCheck2 aria-hidden="true" className="size-5 shrink-0 text-green-700 dark:text-green-400" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Paperwork</span>
+        <span className={cn('text-sm break-words', attention ? 'text-amber-900 dark:text-amber-200' : 'text-zinc-600 dark:text-zinc-400')}>{detail}</span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-zinc-400" />
+    </Link>
   );
 }
 
@@ -179,7 +210,17 @@ function PendingCard({ application, href }: { application: DeskApplication; href
 }
 
 /** One row in the Vendors tab. */
-function VendorRow({ application, href, quiet = false }: { application: DeskApplication; href: string; quiet?: boolean }) {
+function VendorRow({
+  application,
+  href,
+  quiet = false,
+  expiredPaperwork = false,
+}: {
+  application: DeskApplication;
+  href: string;
+  quiet?: boolean;
+  expiredPaperwork?: boolean;
+}) {
   const sells = productsLabel(application.vendor.products);
   const days = attendanceLabel(application.days);
   const detail = [sells, days].filter(Boolean).join(' · ');
@@ -207,9 +248,10 @@ function VendorRow({ application, href, quiet = false }: { application: DeskAppl
             Decided <TimeAgo date={application.decidedAt} />
           </span>
         ) : null}
-        {!quiet && application.confirmed ? (
-          <span className="mt-1">
-            <ConfirmedPill />
+        {!quiet && (application.confirmed || expiredPaperwork) ? (
+          <span className="mt-1 flex flex-wrap gap-1.5">
+            {application.confirmed ? <ConfirmedPill /> : null}
+            {expiredPaperwork ? <ExpiredPaperworkBadge /> : null}
           </span>
         ) : null}
       </span>
