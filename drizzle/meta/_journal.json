@@ -92,6 +92,13 @@
       "when": 1796762679742,
       "tag": "0012_seasons",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796947200000,
+      "tag": "0015_license_rules",
+      "breakpoints": true
     }
   ]
 }

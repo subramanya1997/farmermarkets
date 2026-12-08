@@ -22,7 +22,7 @@ function parse(value: string): { year?: number; month?: number } {
  * date input. Permits and insurance are dated by month; the value is the
  * last day of that month, or '' for none.
  */
-export function ExpiryPicker({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+export function ExpiryPicker({ value, onChange, required = false }: { value: string; onChange: (next: string) => void; required?: boolean }) {
   const id = useId();
   const { year, month } = parse(value);
   const now = new Date().getFullYear();
@@ -42,7 +42,7 @@ export function ExpiryPicker({ value, onChange }: { value: string; onChange: (ne
   return (
     <div role="group" aria-labelledby={`${id}-label`} className="flex min-w-0 flex-col gap-1.5">
       <Label id={`${id}-label`} className="gap-1 leading-5 text-zinc-900 dark:text-zinc-100">
-        Good through <span className="font-normal text-zinc-500 dark:text-zinc-400">(optional)</span>
+        Good through {required ? null : <span className="font-normal text-zinc-500 dark:text-zinc-400">(optional)</span>}
       </Label>
       <div className="grid grid-cols-[1fr_7rem] gap-2">
         <SelectInput<number>

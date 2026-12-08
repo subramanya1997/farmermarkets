@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Loader2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,8 +18,16 @@ import {
   TextArea,
   TextInput,
 } from '@/components/vendor/fields';
-import { FormAlert, PRIMARY_BUTTON } from '@/components/organizer/auth/FormBits';
-import { CHECKLIST_PRESETS, MAX_CHECKLIST_ITEMS, checklistItemId, checklistSchema, type MarketChecklist } from '@/lib/vendorProfile';
+import { FormAlert, PRIMARY_BUTTON, TEXT_LINK } from '@/components/organizer/auth/FormBits';
+import {
+  CHECKLIST_PRESETS,
+  MAX_CHECKLIST_ITEMS,
+  checklistItemId,
+  checklistSchema,
+  type ChecklistItem,
+  type MarketChecklist,
+} from '@/lib/vendorProfile';
+import { appliesToLabel } from '@/components/compliance/bits';
 import { saveChecklistAction } from '@/app/(app)/dashboard/markets/[slug]/vendors/actions';
 import { cn } from '@/lib/utils';
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
@@ -31,6 +40,9 @@ interface Row {
   label: string;
   description: string;
   required: boolean;
+  /** Set on the Paperwork page; carried through untouched so saving here never drops them. */
+  applies_to?: ChecklistItem['applies_to'];
+  needs_expiry?: boolean;
 }
 
 interface State {
@@ -49,7 +61,15 @@ function initialState(checklist: MarketChecklist): State {
     intro: checklist.settings.intro ?? '',
     rows: checklist.items
       .filter((item) => !item.archived)
-      .map((item) => ({ key: item.id, id: item.id, label: item.label, description: item.description ?? '', required: item.required })),
+      .map((item) => ({
+        key: item.id,
+        id: item.id,
+        label: item.label,
+        description: item.description ?? '',
+        required: item.required,
+        applies_to: item.applies_to,
+        needs_expiry: item.needs_expiry,
+      })),
   };
 }
 
@@ -130,7 +150,14 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
       return { ...row, id };
     });
     const payload = {
-      items: rows.map((row) => ({ id: row.id as string, label: row.label, description: row.description, required: row.required })),
+      items: rows.map((row) => ({
+        id: row.id as string,
+        label: row.label,
+        description: row.description,
+        required: row.required,
+        ...(row.applies_to?.length ? { applies_to: row.applies_to } : {}),
+        ...(row.needs_expiry ? { needs_expiry: true } : {}),
+      })),
       settings: { accepting: state.accepting, intro: state.intro },
     };
 
@@ -205,6 +232,12 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
           title="Documents you ask for"
           description="Vendors attach these when they apply. A document you add later never unlists an approved vendor; we ask them for it."
         >
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            <Link href={`/dashboard/markets/${slug}/vendors/paperwork?tab=rules`} className={TEXT_LINK}>
+              Set rules by product
+            </Link>{' '}
+            to ask only egg sellers for an egg license, or to require an expiry date.
+          </p>
           {state.rows.length === 0 ? (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               You do not ask for any documents yet. Add your own, or start from a common one below.
@@ -218,6 +251,12 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
                     removeLabel={`Remove ${row.label.trim() || 'this document'}`}
                     onRemove={() => removeRow(row.key)}
                   >
+                    {row.applies_to?.length || row.needs_expiry ? (
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        For: {appliesToLabel(row.applies_to)}
+                        {row.needs_expiry ? '. Needs an expiry date.' : '.'}
+                      </p>
+                    ) : null}
                     <Field label="Name" path={`items.${index}.label`}>
                       {(control) => (
                         <TextInput

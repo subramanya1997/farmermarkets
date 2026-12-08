@@ -758,3 +758,5 @@ export const directoryVendors = pgTable(
     index('directory_vendors_search_idx').using('gin', t.searchText.op('gin_trgm_ops')),
   ],
 );
+
+export * from './schemaCompliance';

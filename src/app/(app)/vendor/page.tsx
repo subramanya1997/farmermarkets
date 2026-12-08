@@ -13,6 +13,7 @@ import type { MarketRef, VendorOverview } from '@/lib/vendors';
 import { buttonVariants } from '@/components/ui/button';
 import { Callout, LINK, NoteFrom, plural } from '@/components/vendor/bits';
 import { cn } from '@/lib/utils';
+import { vendorNeeds } from '@/lib/compliance';
 import { cachedVendorOverview, documentFixHref, needsDocument } from './_lib/overview';
 
 export const dynamic = 'force-dynamic';
@@ -108,9 +109,13 @@ function marketsStep(overview: VendorOverview): Step {
   };
 }
 
-function documentsStep(overview: VendorOverview): Step {
+function documentsStep(overview: VendorOverview, owed: number): Step {
   const base = { href: '/vendor/documents', title: 'Your documents', icon: <FileText /> };
   const count = overview.documents.length;
+  // Something a market is waiting on (missing, expired, running out) comes before the locker count.
+  if (owed > 0) {
+    return { ...base, status: owed === 1 ? 'A market needs 1 thing from you.' : `Your markets need ${owed} things from you.`, tone: 'attention' };
+  }
   const expired = overview.documents.filter((document) => document.expired).length;
   if (count === 0) {
     return {
@@ -185,10 +190,11 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
   const asked = overview.applications.some((application) => application.progress.active > 0 && (application.status === 'pending' || application.status === 'approved'));
   const listed = overview.applications.some((application) => application.market && application.status === 'approved');
   // The weekly jobs show up here the moment they unlock, not only in the menu.
+  const owed = (await vendorNeeds(user)).total;
   const steps: Step[] = [
     profileStep(overview),
     marketsStep(overview),
-    ...(asked || overview.documents.length > 0 ? [documentsStep(overview)] : []),
+    ...(asked || owed > 0 || overview.documents.length > 0 ? [documentsStep(overview, owed)] : []),
     ...(listed
       ? [
           {

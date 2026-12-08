@@ -16,6 +16,7 @@ import { DocumentDecision } from '@/components/organizer/vendors/DocumentDecisio
 import { ApplicationStatusPill, ConfirmedPill, DocumentStatusPill, VendorThumb, categoryLabel, productsLabel } from '@/components/organizer/vendors/bits';
 import { answerText } from '@/lib/seasonRules';
 import { cn } from '@/lib/utils';
+import { appliesToLabel, formatDay } from '@/components/compliance/bits';
 
 export const dynamic = 'force-dynamic';
 
@@ -183,9 +184,9 @@ export default async function VendorApplicationPage({
           <Card title="Documents">
             {application.checklist.length === 0 ? (
               <p className="px-4 py-4 text-sm text-zinc-600 dark:text-zinc-400">
-                Your market does not ask for any documents.{' '}
-                <Link href={`/dashboard/markets/${market.slug}/vendors?tab=checklist`} className={TEXT_LINK}>
-                  Set up a checklist
+                Your market does not ask this vendor for any documents.{' '}
+                <Link href={`/dashboard/markets/${market.slug}/vendors/paperwork?tab=rules`} className={TEXT_LINK}>
+                  Turn on rules
                 </Link>
               </p>
             ) : (
@@ -245,6 +246,7 @@ function DocumentLine({ line, slug, canDecide }: { line: ChecklistLine; slug: st
         <div className="min-w-0">
           <p className="text-sm font-semibold break-words text-zinc-900 dark:text-zinc-100">{item.label}</p>
           {item.description ? <p className="mt-0.5 text-xs break-words text-zinc-500 dark:text-zinc-400">{item.description}</p> : null}
+          {item.applies_to?.length ? <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">Asked because they sell: {appliesToLabel(item.applies_to)}</p> : null}
         </div>
         <span
           className={cn(
@@ -265,7 +267,16 @@ function DocumentLine({ line, slug, canDecide }: { line: ChecklistLine; slug: st
               <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-500" />
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="text-sm break-words text-zinc-800 dark:text-zinc-200">{submission.documentLabel}</span>
-                <DocumentStatusPill status={submission.status} />
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <DocumentStatusPill status={submission.status} />
+                  {submission.expiresOn ? (
+                    <span className={cn('text-xs font-medium', submission.expired ? 'text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400')}>
+                      {submission.expired ? 'Expired' : 'Good through'} {formatDay(submission.expiresOn)}
+                    </span>
+                  ) : item.needs_expiry ? (
+                    <span className="text-xs font-medium text-amber-900 dark:text-amber-200">No expiry date yet</span>
+                  ) : null}
+                </span>
               </div>
             </div>
             <a

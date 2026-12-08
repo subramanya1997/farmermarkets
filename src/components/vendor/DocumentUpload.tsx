@@ -43,6 +43,7 @@ function nameFromFile(file: File): string {
 export function DocumentUpload({
   defaultLabel = '',
   onUploaded,
+  onStored,
   maxBytes,
   contentTypes,
   buttonLabel = 'Choose a file and upload',
@@ -52,6 +53,11 @@ export function DocumentUpload({
 }: {
   defaultLabel?: string;
   onUploaded?: (document: LockerDocument) => void;
+  /**
+   * Take over what happens to the uploaded file, in place of saving it as a
+   * new document (replacing an existing one, for example). Return an error to show.
+   */
+  onStored?: (file: { pathname: string; contentType: string; size: number }) => Promise<{ ok: true } | { ok: false; error: string }>;
   maxBytes: number;
   contentTypes: string[];
   buttonLabel?: string;
@@ -98,6 +104,13 @@ export function DocumentUpload({
         onUploadProgress: ({ percentage }) => setPhase({ kind: 'uploading', progress: Math.round(percentage), name: file.name }),
       });
       setPhase({ kind: 'saving', name: file.name });
+      if (onStored) {
+        const stored = await onStored({ pathname: blob.pathname, contentType: file.type, size: file.size });
+        if (!stored.ok) throw new Error(stored.error);
+        setPhase({ kind: 'done', label: name });
+        router.refresh();
+        return;
+      }
       const result = await registerDocumentAction({ pathname: blob.pathname, contentType: file.type, size: file.size, label: name });
       if (!result.ok) {
         if (result.fieldErrors?.length) setErrors(toErrorMap(result.fieldErrors));
