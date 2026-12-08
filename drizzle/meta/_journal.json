@@ -120,6 +120,13 @@
       "when": 1796762919742,
       "tag": "0016_market_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796762979742,
+      "tag": "0017_teams_setup",
+      "breakpoints": true
     }
   ]
 }

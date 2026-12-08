@@ -271,6 +271,8 @@ export const marketManagers = pgTable(
     marketId: text('market_id').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     approvedBy: text('approved_by'),
+    /** 'owner', 'manager' or 'helper'; what each may do is in src/lib/marketAccess.ts. */
+    role: text('role').notNull().default('owner'),
   },
   (t) => [primaryKey({ columns: [t.userId, t.marketId] }), index('market_managers_market_idx').on(t.marketId)],
 );
@@ -766,3 +768,5 @@ export * from './stallsSchema';
 export * from './schemaMessages';
 /* Sales reporting and the SNAP and token log live in their own module. */
 export * from './salesSchema';
+// Teams, self-serve publishing, roster import, setup checklist, notifications.
+export * from './schemaTeams';

@@ -69,6 +69,8 @@ export interface DashboardNavProps {
   helpHref: string;
   /** A short link in the top bar on phones, for the one thing that needs attention. */
   mobileLink?: { href: string; label: string; icon?: ReactNode };
+  /** The notification bell, rendered by the shell on the server. Top bar only. */
+  bell?: ReactNode;
 }
 
 function isActive(item: DashboardNavItem, path: string): boolean {
@@ -422,6 +424,7 @@ export function DashboardTopBar(props: DashboardNavProps) {
             {props.mobileLink.label}
           </Link>
         ) : null}
+        {props.bell}
         <Button asChild variant="ghost" size="sm" className="hidden h-8 px-2.5 text-[13px] text-zinc-600 sm:inline-flex dark:text-zinc-400">
           <Link href={props.helpHref}>
             <LifeBuoy aria-hidden="true" />

@@ -392,7 +392,7 @@ async function rosterFor(applications: readonly DeskApplication[]): Promise<Rost
         .where(inArray(vendors.id, ids))
     : [];
   const byId = new Map(contacts.map((row) => [row.id, row]));
-  const order = { approved: 0, pending: 1, denied: 2, withdrawn: 3 } as const;
+  const order = { approved: 0, pending: 1, waitlisted: 2, denied: 3, withdrawn: 4 } as const;
   return applications
     .map((application): RosterRow => {
       const contact = byId.get(application.vendor.id);
@@ -488,7 +488,7 @@ export function isCsvTable(value: unknown): value is CsvTable {
   return (CSV_TABLES as readonly unknown[]).includes(value);
 }
 
-const STATUS_LABELS: Record<string, string> = { approved: 'Listed', pending: 'Waiting', denied: 'Not approved', withdrawn: 'Withdrawn' };
+const STATUS_LABELS: Record<string, string> = { approved: 'Listed', pending: 'Waiting', waitlisted: 'Wait-list', denied: 'Not approved', withdrawn: 'Withdrawn' };
 
 function categoryLabel(code: string | null): string {
   return code ? (PRODUCT_LABELS[code as keyof typeof PRODUCT_LABELS] ?? code) : 'No category';

@@ -13,6 +13,7 @@ import { dbSchema, getDb } from '@/db';
 import type { FarmerMarket } from '@/app/api/markets/data';
 import { canManageMarket, isAdmin, revalidateMarket, type SessionUser } from './organizer';
 import { getPostHogServer } from './posthogServer';
+import { recordAudit } from './marketSettings';
 import {
   MAX_OPEN_UPDATES,
   canPostMarketUpdates,
@@ -87,13 +88,27 @@ export async function postMarketUpdate(user: SessionUser, market: FarmerMarket, 
   if ((await openUpdateCount(market.id, now)) >= MAX_OPEN_UPDATES) {
     return { ok: false, error: `You can have ${MAX_OPEN_UPDATES} updates up or scheduled at once. Withdraw one first.` };
   }
-  await getDb().insert(marketUpdates).values({
-    marketId: market.id,
-    body: parsed.data.body,
-    startsAt: parsed.data.startsAt,
-    endsAt: parsed.data.endsAt,
-    createdBy: user.id,
-  });
+  const [posted] = await getDb()
+    .insert(marketUpdates)
+    .values({
+      marketId: market.id,
+      body: parsed.data.body,
+      startsAt: parsed.data.startsAt,
+      endsAt: parsed.data.endsAt,
+      createdBy: user.id,
+    })
+    .returning({ id: marketUpdates.id });
+  // Updates publish without review, so the admin's audit feed gets a line it can undo.
+  if (posted && !isAdmin(user)) {
+    await recordAudit({
+      marketId: market.id,
+      actorId: user.id,
+      kind: 'update_posted',
+      summary: 'Shopper update posted',
+      after: { body: parsed.data.body, startsAt: parsed.data.startsAt.toISOString(), endsAt: parsed.data.endsAt.toISOString() },
+      refId: posted.id,
+    });
+  }
   await revalidateMarket(market.slug);
   capture(user.id, 'Market Update Posted', { market_id: market.id, scheduled: parsed.data.startsAt.getTime() > now.getTime() });
   return { ok: true, message: parsed.data.startsAt.getTime() > now.getTime() ? 'Scheduled.' : 'Posted. Shoppers see it on your market page now.' };
@@ -119,6 +134,17 @@ export async function editMarketUpdate(user: SessionUser, market: FarmerMarket, 
     .where(and(eq(marketUpdates.id, updateId), eq(marketUpdates.marketId, market.id), isNull(marketUpdates.withdrawnAt)))
     .returning({ id: marketUpdates.id });
   if (!saved) return { ok: false, error: 'This update was withdrawn. Post a new one instead.' };
+  if (!isAdmin(user)) {
+    await recordAudit({
+      marketId: market.id,
+      actorId: user.id,
+      kind: 'update_edited',
+      summary: 'Shopper update edited',
+      before: { body: row.body, startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() },
+      after: { body: parsed.data.body, startsAt: parsed.data.startsAt.toISOString(), endsAt: parsed.data.endsAt.toISOString() },
+      refId: row.id,
+    });
+  }
   await revalidateMarket(market.slug);
   capture(user.id, 'Market Update Edited', { market_id: market.id });
   return { ok: true, message: 'Saved.' };

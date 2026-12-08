@@ -36,6 +36,7 @@ import {
 } from './organizer';
 import { adminEmails, sendOrganizerEmail } from './organizerEmails';
 import { newsletterMailConfig } from './newsletter';
+import { notify, notifyMarketTeam } from './notify';
 import { getPostHogServer } from './posthogServer';
 import { absoluteUrl } from './site';
 import {
@@ -795,6 +796,7 @@ export async function decideVendorProfile(
       .returning({ id: vendors.id });
     if (updated.length === 0) return { ok: false, error: 'This profile changed while you were reviewing it. Reload and look again.' };
     await sendOrganizerEmail(row.email, vendorProfileDecisionEmail({ approved: false, vendorName: proposed.name, slug: vendor.slug, note }));
+    await notify({ to: vendor.userId, kind: 'profile_decided', title: 'Your vendor profile needs a change', body: note || null, href: '/vendor/profile' });
     capture(vendor.id, 'Vendor Profile Rejected', {});
     return { ok: true, message: 'Rejected. The vendor was emailed your note.' };
   }
@@ -832,6 +834,7 @@ export async function decideVendorProfile(
   await deleteBlobs(unusedPhotoUrls(live, [proposed]));
   await revalidateVendor(vendor.id, slug);
   await sendOrganizerEmail(row.email, vendorProfileDecisionEmail({ approved: true, vendorName: proposed.name, slug, note }));
+  await notify({ to: vendor.userId, kind: 'profile_decided', title: 'Your vendor profile is live', href: '/vendor' });
   if (!live) await notifyHeldApplications({ ...vendor, profile: proposed, name: proposed.name, slug });
   capture(vendor.id, 'Vendor Profile Approved', { first_time: !live });
   return { ok: true, message: 'Published.' };
@@ -1028,6 +1031,12 @@ export interface ApplicationInput {
  * an application is waiting. At most one email per market per day.
  */
 async function notifyDeciders(vendor: Pick<VendorRow, 'id' | 'name'>, market: FarmerMarket, applicationId: string) {
+  // The bell, for the market's owners and managers. Repeats fold into one line.
+  await notifyMarketTeam(market.id, {
+    kind: 'application_new',
+    title: `${vendor.name || 'A vendor'} applied to ${market.name}`,
+    href: `/dashboard/markets/${market.slug}/vendors`,
+  });
   const db = getDb();
   const since = new Date(Date.now() - NOTIFY_WINDOW_MS);
   const [recent] = await db
@@ -1036,7 +1045,8 @@ async function notifyDeciders(vendor: Pick<VendorRow, 'id' | 'name'>, market: Fa
     .where(and(eq(vendorApplications.marketId, market.id), gt(vendorApplications.notifiedAt, since)))
     .limit(1);
   if (recent) return;
-  const managers = await managersFor(market.id);
+  // Helpers are on the team but do not decide applications.
+  const managers = (await managersFor(market.id)).filter((manager) => manager.role !== 'helper');
   const audience = applicationDecider(managers.length > 0);
   const to = audience === 'organizer' ? managers.map((manager) => manager.email) : adminEmails();
   if (to.length === 0) return;
@@ -1783,6 +1793,18 @@ export async function decideApplication(
         ? seasonApprovedEmail({ marketName: market.name, marketSlug: market.slug, seasonName: season?.name ?? 'season', promoted, upcoming, note })
         : applicationDecisionEmail({ approved: false, removed: removing, marketName: market.name, marketSlug: market.slug, note }),
     );
+    await notify({
+      to: row.vendor.userId,
+      kind: 'application_decided',
+      title: approve
+        ? `${market.name} approved your application`
+        : removing
+          ? `${market.name} took you off its vendor list`
+          : `${market.name} did not approve your application`,
+      body: note || null,
+      href: `/vendor/markets/apply?market=${market.slug}`,
+      marketId: market.id,
+    });
   }
   revalidatePath(`/vendors/${row.vendor.slug}`);
   capture(row.vendor.id, approve ? 'Vendor Application Approved' : removing ? 'Vendor Removed From Market' : 'Vendor Application Denied', {

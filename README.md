@@ -318,9 +318,9 @@ PostHog runs alongside Vercel Web Analytics and GA4 once `NEXT_PUBLIC_POSTHOG_PR
 
 ## Market organizer accounts
 
-Organizers sign up with email and password (Better Auth, `src/lib/auth.ts`), confirm their email, and claim their market (`market_claims`). An admin approves the claim on `/admin`, which makes them a manager (`market_managers`). Managers then edit the listing and upload photos from `/dashboard/markets/[slug]`.
+Organizers sign up with email and password (Better Auth, `src/lib/auth.ts`), confirm their email, and claim their market (`market_claims`). An admin approves the claim on `/admin`, which makes them the market's first owner (`market_managers`, `role` column). The team then edits the listing and uploads photos from `/dashboard/markets/[slug]`.
 
-Nothing an organizer sends goes live on its own:
+Claims are always reviewed. After that a market's team publishes on its own (see "Self-serve publishing" below). The review path is still what runs for a claimant whose claim is waiting, for a market an admin switched back to review, and for name, address and special date changes:
 
 1. Edits are a `ListingEdits` object (`src/lib/listingEdits.ts`, one zod schema shared by the form, the server action and the admin diff). Submitting stores a pending `market_change_requests` row with only the sections that differ from the live listing, and emails `ADMIN_EMAILS`.
 2. The admin compares before and after on `/admin/changes/[id]`. Approving merges the sections into `market_overrides` and refreshes the market, city and state pages; the organizer gets an email either way.
@@ -335,6 +335,7 @@ Organizers also run their vendor season from `/dashboard/markets/[slug]/season` 
 2. **Application form.** Up to 25 questions per season (short answer, long answer, pick one, pick any, yes or no, number), each required or optional, in any order. A season with no saved form uses the starter questions in `src/lib/seasonRules.ts`.
 3. **Categories.** A season can take every product category or only some, with an optional limit per category. A full category is a warning on the apply form and the desk, not a block, so the organizer can still make an exception.
 4. **Wait-list.** A third decision beside approve and deny. The wait-list is ordered, the organizer can move vendors up and down, and "Give the spot" approves and emails in one tap.
+
 **Reports, sales and SNAP.** `/dashboard/markets/[slug]/reports` is one screen with five short tabs (Summary, Sales, SNAP, Roster, Applied), date presets plus custom dates, and a print view at `/print/markets/[slug]/reports` (outside the dashboard shell so the whole page prints). Everything is keyed by market id and date (`src/db/salesSchema.ts`, migration `0016`), with no dependence on seasons or stalls:
 
 - `market_sales_settings`: whether the market asks vendors for sales and which splits it asks for (cash, card, SNAP/EBT, tokens, other programs). No row means on, total only.
@@ -344,6 +345,50 @@ Organizers also run their vendor season from `/dashboard/markets/[slug]/season` 
 Every table has a CSV button and "Download everything" returns one zip of all of them (`reports/export?table=<name>|all`, zip written by `src/lib/zipStore.ts`). CSV cells that start with `=`, `+`, `-`, `@`, tab or return are prefixed with `'` so a spreadsheet never runs them (`toCsv` in `src/lib/vendorRules.ts`). There are no payments, invoices or fees here: these are records the market keeps, not money the site moves.
 
 A vendor's sales are private: only that vendor and the managers of that market can read them (site admins can too, through the organizer screens), never the public and never another vendor. `src/lib/marketSales.ts` checks `canManageMarket` in every market-wide function and the export route answers 404 to anyone else. The maths and parsing are pure functions in `src/lib/salesRules.ts` (`bun run test:sales`); `bun run test:sales:db` runs against a database and proves another vendor and a manager of a different market get nothing. It only runs when `RUN_SALES_DB_TESTS=1` and `SALES_DB_TEST_HOST` names a host that `DATABASE_URL` contains, so it cannot touch production by accident.
+
+### Teams and roles
+
+A market has a team (`market_managers`) with three roles, defined in `src/lib/marketRoles.ts`:
+
+| Role | Can do |
+| --- | --- |
+| Owner | Everything, including the team. Existing managers became owners. |
+| Manager | Everything except the team: listing, photos, updates, vendors. |
+| Helper | Look, and market-day tasks. Cannot change anything else. |
+
+An owner invites people by email from `/dashboard/markets/[slug]/team` (`market_team_invites`). The invited person opens `/dashboard/join/<id>`, signs in with that same email, and accepts. Owners change roles, remove people and hand over ownership; anyone can leave. A market always keeps at least one owner, enforced in the SQL of each update in `src/lib/teams.ts`. Caps: 25 people, 20 invitations a day, one resend per invitation.
+
+Every permission check goes through one helper, `src/lib/marketAccess.ts`:
+
+```ts
+const access = await marketAccess(user, market.id);
+if (!access.can('manage')) return { ok: false, error: 'You do not manage this market.' };
+```
+
+Permissions are `view`, `market_day`, `manage` and `team`. `canManageMarket` in `src/lib/organizer.ts` is `can('manage')`, so every existing screen already keeps helpers out. A screen helpers should reach asks for `view` or `market_day`. Helpers get a read-only market home (days, approved vendors) and the team list.
+
+### Self-serve publishing
+
+Once a claim is approved, edits from owners and managers go live as they are sent (`publishesDirectly` in `src/lib/organizer.ts`): listing sections merge into `market_overrides` with an approved history row, photos are stored as approved, and shopper updates post as before. Name, address and special dates (`ADMIN_ONLY_SECTIONS`) still wait for an admin, as do claims and vendor profiles.
+
+Each self-published change writes a `market_audit_log` row with before and after. Admins read them on `/admin/activity` and undo any of them in one tap (`revertAuditEntry` in `src/lib/marketAudit.ts`): a listing undo puts back exactly what the override layer held for those sections, a photo undo takes the photo down or puts it back, an update undo unpublishes it. The "Review this market's edits first" switch on `/admin/markets/[slug]` (`market_settings.review_required`) sends one market's edits and photos back through the review queue.
+
+### Roster import
+
+On `/dashboard/markets/[slug]/roster` an organizer pastes rows from a spreadsheet or uploads a CSV. `src/lib/rosterImport.ts` (pure, tested by `bun run test:teams`) splits the table, guesses which column is the business name, email and products, and the organizer confirms. Each vendor gets one email with a personal link, `/invite/<token>` (`market_vendor_invites`; only a hash of the token is stored). The vendor signs in with an emailed code and accepts with name and products prefilled; that creates their vendor profile for admin review and an application to the market marked as invited by it. Nothing is created for a vendor who does not accept. The roster page shows who accepted, offers one resend, and approves every accepted vendor whose profile is live in one tap. Caps: 150 rows per import, 600 invitations per market, 300 emails a day, addresses validated and deduplicated.
+
+### Setup checklist and notifications
+
+A newly claimed market's card on `/dashboard` shows a short setup list with progress (`src/lib/setupChecklist.ts`): check the listing, add a photo, bring vendors (import or copy the apply link), invite a teammate. Steps tick themselves when the thing exists; the list hides when done or dismissed (`market_settings`).
+
+The bell in the dashboard shell (`src/components/dashboard/NotificationBell.tsx`) lists in-app notifications with unread state for organizers, vendors and admins. Anything can add one through `src/lib/notify.ts`:
+
+```ts
+await notify({ to: userId, kind: 'application_decided', title: 'Riverside Market approved your application', href: '/vendor/markets', marketId });
+await notifyMarketTeam(market.id, { kind: 'application_new', title: 'New vendor application', href });
+```
+
+`notify` never throws and an unread notification with the same kind, link and recipient is replaced, not repeated. It is in-app only; it sends no email.
 
 Bulk views (`/markets`, topic pages, near-me, sitemap, `llms.txt`) read the dataset directly and pick up organizer edits at the next deploy, when the build reads every published layer in one query. Every page, server action and route checks the session itself (`requireOrganizer`, `requireAdmin` in `src/lib/organizer.ts`); `src/proxy.ts` only redirects visitors with no session cookie.
 
@@ -376,12 +421,13 @@ The rules are pure functions in `src/lib/stallRules.ts` with tests (`bun run tes
 Vendors (farms, bakers, makers) sign in with the same emailed code and work in `/vendor`. One account has one vendor business (`vendors`), and the same account can also manage markets as an organizer.
 
 1. **Profile.** The vendor fills in a `VendorProfile` (`src/lib/vendorProfile.ts`: name, what they sell, about, links, public contact, up to 7 photos). Sending it stores it in `vendors.proposed` and emails `ADMIN_EMAILS`. An admin compares before and after on `/admin/vendors/[id]`; approving copies it to `vendors.profile`, which is the only thing public pages read. A live profile stays up while a change waits. The page address `/vendors/<slug>` is set at the first approval and never moves.
-2. **Markets.** Picking a market creates a `vendor_applications` row. The market's organizer decides it on `/dashboard/markets/[slug]/vendors`; a market with no organizer on the site falls to `/admin/review`. Admins can always decide. An organizer only sees an application once the vendor's profile has been approved, so strangers cannot reach organizers. An organizer's approval shows "Confirmed by the market" publicly. Applications belong to a season (`vendor_applications.season_id`, unique per vendor, market and season; a null season reads as the current one). The form asks the market's own questions and the category the vendor applies under; answers are stored on the application and offered as suggestions on the next market that asks the same question. The decision can also be a wait-list place, and the vendor sees their number in line. When the market opens its next season, a vendor who was approved before gets an "Apply again" button on `/vendor/markets` that copies last season's answers, category, days and still valid documents; it only opens the form when a required question has no earlier answer.
+2. **Markets.** Picking a market creates a `vendor_applications` row. A vendor a market invited from its own list (`/invite/<token>`, see "Roster import" above) gets the profile and the application in one tap. The market's organizer decides it on `/dashboard/markets/[slug]/vendors`; a market with no organizer on the site falls to `/admin/review`. Admins can always decide. An organizer only sees an application once the vendor's profile has been approved, so strangers cannot reach organizers. An organizer's approval shows "Confirmed by the market" publicly. Applications belong to a season (`vendor_applications.season_id`, unique per vendor, market and season; a null season reads as the current one). The form asks the market's own questions and the category the vendor applies under; answers are stored on the application and offered as suggestions on the next market that asks the same question. The decision can also be a wait-list place, and the vendor sees their number in line. When the market opens its next season, a vendor who was approved before gets an "Apply again" button on `/vendor/markets` that copies last season's answers, category, days and still valid documents; it only opens the form when a required question has no earlier answer.
 3. **Documents.** Each organizer sets a checklist for their market (`market_vendor_checklists`). Vendors upload a file once to their locker (`vendor_documents`) and attach it wherever it is asked for (`vendor_document_submissions`); the organizer approves or denies each one with a note. A vendor is only asked for the rules that match what they sell (see Vendor paperwork above). `/vendor/documents` opens with "What your markets still need": every owed item across their markets, with one tap to reuse a document already in the locker; using it for one market attaches it to the same rule at their other markets. Replacing a document keeps the same `vendor_documents` row, so every market gets the new copy, moves the old file to `vendor_document_versions` (shown as History), and sends it back to each market for review. Files live in a separate private Blob store and are only served by `/api/vendor/documents/[id]`, to the vendor, an admin, or an organizer of a market the document was sent to.
 4. **Public pages.** `src/lib/vendorLayer.ts` reads every approved vendor once per render (once per build). Market pages show account vendors first in the Vendors section and hide an organizer-typed entry with the same name (`mergeVendorRoster` in `src/lib/vendorRules.ts`). A vendor is listed at a market only when the profile is approved, not taken down, and that market's application is approved for the current season (`inCurrentSeason` in `src/lib/seasonsSql.ts`).
 5. **Sales.** After each market day a vendor reports what they sold on `/vendor/sales`: pick the day, type a total, save. Splits (cash, card, SNAP/EBT, tokens, other programs) show only when the market asks for them, and "I was not there" records a day off. The vendor home page gently reminds them about the last market day they have not reported. Past entries can be fixed or removed, and the page shows their own history with a simple bar chart. Reporting is open only at markets where the vendor is approved and the market has it switched on. The form says who can see the numbers: the vendor and that market's managers, nobody else (see "Reports, sales and SNAP" above).
 6. **Outreach.** `/admin/vendors` lists every vendor with a CSV download and an invite form; `/admin/vendors/announce` emails vendors through Resend with a one-click unsubscribe (organizers email their own vendors, see [Organizer messages to vendors](#organizer-messages-to-vendors)); the outreach bot can set vendors up through `POST /api/bot/vendor-access` (`docs/vendor-bot.md`).
 7. **Market days.** `/vendor/market-days` lists the upcoming days of every market that approved the vendor. Each day starts as "expected" when the application names that weekday, and one tap says coming or not coming, with an optional note for the organizer. The vendor's stall for the day shows there once the organizer has assigned one, with a link to the public stall map (`/markets/<slug>?stall=<id>#stall-map`) and a share button.
+8. **Notifications.** The bell in the vendor area shows decisions on the profile and on each application (`src/lib/notify.ts`).
 
 The rules (who decides, who may open a document, when a vendor is public) are pure functions in `src/lib/vendorRules.ts` with tests (`bun run test:vendors`); the season, question, category and wait-list rules are in `src/lib/seasonRules.ts` (`bun run test:seasons`). `src/lib/vendors.ts` holds the database logic: every action loads rows by id and owner, and every decision starts with a guarded update because the neon-http driver has no interactive transactions.
 
@@ -578,6 +624,7 @@ Each run writes `scripts/legacy-refresh-report.json` with per-record `updated` /
 | `/markets/[slug]` | Individual market detail page. |
 | `/markets/state/[state]` | State-specific market listing page. |
 | `/sign-up`, `/sign-in`, `/forgot-password`, `/reset-password` | Market organizer accounts (Better Auth, email and password). Noindex. |
+| `/invite/<token>` | A vendor accepts a market's roster invitation. Noindex. |
 | `/dashboard` | Organizer home: managed markets, claims, and `/dashboard/claim`, `/dashboard/markets/[slug]` (listing editor and photos), `/dashboard/markets/[slug]/reports` (reports, sales, SNAP log, CSV exports), `/dashboard/settings` (profile, password, email updates; `/dashboard/account` redirects there), `/dashboard/help`, `/dashboard/about`. Noindex. |
 | `/admin` | Admin dashboard: overview, review queue (`/admin/review`), every market (`/admin/markets`, edit any market and publish immediately), organizer accounts (`/admin/organizers`), read-only settings (`/admin/settings`) and help (`/admin/help`). Only `ADMIN_EMAILS`; everyone else gets a 404. |
 | `/about` | About page. |

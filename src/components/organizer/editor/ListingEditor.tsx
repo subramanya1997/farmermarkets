@@ -33,7 +33,7 @@ const PAYMENTS_TAB: Tab = { id: 'payments', label: 'Shopping', sections: ['payme
 const VENDORS_TAB: Tab = { id: 'vendors', label: 'Vendors', sections: ['vendors', 'events', 'programs'] };
 const PHOTOS_TAB: Tab = { id: 'photos', label: 'Photos', sections: [] };
 
-export type EditorMode = 'organizer' | 'claimant' | 'admin';
+export type EditorMode = 'organizer' | 'publisher' | 'claimant' | 'admin';
 
 /**
  * Everything that differs between an organizer sending an update for review
@@ -54,6 +54,22 @@ const MODES = {
     leaveTitle: 'Leave without sending?',
     pendingNote: 'Your last update is waiting for review.',
     footnote: 'Changes go live after a quick review.',
+    cityNote: "City and state can't be changed here. If the market moved, tell us from the Help page.",
+  },
+  // The team of a claimed market: edits go live as they are sent. Name,
+  // address and special dates are the exception, and the server holds those.
+  publisher: {
+    tabs: [HOURS_TAB, ABOUT_TAB, PAYMENTS_TAB, VENDORS_TAB, PLACE_TAB, PHOTOS_TAB] as Tab[],
+    admin: false,
+    submit: submitListingChangesAction,
+    cta: 'Publish',
+    busy: 'Publishing',
+    fixFirst: 'A few fields need a fix before you publish.',
+    done: 'Published. Your page is updated.',
+    unsent: 'You have changes that are not published yet.',
+    leaveTitle: 'Leave without publishing?',
+    pendingNote: 'A name, address or special date change is waiting for a quick check.',
+    footnote: 'Changes go live right away. A new name, address or special date gets a quick check first.',
     cityNote: "City and state can't be changed here. If the market moved, tell us from the Help page.",
   },
   // Someone whose claim is still being checked: the same editor, saved now and published with the claim.
@@ -117,7 +133,8 @@ export interface ListingEditorProps {
   photos: ReactNode;
   /**
    * 'organizer' (default) sends the update for review, name and location
-   * included. 'claimant' saves it to go live with a waiting claim. 'admin'
+   * included. 'publisher' is a claimed market's team, whose edits go live at
+   * once. 'claimant' saves it to go live with a waiting claim. 'admin'
    * publishes straight away.
    */
   mode?: EditorMode;

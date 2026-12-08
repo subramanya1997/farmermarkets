@@ -25,6 +25,10 @@ import { SubmitButton } from '@/components/admin/SubmitButton';
 import { PhotoReviewCard } from '@/components/admin/PhotoReviewCard';
 import { ResetSectionButton } from '@/components/admin/ResetSectionButton';
 import { RevokeManagerButton } from '@/components/admin/RevokeManagerButton';
+import { ReviewSwitch } from '@/components/admin/ReviewSwitch';
+import { RolePill } from '@/components/organizer/team/RolePill';
+import { marketSettingsFor } from '@/lib/marketSettings';
+import { isMarketRole } from '@/lib/marketRoles';
 import { Muted, Panel, StatusPill, TimeAgo } from '@/components/admin/bits';
 import { formatTimestamp, placeLabel, timeAgo } from '@/components/admin/format';
 import { startOrganizerPreviewAction } from '@/app/(app)/dashboard/actions';
@@ -49,13 +53,14 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
   const market = await getPublishedMarket(slug);
   if (!market) notFound();
 
-  const [values, edited, changes, photoRows, managers, botRows] = await Promise.all([
+  const [values, edited, changes, photoRows, managers, botRows, settings] = await Promise.all([
     editorValuesFor(market),
     editedSectionsFor(market.id),
     recentChangesFor(market.id, 20),
     photosFor(market.id, ['pending', 'approved']),
     managersFor(market.id),
     botActionsFor(market.id, 20),
+    marketSettingsFor(market.id),
   ]);
   // Names for the history list and photo cards: only the accounts on this page, not every organizer.
   const accounts = await accountsByIds([
@@ -149,7 +154,11 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
                   maxPhotos={MAX_PHOTOS_PER_MARKET}
                   maxBytes={MAX_PHOTO_BYTES}
                   contentTypes={PHOTO_CONTENT_TYPES}
-                  description="Photos you add go live right away. Organizer uploads wait for your review."
+                  description={
+                    settings.reviewRequired
+                      ? 'Photos you add go live right away. Organizer uploads wait for your review.'
+                      : 'Photos go live right away, yours and the team\u2019s. Team uploads show under Activity.'
+                  }
                 />
               </div>
             }
@@ -177,7 +186,18 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
             )}
           </Panel>
 
-          <Panel title={`Managers (${managers.length})`}>
+          <Panel
+            title="Publishing"
+            action={
+              <Link href={`/admin/activity?market=${encodeURIComponent(market.id)}`} className="text-xs font-medium text-green-700 hover:underline dark:text-green-400">
+                Activity
+              </Link>
+            }
+          >
+            <ReviewSwitch slug={market.slug} required={settings.reviewRequired} />
+          </Panel>
+
+          <Panel title={`Team (${managers.length})`}>
             {managers.length === 0 ? (
               <p className="border-b px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">Nobody manages this market yet.</p>
             ) : (
@@ -185,7 +205,10 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
                 {managers.map((manager) => (
                   <li key={manager.userId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                     <div className="min-w-0">
-                      <div className="truncate font-medium">{manager.name || 'No name'}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-medium">{manager.name || 'No name'}</span>
+                        {isMarketRole(manager.role) ? <RolePill role={manager.role} /> : null}
+                      </div>
                       <div className="truncate text-xs text-zinc-500 dark:text-zinc-400">
                         {manager.email} · since <TimeAgo date={manager.createdAt} />
                       </div>
