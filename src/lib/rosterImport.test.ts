@@ -70,6 +70,7 @@ test('emails are cleaned and products guessed from plain words', () => {
   assert.equal(cleanEmail(' Pat Lee <Pat@Farm.example>, '), 'pat@farm.example');
   assert.equal(cleanEmail('mailto:pat@farm.example'), 'pat@farm.example');
   assert.deepEqual(guessProducts('goat cheese, jam and cut flowers'), ['dairy', 'flowers', 'preserves']);
+  assert.deepEqual(guessProducts('extra virgin olive oil and balsamic vinegar'), ['oils_vinegars']);
   assert.deepEqual(guessProducts(''), []);
 });
 

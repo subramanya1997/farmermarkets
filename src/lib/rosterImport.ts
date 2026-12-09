@@ -161,6 +161,7 @@ const PRODUCT_WORDS: [ProductCode, RegExp][] = [
   ['honey', /honey|bee\b|bees\b|apiar/i],
   ['preserves', /jam|jelly|preserve|pickle|sauce|syrup|ferment|canned|relish|chutney/i],
   ['wine', /wine|cider|beer|mead|spirits|distill|brew/i],
+  ['oils_vinegars', /olive oil|vinegar|balsamic|\boil\b|evoo/i],
 ];
 
 export function guessProducts(text: string): ProductCode[] {
