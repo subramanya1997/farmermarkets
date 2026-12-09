@@ -60,26 +60,23 @@ export async function searchVendorsAndProducts(options: VendorSearchOptions): Pr
   }
 
   const actualLimit = Math.min(limit, MAX_RESULTS);
-  
+  // Read one window from the start of each list, then page the merged result.
+  // A claimed directory listing and its registered page share a slug; the registered page wins.
+  const window = Math.min(offset + actualLimit, MAX_RESULTS * 4);
+
   try {
-    // Search registered vendors with approved profiles
-    const registeredVendors = await searchRegisteredVendors(q, actualLimit, offset);
-    
-    // Search directory vendors (imported listings)
-    const directoryResults = await searchDirectoryVendorsByProduct(q, actualLimit, offset);
-    
-    // Combine and deduplicate results (registered vendors take precedence)
-    const registeredSlugs = new Set(registeredVendors.map(v => v.slug));
-    const uniqueDirectoryResults = directoryResults.filter(v => !registeredSlugs.has(v.slug));
-    
-    const allResults = [...registeredVendors, ...uniqueDirectoryResults];
-    const total = allResults.length;
-    const hasMore = total >= actualLimit;
-    
+    const [registeredVendors, directoryResults] = await Promise.all([
+      searchRegisteredVendors(q, window, 0),
+      searchDirectoryVendorsByProduct(q, window, 0),
+    ]);
+
+    const registeredSlugs = new Set(registeredVendors.map((vendor) => vendor.slug));
+    const allResults = [...registeredVendors, ...directoryResults.filter((vendor) => !registeredSlugs.has(vendor.slug))];
+
     return {
-      results: allResults.slice(0, actualLimit),
-      total,
-      hasMore,
+      results: allResults.slice(offset, offset + actualLimit),
+      total: allResults.length,
+      hasMore: allResults.length > offset + actualLimit,
     };
   } catch (error) {
     console.error('Vendor search failed:', error);
@@ -175,19 +172,15 @@ async function searchRegisteredVendors(query: string, limit: number, offset: num
     if (!profile) continue;
     
     const marketIds = applicationsByVendor.get(vendorRow.id) || [];
-    const vendorMarkets: VendorSearchMarket[] = marketIds
-      .map(id => {
-        const market = marketsById.get(id);
-        if (!market) return null;
-        return {
-          id: market.id,
-          slug: market.slug,
-          name: market.name,
-          city: market.city || undefined,
-          state: market.state || undefined,
-        };
-      })
-      .filter((m): m is VendorSearchMarket => m !== null);
+    const vendorMarkets: VendorSearchMarket[] = [];
+    for (const id of marketIds) {
+      const market = marketsById.get(id);
+      if (!market) continue;
+      const entry: VendorSearchMarket = { id: market.id, slug: market.slug, name: market.name };
+      if (market.city) entry.city = market.city;
+      if (market.state) entry.state = market.state;
+      vendorMarkets.push(entry);
+    }
     
     const cover = profile.photos[0];
     

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { searchVendorsAndProducts } from '@/lib/vendorSearch';
@@ -100,42 +101,45 @@ export default async function VendorSearchPage(props: PageProps) {
           <div className={SITE_FRAME}>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {searchResults.results.map((vendor) => (
-                <Link
+                <article
                   key={vendor.slug}
-                  href={`/vendors/${vendor.slug}`}
-                  className="group block overflow-hidden rounded-lg border border-zinc-200 bg-white transition-shadow hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
+                  className="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
                 >
                   {vendor.cover && (
-                    <div className="aspect-[16/9] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
-                      <img
+                    <div className="relative aspect-[16/9] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
+                      <Image
                         src={vendor.cover.url}
-                        alt={vendor.cover.alt || vendor.name}
-                        className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                        alt={vendor.cover.alt || ''}
+                        fill
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        className="object-cover"
                       />
                     </div>
                   )}
                   <div className="p-4">
-                    <h3 className="text-lg font-semibold text-zinc-900 group-hover:text-green-600 dark:text-white dark:group-hover:text-green-400">
-                      {vendor.name}
-                    </h3>
-                    
+                    <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
+                      <Link href={`/vendors/${vendor.slug}`} className="hover:text-green-700 hover:underline dark:hover:text-green-400">
+                        {vendor.name}
+                      </Link>
+                    </h2>
+
                     {vendor.productCodes.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
+                      <ul className="mt-2 flex flex-wrap gap-1.5">
                         {vendor.productCodes.slice(0, 4).map((code) => (
-                          <span
+                          <li
                             key={code}
                             className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700 dark:bg-green-950/50 dark:text-green-400"
                           >
                             <ProductCodeIcon code={code} className="size-3" />
-                            {PRODUCT_LABELS[code as keyof typeof PRODUCT_LABELS] || code}
-                          </span>
+                            {PRODUCT_LABELS[code]}
+                          </li>
                         ))}
                         {vendor.productCodes.length > 4 && (
-                          <span className="inline-flex items-center rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+                          <li className="inline-flex items-center rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
                             +{vendor.productCodes.length - 4} more
-                          </span>
+                          </li>
                         )}
-                      </div>
+                      </ul>
                     )}
 
                     {vendor.products.length > 0 && (
@@ -153,30 +157,25 @@ export default async function VendorSearchPage(props: PageProps) {
                         <ul className="mt-1.5 space-y-1">
                           {vendor.markets.slice(0, 3).map((market) => (
                             <li key={market.id}>
-                              <Link
-                                href={`/${market.slug}`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="text-sm text-green-600 hover:underline dark:text-green-400"
-                              >
+                              <Link href={`/markets/${market.slug}`} className="text-sm text-green-700 hover:underline dark:text-green-400">
                                 {market.name}
                                 {market.city && market.state && (
                                   <span className="text-zinc-500 dark:text-zinc-400">
-                                    {' '}· {market.city}, {market.state}
+                                    {' '}
+                                    · {market.city}, {market.state}
                                   </span>
                                 )}
                               </Link>
                             </li>
                           ))}
                           {vendor.markets.length > 3 && (
-                            <li className="text-xs text-zinc-500 dark:text-zinc-400">
-                              +{vendor.markets.length - 3} more
-                            </li>
+                            <li className="text-xs text-zinc-500 dark:text-zinc-400">+{vendor.markets.length - 3} more</li>
                           )}
                         </ul>
                       </div>
                     )}
                   </div>
-                </Link>
+                </article>
               ))}
             </div>
 
