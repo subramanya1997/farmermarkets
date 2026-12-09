@@ -9,7 +9,7 @@
 
 export const DIRECTORY_PRODUCT_CODES = [
   'fresh_produce', 'meat', 'dairy', 'eggs', 'herbs', 'crafts', 'prepared_food',
-  'baked_goods', 'flowers', 'honey', 'preserves', 'wine',
+  'baked_goods', 'flowers', 'honey', 'preserves', 'wine', 'oils_vinegars',
 ] as const;
 export type DirectoryProductCode = (typeof DIRECTORY_PRODUCT_CODES)[number];
 
@@ -214,6 +214,7 @@ const NAME_CODES: [RegExp, DirectoryProductCode][] = [
   [/\b(wine|cider|mead)\b/i, 'wine'],
   [/\b(basil|cilantro|dill|parsley|mint|thyme|rosemary|sage|oregano|herbs?)\b/i, 'herbs'],
   [/\b(jam|jelly|preserves|salsa|sauce|pickles?)\b/i, 'preserves'],
+  [/\b(olive oil|vinegar|balsamic|extra virgin|evoo|oil)\b/i, 'oils_vinegars'],
 ];
 
 /** Broad product codes from the source's categories and product names, in a stable order. */
