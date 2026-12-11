@@ -21,7 +21,7 @@ export const ASSISTANCE_CODES = ['snap_ebt', 'wic', 'fmnp', 'sfmnp'] as const;
 export const INCENTIVE_KINDS = ['match', 'bonus', 'discount', 'voucher'] as const;
 export const PRODUCT_CODES = [
   'fresh_produce', 'meat', 'dairy', 'eggs', 'herbs', 'crafts', 'prepared_food',
-  'baked_goods', 'flowers', 'honey', 'preserves', 'wine',
+  'baked_goods', 'flowers', 'honey', 'preserves', 'wine', 'oils_vinegars',
 ] as const;
 export const AMENITY_CODES = [
   'restrooms', 'seating', 'picnic_area', 'shade', 'drinking_water', 'atm', 'wifi',

@@ -70,7 +70,7 @@
     "test:organizer": "node --test --experimental-strip-types src/lib/organizerOverlay.test.ts src/lib/botRequests.test.ts src/lib/botMetrics.test.ts src/lib/listingBotRequests.test.ts",
     "test:bot-stats": "bun test src/app/api/bot/stats/route.test.ts",
     "test:photos": "node --test --experimental-strip-types src/lib/photoConvert.test.ts",
-    "test:vendors": "node --test --experimental-strip-types src/lib/directoryVendorRules.test.ts src/lib/vendorRules.test.ts src/lib/offeringRules.test.ts src/lib/reachRules.test.ts src/lib/jsonLd.test.ts src/lib/marketUpdateRules.test.ts src/lib/complianceRules.test.ts",
+    "test:vendors": "node --test --experimental-strip-types src/lib/directoryVendorRules.test.ts src/lib/vendorRules.test.ts src/lib/offeringRules.test.ts src/lib/reachRules.test.ts src/lib/jsonLd.test.ts src/lib/marketUpdateRules.test.ts src/lib/complianceRules.test.ts src/lib/vendorSearch.test.ts",
     "test:seasons": "node --test --experimental-strip-types src/lib/seasonRules.test.ts",
     "test:stalls": "node --test --experimental-strip-types src/lib/stallRules.test.ts",
     "test:messages": "node --test --experimental-strip-types src/lib/messageRules.test.ts",

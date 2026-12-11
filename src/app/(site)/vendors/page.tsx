@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
 import { VendorsExplorer } from '@/components/VendorsExplorer';
 import { VendorStateList } from '@/components/VendorStateList';
 import { countListedDirectoryVendors, getDirectoryStateSummaries } from '@/lib/directoryVendors';
@@ -42,13 +42,23 @@ export default async function VendorsIndexPage() {
             {total > 0 ? `${total.toLocaleString()} farms, bakers and makers` : 'Farms, bakers and makers'} who sell at farmers markets. See what
             they grow and make, when it is in season, and the markets near them.
           </p>
-          <Link
-            href="/for-vendors"
-            className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-green-700 underline-offset-2 hover:underline dark:text-green-400"
-          >
-            Sell at markets? Get your own page
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Link
+              href="/vendors/search"
+              className="inline-flex items-center gap-1 text-sm font-medium text-green-700 underline-offset-2 hover:underline dark:text-green-400"
+            >
+              <Search aria-hidden="true" className="size-4" />
+              Search by product or category
+            </Link>
+            <span className="text-zinc-300 dark:text-zinc-700">|</span>
+            <Link
+              href="/for-vendors"
+              className="inline-flex items-center gap-1 text-sm font-medium text-green-700 underline-offset-2 hover:underline dark:text-green-400"
+            >
+              Sell at markets? Get your own page
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </Link>
+          </div>
         </div>
       </section>
 

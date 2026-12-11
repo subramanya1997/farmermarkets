@@ -445,6 +445,7 @@ export interface PrefillableMarket {
   has_honey?: boolean;
   has_jams?: boolean;
   has_wine?: boolean;
+  has_oils_vinegars?: boolean;
   first_party?: MarketFirstPartyFacts;
 }
 
@@ -461,6 +462,7 @@ const PRODUCT_FLAGS: Record<(typeof PRODUCT_CODES)[number], keyof PrefillableMar
   honey: 'has_honey',
   preserves: 'has_jams',
   wine: 'has_wine',
+  oils_vinegars: 'has_oils_vinegars',
 };
 
 function platformFor(url: string): (typeof SOCIAL_PLATFORMS)[number] {

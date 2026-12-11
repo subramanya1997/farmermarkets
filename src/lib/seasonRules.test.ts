@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { PRODUCT_CODES } from './listingEdits.ts';
 import {
   STARTER_QUESTIONS,
   acceptedCategories,
@@ -79,7 +80,7 @@ test('earlier answers are suggested by starter id or by the same wording and typ
 });
 
 test('categories: open by default, limited to a list, full at the cap', () => {
-  assert.equal(acceptedCategories(readCategories(null)).length, 12);
+  assert.equal(acceptedCategories(readCategories(null)).length, PRODUCT_CODES.length);
   const limited = readCategories({ limited: true, allowed: ['honey', 'baked_goods'], caps: { baked_goods: 2 } });
   assert.deepEqual(acceptedCategories(limited), ['baked_goods', 'honey']);
   assert.deepEqual(categoryStandings(limited, { baked_goods: 2, honey: 5 }), [
