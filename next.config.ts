@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
-import { POSTHOG_ASSETS_HOST, POSTHOG_HOST, POSTHOG_PROXY_PATH } from "./src/lib/posthogConfig";
-import { TOPIC_SLUGS, topicPath, topicRedirectSources } from "./src/lib/topicSlugs";
+import { POSTHOG_ASSETS_HOST, POSTHOG_HOST, POSTHOG_PROXY_PATH } from "./src/lib/posthogConfig.ts";
+import { TOPIC_SLUGS, topicPath, topicRedirectSources } from "./src/lib/topicSlugs.ts";
 
 /**
  * Deterministic build id, derived from the application source (not the data).
@@ -120,12 +120,38 @@ const nextConfig: NextConfig = {
   generateBuildId: async () => hashAppSource(),
   async redirects() {
     return [
+      // Redirect farmermarkets.vercel.app to www.farmermarkets.app, excluding
+      // API routes so cron and webhooks keep working. Preview deployments
+      // (farmermarkets-<hash>.vercel.app) are not affected.
+      {
+        source: "/:path((?!api/.*).*)*",
+        destination: "https://www.farmermarkets.app/:path*",
+        has: [{ type: "host", value: "farmermarkets.vercel.app" }],
+        permanent: true,
+      },
       // The share card's old address, which market pages named in their
       // JSON-LD until Dec 2026 and which 404'd once the page moved into the
       // `(site)` route group. Search engines still hold it.
       { source: "/markets/:slug/opengraph-image", destination: "/markets/:slug/card", permanent: true },
       ...geoPageRedirects(),
       ...marketSlugRedirects(),
+    ];
+  },
+  async headers() {
+    return [
+      // Vercel preview deployments and the production vercel.app domain should
+      // not be indexed. The canonical domain (www.farmermarkets.app) is not
+      // affected by this rule.
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: ".*\\.vercel\\.app" }],
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow",
+          },
+        ],
+      },
     ];
   },
   // PostHog is reached through a first-party path so ingestion survives
