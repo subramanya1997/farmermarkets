@@ -70,6 +70,7 @@ export interface MarketFactsRecord extends MarketSeoRecord {
   has_honey?: boolean;
   has_jams?: boolean;
   has_wine?: boolean;
+  has_oils_vinegars?: boolean;
   last_updated?: string | null;
   visitor_note?: string | null;
   first_party?: MarketFirstPartyFacts;
@@ -214,6 +215,7 @@ export function productLabels(market: MarketFactsRecord): string[] {
     [market.has_jams, 'Jams and preserves'],
     [market.has_flowers, 'Flowers'],
     [market.has_wine, 'Wine'],
+    [market.has_oils_vinegars, 'Oils & vinegars'],
     [market.has_crafts, 'Crafts'],
   ]);
 }

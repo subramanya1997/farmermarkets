@@ -83,6 +83,7 @@ export const PRODUCT_LABELS: Record<(typeof PRODUCT_CODES)[number], string> = {
   honey: 'Honey',
   preserves: 'Jams and preserves',
   wine: 'Wine',
+  oils_vinegars: 'Oils & vinegars',
 };
 
 export const SOCIAL_LABELS: Record<(typeof SOCIAL_PLATFORMS)[number], string> = {

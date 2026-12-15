@@ -65,6 +65,7 @@ test('product codes come from categories and names', () => {
     'flowers',
     'honey',
   ]);
+  assert.deepEqual(productCodesFor([], ['Extra virgin olive oil', 'Balsamic vinegar']), ['oils_vinegars']);
   assert.deepEqual(productCodesFor([], []), []);
   assert.equal(isPlaceholderProduct('Other'), true);
   assert.equal(isPlaceholderProduct('Other greens'), false);

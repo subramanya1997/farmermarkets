@@ -137,6 +137,7 @@ const BY_CODE: Record<string, LucideIcon> = {
   honey: Droplet,
   preserves: Amphora,
   wine: Wine,
+  oils_vinegars: Amphora,
 };
 
 export function productCodeIcon(code: string): LucideIcon {

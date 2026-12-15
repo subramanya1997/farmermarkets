@@ -86,6 +86,7 @@ export interface FarmerMarket {
   has_honey?: boolean;
   has_jams?: boolean;
   has_wine?: boolean;
+  has_oils_vinegars?: boolean;
   has_parking?: boolean;
   has_restrooms?: boolean;
   has_picnic_area?: boolean;

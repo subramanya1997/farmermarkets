@@ -218,6 +218,7 @@ export interface MarketFirstPartyFacts {
         | 'honey'
         | 'preserves'
         | 'wine'
+        | 'oils_vinegars'
         | 'other';
       label?: string;
     }>[];

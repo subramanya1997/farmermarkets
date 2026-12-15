@@ -268,6 +268,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   honey: 'Honey',
   preserves: 'Jams and preserves',
   wine: 'Wine',
+  oils_vinegars: 'Oils & vinegars',
 };
 
 function soldRow(market: MarketFactsRecord): PlanVisitItem[] {

@@ -63,6 +63,7 @@ export const PRODUCT_LABELS: Record<(typeof PRODUCT_CODES)[number], string> = {
   honey: 'Honey',
   preserves: 'Preserves',
   wine: 'Wine',
+  oils_vinegars: 'Oils & vinegars',
 };
 
 export { AMENITY_LABELS };
