@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "last_success": {
+    "status": "success",
+    "trigger": "schedule",
+    "started_at": "2026-08-20T08:28:36Z",
+    "finished_at": "2026-08-20T08:29:46Z",
+    "failed_step": null,
+    "error": null,
+    "run_url": "https://github.com/subramanya1997/farmermarkets/actions/runs/32348995161"
+  },
+  "failures_since_success": 64,
+  "runs": [
+    {
+      "status": "failed",
+      "trigger": "schedule",
+      "started_at": "2026-12-01T08:31:43Z",
+      "finished_at": "2026-12-01T08:32:24Z",
+      "failed_step": "consolidate",
+      "error": "Error: merged market gov:us_ca_wic_farmers_markets:94927ad780dd499e is named \"Downtown SLO Farmers Market\", expected \"Downtown Slo Farmers Market\"",
+      "run_url": "https://github.com/subramanya1997/farmermarkets/actions/runs/46607764168"
+    },
+    {
+      "status": "failed",
+      "trigger": "schedule",
+      "started_at": "2026-11-01T09:20:37Z",
+      "finished_at": "2026-11-01T09:20:52Z",
+      "failed_step": "install",
+      "error": "error: lockfile had changes, but lockfile is frozen",
+      "run_url": "https://github.com/subramanya1997/farmermarkets/actions/runs/41288463380"
+    }
+  ]
+}

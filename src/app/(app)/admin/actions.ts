@@ -4,7 +4,7 @@
 import { revalidatePath } from 'next/cache';
 import { marketService } from '@/app/api/markets/data';
 import { searchMarkets } from '@/lib/marketSearch';
-import { decideBotAction } from '@/lib/botActions';
+import { decideReviewItem } from '@/lib/reviewDecisions';
 import { nextReviewHref } from './_lib/next';
 import { reviewQueue } from '@/lib/organizer';
 import type { ListingSection } from '@/lib/listingEdits';
@@ -13,12 +13,9 @@ import {
   adminPublish,
   getPublishedMarket,
   resetSections,
-  decideChange,
-  decideClaim,
   decidePhoto,
   getSessionUser,
   isAdmin,
-  markLegacySubmissionReviewed,
   revokeManager,
   type ActionResult,
 } from '@/lib/organizer';
@@ -33,10 +30,6 @@ type Decided = ActionResult & { next?: string | null };
 
 const NOT_ALLOWED: ActionResult = { ok: false, error: 'Not allowed.' };
 
-function cleanNote(note: unknown): string | undefined {
-  return typeof note === 'string' ? note.trim().slice(0, 1000) || undefined : undefined;
-}
-
 /**
  * `quick` is the queue row's one-tap approve, which shows no edits or photos.
  * It refuses when the claimant has sent some since the queue loaded, because
@@ -45,34 +38,21 @@ function cleanNote(note: unknown): string | undefined {
 export async function decideClaimAction(id: string, approve: boolean, note?: string, quick = false): Promise<Decided> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
-  if (quick && approve) {
-    const queue = await reviewQueue();
-    const claim = queue.claims.find((row) => row.claim.id === id)?.claim;
-    const carriesWork =
-      claim &&
-      (queue.changes.some(({ change }) => change.userId === claim.userId && change.marketId === claim.marketId) ||
-        queue.photos.some((photo) => photo.uploadedBy === claim.userId && photo.marketId === claim.marketId));
-    if (carriesWork) return { ok: false, error: 'They sent an update or photo since this page loaded. Open Details to review it.' };
-  }
-  const result = await decideClaim(user, id, approve, cleanNote(note));
-  revalidatePath('/admin', 'layout');
+  const result = await decideReviewItem(user, { kind: 'claim', id, approve, note, quick });
   return result.ok ? { ...result, next: await nextReviewHref() } : result;
 }
 
 export async function decideChangeAction(id: string, approve: boolean, note?: string): Promise<Decided> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
-  const result = await decideChange(user, id, approve, cleanNote(note));
-  revalidatePath('/admin', 'layout');
+  const result = await decideReviewItem(user, { kind: 'change', id, approve, note });
   return result.ok ? { ...result, next: await nextReviewHref() } : result;
 }
 
 export async function decidePhotoAction(photoId: string, approve: boolean): Promise<ActionResult> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
-  const result = await decidePhoto(user, photoId, approve);
-  revalidatePath('/admin', 'layout');
-  return result;
+  return decideReviewItem(user, { kind: 'photo', id: photoId, approve });
 }
 
 /**
@@ -107,9 +87,7 @@ export async function approvePhotosAction(photoIds: string[]): Promise<ActionRes
 export async function decideBotActionAction(id: string, approve: boolean, note?: string): Promise<ActionResult> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
-  const result = await decideBotAction(user, id, approve, cleanNote(note));
-  revalidatePath('/admin', 'layout');
-  return result;
+  return decideReviewItem(user, { kind: 'bot_request', id, approve, note });
 }
 
 export async function revokeManagerAction(marketId: string, userId: string): Promise<ActionResult> {
@@ -123,9 +101,7 @@ export async function revokeManagerAction(marketId: string, userId: string): Pro
 export async function markLegacyClaimHandledAction(id: string, note?: string): Promise<ActionResult> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
-  const result = await markLegacySubmissionReviewed(id, cleanNote(note));
-  revalidatePath('/admin', 'layout');
-  return result;
+  return decideReviewItem(user, { kind: 'legacy_claim', id, note });
 }
 
 export type AdminPublishResult = ActionResult | { ok: false; error: string; fieldErrors: { path: string; message: string }[] };

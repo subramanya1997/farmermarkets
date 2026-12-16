@@ -41,3 +41,9 @@ export function serverError(error: unknown, what: string) {
   console.error(`${what} failed:`, error);
   return botError(500, 'Something went wrong.');
 }
+
+/** For answers that must never be cached: live queues and status. */
+export function noStore<T extends Response>(response: T): T {
+  response.headers.set('cache-control', 'no-store');
+  return response;
+}

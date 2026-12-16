@@ -35,6 +35,10 @@ Run the check locally at any time:
 node scripts/check-data-freshness.mjs
 ```
 
+## The run log
+
+The workflow logs every run, good or bad, in `data/sources/refresh_runs.json`: when it ran, how it ended, the step that failed and its error (`scripts/record-refresh-run.mjs`). A good run commits it with the new data. A failed run commits only the log, which starts a production deploy like any push to `main`. The ops bot reads it at `GET /api/bot/data-refresh` ([review-bot.md](review-bot.md)). The entries before December 16, 2026 were copied from the Actions tab.
+
 ## When "Official data refresh is failing" opens
 
 1. Open the run linked in the issue and find the failing step.

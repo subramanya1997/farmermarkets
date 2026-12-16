@@ -44,7 +44,9 @@ export type AppliedBotAction =
   | 'photo_cover'
   | 'photo_details'
   | 'photo_remove'
-  | 'market_create';
+  | 'market_create'
+  /** The ops bot decided something in the review queue (src/lib/reviewBot.ts). */
+  | 'review_decision';
 /** Waiting for an admin. `merge_redirect` is applied directly when an approved merge comes with the merge token. */
 export type PendingBotAction = 'remove_listing' | 'close_listing' | 'remove_photos' | 'merge_redirect';
 export type BotActionKind = AppliedBotAction | PendingBotAction;
@@ -58,6 +60,7 @@ export const BOT_ACTION_LABELS: Record<BotActionKind, string> = {
   photo_details: 'Photo caption edited',
   photo_remove: 'Photo hidden',
   market_create: 'New market page',
+  review_decision: 'Review decision',
   remove_listing: 'Remove listing',
   close_listing: 'Mark permanently closed',
   remove_photos: 'Remove photos',
@@ -408,6 +411,8 @@ export function describeBotAction(row: BotActionRow): { title: string; detail: s
       const sections = stringList(details.sections) as ListingSection[];
       return { title, detail: sections.map((section) => SECTION_LABELS[section] ?? section).join(', ') || null, approveLabel: '' };
     }
+    case 'review_decision':
+      return { title, detail: `${details.approve ? 'Approved' : 'Denied'}: ${String(details.kind ?? '').replace(/_/g, ' ')}`, approveLabel: '' };
     default:
       return { title, detail: null, approveLabel: 'Approve' };
   }
