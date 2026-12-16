@@ -72,7 +72,7 @@ export default async function VendorDeskPage({
   const place = [market.city, market.state].filter(Boolean).join(', ');
 
   return (
-    <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-5">
+    <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-3">
       <header className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-tight break-words">
           <span className="sr-only">Vendors at </span>
@@ -81,10 +81,24 @@ export default async function VendorDeskPage({
         {place ? <p className="text-sm text-zinc-600 dark:text-zinc-400">{place}</p> : null}
       </header>
 
-      <ApplyLink url={desk.applyUrl} accepting={desk.checklist.settings.accepting} />
+      <details className="rounded-lg border bg-white dark:bg-zinc-900">
+        <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium">
+          Share application link
+          {!desk.checklist.settings.accepting ? ' · Applications paused' : ''}
+        </summary>
+        <ApplyLink url={desk.applyUrl} accepting={desk.checklist.settings.accepting} />
+      </details>
 
-      <SeasonStrip base={base} slug={market.slug} season={season} current={seasons.current} upcoming={seasons.upcoming} past={seasons.past} waitingElsewhere={desk.waitingElsewhere} />
-      {paperwork ? <PaperworkLink href={`${base}/paperwork`} rules={paperwork.rules} counts={paperwork.counts} /> : null}
+      <SeasonStrip base={base} slug={market.slug} accepting={desk.checklist.settings.accepting} season={season} current={seasons.current} upcoming={seasons.upcoming} past={seasons.past} waitingElsewhere={desk.waitingElsewhere} />
+      {paperwork ? (
+        paperwork.rules > 0 ? (
+          <PaperworkLink href={`${base}/paperwork`} rules={paperwork.rules} counts={paperwork.counts} />
+        ) : (
+          <Link href={`${base}/paperwork?tab=rules`} className="inline-flex min-h-11 w-fit items-center gap-2 text-sm font-medium text-green-700 hover:underline dark:text-green-400">
+            <FileCheck2 aria-hidden="true" className="size-4" /> Set paperwork rules
+          </Link>
+        )
+      ) : null}
 
       <DeskTabs
         initialTab={readDeskTab(tab)}
@@ -203,6 +217,7 @@ function SeasonStrip({
   base,
   slug,
   season,
+  accepting,
   current,
   upcoming,
   past,
@@ -211,6 +226,7 @@ function SeasonStrip({
   base: string;
   slug: string;
   season: SeasonView;
+  accepting: boolean;
   current: SeasonView;
   upcoming: SeasonView | null;
   past: SeasonView[];
@@ -222,15 +238,15 @@ function SeasonStrip({
   ];
   const settingsHref = `/dashboard/markets/${slug}/season${season.status === 'upcoming' ? '?season=next' : ''}`;
   return (
-    <section aria-labelledby="desk-season" className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+    <section aria-labelledby="desk-season" className="min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 id="desk-season" className="flex items-center gap-2 text-sm font-semibold break-words text-zinc-900 dark:text-zinc-100">
             <CalendarRange aria-hidden="true" className="size-4 shrink-0 text-zinc-500" />
             {season.name}
           </h2>
           <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">
-            {[season.startsOn && season.endsOn ? `${formatDay(season.startsOn)} to ${formatDay(season.endsOn)}.` : null, windowLine(season)]
+            {[season.startsOn && season.endsOn ? `${formatDay(season.startsOn)} to ${formatDay(season.endsOn)}.` : null, (!accepting && season.status !== 'past' ? 'Applications paused in Checklist.' : windowLine(season))]
               .filter(Boolean)
               .join(' ')}
           </p>

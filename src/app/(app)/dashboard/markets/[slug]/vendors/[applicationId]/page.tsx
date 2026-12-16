@@ -73,6 +73,18 @@ export default async function VendorApplicationPage({
         </div>
       </header>
 
+      {done === 'approved' || done === 'denied' || done === 'waitlisted' ? (
+        <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-900 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-100">
+          {done === 'approved' ? 'Approved.' : done === 'waitlisted' ? 'Put on the wait-list.' : 'Denied.'} We emailed the vendor. Here is the next
+          application waiting.
+        </p>
+      ) : null}
+      {application.status === 'pending' && !ended ? (
+        <a href="#decision" className="inline-flex min-h-11 w-fit items-center text-sm font-medium text-green-700 hover:underline lg:hidden dark:text-green-400">
+          Jump to decision ↓
+        </a>
+      ) : null}
+
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-5">
           <Card title="The vendor">
@@ -199,15 +211,7 @@ export default async function VendorApplicationPage({
           </Card>
         </div>
 
-        {/* First on a phone, like the approve and reject buttons at the top of a
-            request in banking apps: the call is one tap away, the details below. */}
-        <div className="order-first flex min-w-0 flex-col gap-5 lg:sticky lg:top-6 lg:order-none">
-          {done === 'approved' || done === 'denied' || done === 'waitlisted' ? (
-            <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-900 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-100">
-              {done === 'approved' ? 'Approved.' : done === 'waitlisted' ? 'Put on the wait-list.' : 'Denied.'} We emailed the vendor. Here is the next
-              application waiting.
-            </p>
-          ) : null}
+        <div id="decision" className="flex min-w-0 scroll-mt-4 flex-col gap-5 lg:sticky lg:top-6">
           <ApplicationDecision
             key={application.id}
             slug={market.slug}
