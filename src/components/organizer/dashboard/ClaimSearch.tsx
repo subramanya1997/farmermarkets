@@ -52,7 +52,7 @@ export function ClaimSearch({
   purpose = 'claim',
   search = searchMarketsAction,
   claimHref = dashboardClaimHref,
-  notListedHref = '/for-market-operators',
+  notListedHref = '/for-market-operators#list-a-market',
   onResults,
   onClaim,
 }: ClaimSearchProps) {
@@ -60,6 +60,7 @@ export function ClaimSearch({
   const statusId = useId();
   const [query, setQuery] = useState(initialQuery);
   const [result, setResult] = useState<SearchResult | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const latest = useRef(0);
   // Kept in a ref so a parent passing a fresh callback each render does not
   // restart the search.
@@ -86,7 +87,7 @@ export function ClaimSearch({
       onResultsRef.current?.({ count: next.hits.length, failed: next.failed, queryLength: text.length });
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [text, active, search]);
+  }, [text, active, search, attempt]);
 
   // Results only show for the query on screen, so a stale answer never flashes.
   const current = active && result?.query === text ? result : null;
@@ -96,10 +97,10 @@ export function ClaimSearch({
   const status = searching
     ? 'Searching...'
     : current?.failed
-      ? 'Search is not working right now. Try again in a moment.'
+      ? 'Search failed.'
       : current
         ? results.length === 0
-          ? 'No markets match that search.'
+          ? 'No matches. Try a city or ZIP.'
           : `${results.length} ${results.length === 1 ? 'market' : 'markets'} found`
         : '';
 
@@ -125,8 +126,21 @@ export function ClaimSearch({
         ) : null}
       </div>
 
-      <p id={statusId} role="status" className="min-h-5 text-sm text-zinc-500 dark:text-zinc-400">
+      <p id={statusId} role="status" className="text-sm text-zinc-500 empty:sr-only dark:text-zinc-400">
         {status}
+        {current?.failed ? (
+          <button
+            type="button"
+            className={cn(TEXT_LINK, 'ml-2 min-h-11')}
+            onClick={() => {
+              setResult(null);
+              setAttempt((value) => value + 1);
+              document.getElementById(inputId)?.focus();
+            }}
+          >
+            Try again
+          </button>
+        ) : null}
       </p>
 
       {results.length > 0 ? (
@@ -181,9 +195,9 @@ export function ClaimSearch({
       {purpose === 'claim' && notListedHref && current && !current.failed ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           Not in the directory?{' '}
-          <Link href={notListedHref} className={TEXT_LINK}>
+          <a href={notListedHref} className={TEXT_LINK}>
             Ask us to list it
-          </Link>
+          </a>
           .
         </p>
       ) : null}

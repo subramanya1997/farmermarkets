@@ -57,10 +57,6 @@ function place(market: { city?: string; state?: string } | undefined): string {
   return [market?.city, market?.state].filter(Boolean).join(', ');
 }
 
-function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] ?? '';
-}
-
 export default async function DashboardPage() {
   const user = await requireOrganizer('/dashboard');
   const preview = await organizerPreviewMarket(user);
@@ -88,7 +84,6 @@ export default async function DashboardPage() {
   });
   const claimMarkets = new Map((await getMarketsByIds(claims.map((claim) => claim.marketId))).map((market) => [market.id, market]));
 
-  const name = firstName(user.name);
   const hasMarkets = summaries.length > 0;
   // Keep the sidebar alphabetical and surface markets with decisions first here.
   const orderedMarkets = summaries.slice().sort((a, b) => Number(b.vendorsWaiting > 0) - Number(a.vendorsWaiting > 0));
@@ -102,7 +97,7 @@ export default async function DashboardPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <h1 className={cn('text-2xl font-semibold tracking-tight', summaries.length === 1 && 'sr-only')}>
-        {hasMarkets ? 'Your markets' : name ? `Hi, ${name}` : 'Welcome'}
+        {hasMarkets ? 'Your markets' : teamInvites.length ? 'Join a market' : 'Claim your market'}
       </h1>
       {hasMarkets ? (
         <ul className="space-y-4">
@@ -269,8 +264,7 @@ async function MarketCard({ summary, setup, direct, days }: {
           <p className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
             <span>
-              We are confirming that you run this market, usually within two business days. Edit away: your changes go live as
-              soon as we do.
+              Changes go live after approval, usually within two business days.
             </span>
           </p>
         ) : pending && !helper ? (
@@ -425,38 +419,14 @@ function LivePill() {
 }
 
 function GettingStarted() {
-  const steps = [
-    { title: 'Find your market', body: 'Search for it below and tap your role. That is the whole claim.' },
-    { title: 'Start editing', body: 'Fix hours, details and photos right away. Nothing goes live yet.' },
-    { title: 'We confirm it is you', body: 'Usually within two business days. Your changes go live the moment we do.' },
-  ];
   return (
-    <section aria-labelledby="getting-started" className="rounded-lg border bg-white p-5 sm:p-6 dark:bg-zinc-900">
-      <h2 id="getting-started" className="text-base font-semibold">
-        Run a farmers market? Claim its page.
-      </h2>
-      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-        It takes about a minute. Shoppers use the listing to plan their visit, so a current one helps.
+    <section aria-label="Find your market" className="rounded-xl border bg-white p-5 sm:p-6 dark:bg-zinc-900">
+      <ClaimSearch notListedHref={null} />
+      <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-400">
+        Market missing?{' '}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- native fragment navigation activates the form’s CSS :target */}
+        <a href="/for-market-operators#list-a-market" className={LINK}>Request a listing</a>
       </p>
-      <ol className="mt-5 grid gap-4 sm:grid-cols-3">
-        {steps.map((step, index) => (
-          <li key={step.title} className="flex gap-3 sm:flex-col sm:gap-2">
-            <span
-              aria-hidden="true"
-              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-green-100 text-sm font-semibold text-green-800 dark:bg-green-900/40 dark:text-green-300"
-            >
-              {index + 1}
-            </span>
-            <div>
-              <h3 className="text-sm font-medium">{step.title}</h3>
-              <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{step.body}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div className="mt-6 border-t pt-5">
-        <ClaimSearch />
-      </div>
     </section>
   );
 }

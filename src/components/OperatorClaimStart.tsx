@@ -54,7 +54,6 @@ export function OperatorClaimStart() {
     <div className="flex flex-col gap-4">
       {marketSlug ? (
         <div className="flex flex-col gap-3 rounded-lg border border-green-600/30 bg-green-50 p-4 dark:border-green-500/30 dark:bg-green-900/20">
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">Claim the market from your link. It takes about a minute.</p>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <Link
               href={claimHref(marketSlug)}
@@ -94,21 +93,21 @@ export function OperatorClaimStart() {
         />
       )}
 
-      <div className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
+      <div className="flex flex-col gap-3 text-sm text-zinc-600 dark:text-zinc-400">
         <p>
           Not listed yet?{' '}
-          <Link
+          <a
             href="#list-a-market"
             onClick={() => trackEvent('Operator Not Listed Click', { has_market: Boolean(marketSlug) })}
             className={TEXT_LINK}
           >
             Ask us to add it
-          </Link>
+          </a>
         </p>
         <p>
-          Have an account?{' '}
+          Already manage a market?{' '}
           <Link
-            href="/sign-in?next=%2Fdashboard%2Fclaim"
+            href="/sign-in?next=%2Fdashboard"
             onClick={() => trackEvent('Operator Account Start', { has_market: false })}
             className={TEXT_LINK}
           >

@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { Camera, CalendarClock, MapPin } from 'lucide-react';
 import { canEditMarket, getPublishedMarket, getSessionUser } from '@/lib/organizer';
 import { AuthShell } from '@/components/organizer/auth/AuthShell';
 import { EmailCodeForm } from '@/components/organizer/auth/EmailCodeForm';
@@ -39,44 +38,21 @@ export default async function MarketClaimPage({ params }: { params: Promise<{ sl
 
   return (
     <AuthShell
-      title={`Update ${market.name}`}
-      description="Takes about a minute. We email you a code, no password, and you can start editing right away."
+      title={market.name}
+      description={[place, 'Sign in to manage this listing.'].filter(Boolean).join(' · ')}
       footer={
         <>
+          <Link href={`/sign-in?method=password&next=${encodeURIComponent(here)}`} className={TEXT_LINK}>
+            Sign in with a password
+          </Link>
           <p>
-            Have a password?{' '}
-            <Link href={`/sign-in?method=password&next=${encodeURIComponent(here)}`} className={TEXT_LINK}>
-              Sign in with it
-            </Link>
-          </p>
-          <p>
-            Only want to suggest a correction?{' '}
             <Link href="/for-market-operators" className={TEXT_LINK}>
-              Send us a note instead
+              Find another market
             </Link>
           </p>
         </>
       }
     >
-      <div className="mb-5 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
-        <p className="font-semibold text-zinc-900 dark:text-zinc-100">{market.name}</p>
-        {place ? (
-          <p className="mt-0.5 flex items-center gap-1 text-sm text-zinc-500 dark:text-zinc-400">
-            <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
-            {place}
-          </p>
-        ) : null}
-        <ul className="mt-3 space-y-1.5 text-sm text-zinc-600 dark:text-zinc-400">
-          <li className="flex items-center gap-2">
-            <CalendarClock aria-hidden="true" className="size-4 shrink-0 text-green-700 dark:text-green-400" />
-            Update hours, season, location and payment options
-          </li>
-          <li className="flex items-center gap-2">
-            <Camera aria-hidden="true" className="size-4 shrink-0 text-green-700 dark:text-green-400" />
-            Add photos of market days and vendors
-          </li>
-        </ul>
-      </div>
       <EmailCodeForm next={here} surface="claim" />
     </AuthShell>
   );

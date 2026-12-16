@@ -44,8 +44,8 @@ export function EmailCodeForm({ next, surface }: EmailCodeFormProps) {
   const codeRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (step === 'code') codeRef.current?.focus();
-  }, [step]);
+    if (step === 'code' && !pending) codeRef.current?.select();
+  }, [step, pending]);
 
   const sendCode = async (resend = false) => {
     setError(null);
@@ -56,6 +56,7 @@ export function EmailCodeForm({ next, surface }: EmailCodeFormProps) {
       document.getElementById(ids.email)?.focus();
       return;
     }
+    setFieldError(undefined);
     setPending(true);
     try {
       const { error: sendError } = await authClient.emailOtp.sendVerificationOtp({ email: address, type: 'sign-in' });
@@ -64,9 +65,10 @@ export function EmailCodeForm({ next, surface }: EmailCodeFormProps) {
         return;
       }
       trackEvent('organizer_code_requested', { surface, resend });
+      setFieldError(undefined);
       setCode('');
       setStep('code');
-      if (resend) setNotice('We sent a new code. Use the newest one.');
+      if (resend) setNotice('Use the newest code.');
     } catch {
       setError(NETWORK_MESSAGE);
     } finally {
@@ -121,6 +123,7 @@ export function EmailCodeForm({ next, surface }: EmailCodeFormProps) {
             {...fieldA11y(ids.email, fieldError)}
             name="email"
             type="email"
+            readOnly={pending}
             inputMode="email"
             value={email}
             onChange={(event) => {
@@ -136,7 +139,7 @@ export function EmailCodeForm({ next, surface }: EmailCodeFormProps) {
           />
         </Field>
         <SubmitButton pending={pending} label="Email me a code" pendingLabel="Sending..." />
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">No password needed. New here? The code sets up your account.</p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">New here? This code creates your account.</p>
       </form>
     );
   }
@@ -151,11 +154,11 @@ export function EmailCodeForm({ next, surface }: EmailCodeFormProps) {
       }}
     >
       <FormAlert tone="success">
-        We sent a {CODE_LENGTH} digit code to <span className="break-all font-medium">{email.trim()}</span>. It works for 10 minutes.
+        Code sent to <span className="break-all font-medium">{email.trim()}</span>. Valid for 10 minutes.
       </FormAlert>
       {error ? <FormAlert>{error}</FormAlert> : null}
       {notice ? <FormAlert tone="info">{notice}</FormAlert> : null}
-      <Field id={ids.code} label="Code" error={fieldError}>
+      <Field id={ids.code} label="6-digit code" error={fieldError}>
         <Input
           {...fieldA11y(ids.code, fieldError)}
           ref={codeRef}
@@ -163,14 +166,15 @@ export function EmailCodeForm({ next, surface }: EmailCodeFormProps) {
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="[0-9]*"
-          maxLength={CODE_LENGTH + 2}
+          readOnly={pending}
           value={code}
           onChange={(event) => {
-            const next = event.target.value.replace(/[^\d ]/g, '');
+            const next = event.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH);
             setCode(next);
+            setError(null);
             setFieldError(undefined);
             // Typed, pasted or filled from the email: sign in as soon as all six digits are there.
-            if (!pending && next.replace(/\D/g, '').length === CODE_LENGTH) void verify(next);
+            if (!pending && next.length === CODE_LENGTH) void verify(next);
           }}
           className="h-12 text-center font-mono text-xl tracking-[0.4em] sm:h-12"
         />

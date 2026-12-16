@@ -61,10 +61,11 @@ export function ClaimForm({ marketSlug, marketId }: ClaimFormProps) {
     <form onSubmit={submit} noValidate className="flex flex-col gap-5">
       {formError ? <FormAlert>{formError}</FormAlert> : null}
 
-      <Field id={ids.role} label="Your role at the market" error={roleError}>
+      <Field id={ids.role} label="Your role" error={roleError}>
         <ToggleGroup
           id={ids.role}
           type="single"
+          aria-label="Your role"
           variant="outline"
           spacing={2}
           value={role}
@@ -92,25 +93,28 @@ export function ClaimForm({ marketSlug, marketId }: ClaimFormProps) {
         </ToggleGroup>
       </Field>
 
-      <Field
-        id={ids.message}
-        label="Anything that helps us confirm it's you?"
-        optional
-        hint="Your title, a staff page link, or a phone number we can call."
-      >
-        <Textarea
-          {...fieldA11y(ids.message, undefined, 'hint')}
-          name="message"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          rows={3}
-          maxLength={1000}
-          className="min-h-20 text-base sm:text-sm"
-        />
-      </Field>
+      <details className="text-sm">
+        <summary className="cursor-pointer py-2 font-medium text-green-800 dark:text-green-400">
+          Add a verification note (optional)
+        </summary>
+        <Field id={ids.message} label="How can we verify your role?" hint="A staff page or phone number helps.">
+          <Textarea
+            {...fieldA11y(ids.message, undefined, 'hint')}
+            name="message"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            rows={2}
+            maxLength={1000}
+            className="min-h-16 text-base sm:text-sm"
+          />
+        </Field>
+      </details>
 
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        Edit now. Changes go live once we verify your claim.
+      </p>
       <div className="sm:w-fit [&>button]:sm:px-8">
-        <SubmitButton pending={busy} label="Claim and start editing" pendingLabel="Opening your editor..." />
+        <SubmitButton pending={busy} label="Claim and edit listing" pendingLabel="Opening your editor..." />
       </div>
     </form>
   );

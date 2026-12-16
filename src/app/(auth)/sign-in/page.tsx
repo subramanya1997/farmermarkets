@@ -39,11 +39,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   return (
     <AuthShell
       title="Sign in"
-      description={
-        vendor
-          ? 'Sign in to set up your vendor page and pick your markets. New vendors get an account with their first code.'
-          : 'Sign in to manage your market listing. New organizers get an account with their first code.'
-      }
+      description={vendor ? 'Manage your vendor page and markets.' : 'Manage your market.'}
       footer={
         <>
           <p>
@@ -56,7 +52,6 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
               </>
             ) : (
               <>
-                Set a password before?{' '}
                 <Link href={switchHref('password')} className={TEXT_LINK}>
                   Sign in with your password
                 </Link>

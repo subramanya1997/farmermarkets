@@ -121,12 +121,11 @@ export function SeasonSection({
           }
           className="grid gap-2 sm:grid-cols-2"
         >
-          <ChoiceCard value="year_round" checked={kind === 'year_round'} label="All year" detail="Open every month." />
+          <ChoiceCard value="year_round" checked={kind === 'year_round'} label="All year" />
           <ChoiceCard
             value="annual_range"
             checked={kind === 'annual_range'}
             label="Part of the year"
-            detail="Pick the months you open and close."
           />
         </RadioGroup>
       </FieldGroup>
@@ -151,7 +150,7 @@ export function SeasonSection({
   );
 }
 
-function ChoiceCard({ value, checked, label, detail }: { value: string; checked: boolean; label: string; detail: string }) {
+function ChoiceCard({ value, checked, label }: { value: string; checked: boolean; label: string }) {
   const id = `season-${value}`;
   return (
     <Label
@@ -171,7 +170,6 @@ function ChoiceCard({ value, checked, label, detail }: { value: string; checked:
         />
         {label}
       </span>
-      <span className="pl-6 text-xs text-zinc-500 dark:text-zinc-400">{detail}</span>
     </Label>
   );
 }
@@ -239,7 +237,6 @@ export function SchedulesSection({
     <SectionCard
       id="section-schedules"
       title="Days and hours"
-      description="Visitors see this at the top of your page. Add a row for each set of hours."
     >
       {rows.length === 0 ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">No hours yet.</p>
@@ -288,12 +285,12 @@ export function SchedulesSection({
             label="Label"
             optional
             path={`schedules.${index}.label`}
-            hint="Useful when hours change, like Summer hours or Winter market."
           >
             {(control) => (
               <TextInput
                 {...control}
                 maxLength={80}
+                placeholder="Summer hours"
                 value={row.label ?? ''}
                 onChange={(event) => update(index, { label: event.target.value })}
               />

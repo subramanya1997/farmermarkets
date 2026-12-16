@@ -42,19 +42,11 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{market ? `Claim ${market.name}` : 'Claim a market'}</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          {market
-            ? 'Tell us your role and start editing right away. Your changes go live once we confirm you run it.'
-            : 'Find the market you run. You can start editing its listing as soon as you claim it.'}
-        </p>
-      </header>
-
       {market ? (
         <MarketClaim user={user} market={market} />
       ) : (
         <>
+          <h1 className="text-2xl font-semibold tracking-tight">Find your market</h1>
           {slug ? (
             <Notice icon={<Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}>
               We could not find that market. Search for it below.
@@ -81,9 +73,9 @@ async function MarketClaim({ user, market }: { user: Organizer; market: Market }
 
   return (
     <>
-      <div className="flex flex-col gap-1 rounded-lg border bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 dark:bg-zinc-900">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="font-semibold text-zinc-900 dark:text-zinc-100">{market.name}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{market.name}</h1>
           {place ? (
             <p className="mt-0.5 flex items-center gap-1 text-sm text-zinc-500 dark:text-zinc-400">
               <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
@@ -96,7 +88,7 @@ async function MarketClaim({ user, market }: { user: Organizer; market: Market }
             View page
           </Link>
           <Link href="/dashboard/claim" className={TEXT_LINK}>
-            Not this market?
+            Change market
           </Link>
         </div>
       </div>
@@ -119,7 +111,7 @@ async function MarketClaim({ user, market }: { user: Organizer; market: Market }
 
       {domainMatch ? (
         <Notice tone="success" icon={<ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}>
-          Your email matches the market&apos;s website, so this should be quick to confirm.
+          Your email matches the market’s website.
         </Notice>
       ) : null}
 

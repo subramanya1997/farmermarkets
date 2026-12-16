@@ -146,10 +146,9 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
         <div className="flex gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-950 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-100">
           <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-green-700 dark:text-green-400" />
           <div>
-            <p className="font-semibold">Go ahead and make your changes</p>
+            <p className="font-semibold">Claim received</p>
             <p className="mt-1 text-green-900/80 dark:text-green-200/80">
-              We are confirming that you run this market, usually within two business days. Everything you save here, photos
-              included, goes live as soon as we do. We will email you.
+              Changes go live on approval. Expect an email within two business days.
             </p>
           </div>
         </div>
@@ -186,8 +185,8 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
           {awaitingClaim ? null : (
             <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
               {direct
-                ? 'Edit any section and publish. Your page updates right away.'
-                : 'Edit any section, then send it for review. We usually publish within two business days and email you when it is live.'}
+                ? 'Publishing updates your page immediately.'
+                : 'We’ll email you after review, usually within two business days.'}
             </p>
           )}
           <ListingEditor
