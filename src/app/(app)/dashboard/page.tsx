@@ -23,6 +23,8 @@ import { MarketDay } from '@/components/organizer/dashboard/MarketDay';
 import { SECTION_LABELS } from '@/lib/listingEdits';
 import { getVendorForUser } from '@/lib/vendors';
 import { buttonVariants } from '@/components/ui/button';
+import { formatTime } from '@/components/admin/format';
+import { WEEKDAY_SHORT } from '@/components/organizer/editor/labels';
 import { Panel, TimeAgo } from '@/components/admin/bits';
 import { StatusBadge } from '@/components/organizer/dashboard/StatusBadge';
 import { ClaimSearch } from '@/components/organizer/dashboard/ClaimSearch';
@@ -88,9 +90,10 @@ export default async function DashboardPage() {
   // Keep the sidebar alphabetical and surface markets with decisions first here.
   const orderedMarkets = summaries.slice().sort((a, b) => Number(b.vendorsWaiting > 0) - Number(a.vendorsWaiting > 0));
   const teamIds = summaries.filter((summary) => !summary.awaitingClaim).map((summary) => summary.market.id);
+  const marketSettings = marketSettingsMap(teamIds);
   const [setup, settings, days] = await Promise.all([
-    preview ? new Map<string, SetupState>() : setupChecklists(summaries),
-    marketSettingsMap(teamIds),
+    preview ? new Map<string, SetupState>() : marketSettings.then((flags) => setupChecklists(summaries, flags)),
+    marketSettings,
     marketDaysFor(summaries),
   ]);
 
@@ -229,6 +232,7 @@ async function MarketCard({ summary, setup, direct, days }: {
   const { schedules, season, exceptions, status } = listingEditsFromMarket(market, today);
   const listed = market.vendor_profiles?.length ?? 0;
   const hasVendorActivity = Boolean(days || listed || firstApplication || helper);
+  const inviting = !hasVendorActivity && setup?.steps.some((step) => step.key === 'vendors' && !step.done);
   const now = new Date().toISOString();
   const where = place(market);
   const sections = pending?.sections.map((section) => SECTION_LABELS[section]) ?? [];
@@ -319,7 +323,9 @@ async function MarketCard({ summary, setup, direct, days }: {
             days={days}
             fallback={schedules?.length ? 'No upcoming hours listed' : marketScheduleLabels(market).join(' · ')}
           />
-          {!awaitingClaim && hasVendorActivity ? (
+          {inviting ? (
+            <Link href={base + '/vendors'} className={ACTION}><Users aria-hidden="true" /> Vendors</Link>
+          ) : !awaitingClaim && hasVendorActivity ? (
             <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
               <Link href={`${base}/stalls?tab=checkin`} className={cn(ACTION, (!firstApplication || helper) && PRIMARY)}>
                 <ClipboardCheck aria-hidden="true" /> Check in
@@ -332,12 +338,14 @@ async function MarketCard({ summary, setup, direct, days }: {
             </div>
           ) : null}
         </div>
-        {manage ? (
+        {manage && !inviting ? (
           <div className="mt-3 -mb-2 flex flex-wrap items-center justify-between gap-x-4 border-t pt-1">
             <Link href={listed ? `${base}/vendors?tab=vendors` : `${base}/vendors`} className={TEXT_ACTION}>
               <Users aria-hidden="true" className="size-4" /> Vendors{listed ? ` (${listed})` : ''}
             </Link>
-            {hasVendorActivity ? (
+            {setup && !setup.accepting ? (
+              <Link href={`${base}/vendors?tab=checklist`} className={TEXT_ACTION}>Applications paused</Link>
+            ) : hasVendorActivity ? (
               <Link href={`${base}/messages`} className={TEXT_ACTION}>
                 <Mail aria-hidden="true" className="size-4" /> Message vendors
               </Link>
@@ -347,6 +355,19 @@ async function MarketCard({ summary, setup, direct, days }: {
           </div>
         ) : null}
       </section>
+
+      {setup ? (
+        <SetupChecklist
+          slug={market.slug}
+          marketName={market.name}
+          applyUrl={absoluteUrl(`/markets/${market.slug}/apply`)}
+          setup={setup}
+          address={market.address}
+          hours={schedules?.length
+            ? schedules.map((row) => `${row.weekdays.map((day) => WEEKDAY_SHORT[day]).join(', ')} · ${formatTime(row.opens)} – ${formatTime(row.closes)}`)
+            : marketScheduleLabels(market)}
+        />
+      ) : null}
 
       <section className="space-y-2 border-t px-4 pb-4 pt-2 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
@@ -387,15 +408,6 @@ async function MarketCard({ summary, setup, direct, days }: {
           {lastApprovedAt ? <span>{direct ? 'Updated' : 'Approved'} <TimeAgo date={lastApprovedAt} /></span> : null}
         </p>
       </section>
-
-      {setup ? (
-        <SetupChecklist
-          slug={market.slug}
-          marketName={market.name}
-          applyUrl={absoluteUrl(`/markets/${market.slug}/apply`)}
-          steps={setup.steps}
-        />
-      ) : null}
     </article>
   );
 }
