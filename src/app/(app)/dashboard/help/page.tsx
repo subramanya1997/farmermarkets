@@ -31,17 +31,16 @@ export default async function OrganizerHelpPage() {
           changes and photos go live together and we email you.
         </p>
         <p>
-          More than one person can manage the same market. Each person on your team signs up with their own email and
-          claims it, and each claim is checked the same way.
+          Already have an owner? Ask them to invite you from Team. Each person signs in with their own email.
         </p>
       </DocPanel>
 
       <DocPanel title="Review and publishing" id="review">
         <DocList>
-          <li>Edit any section of your listing, then send it for review. Only the sections you changed are sent.</li>
+          <li>Check the button at the bottom of your edit. Publish puts routine changes on your page right away.</li>
           <li>
-            Nothing goes live on its own. We read every update, usually within two business days, and email you when it is
-            published, or with a note when we could not publish it.
+            Changes to your name, location or special dates need review. Some markets require review for every edit.
+            We usually review submissions within two business days and email you the result.
           </li>
           <li>
             While an update is waiting, your market shows a dot in the sidebar. Sending again replaces the waiting update,
@@ -57,8 +56,7 @@ export default async function OrganizerHelpPage() {
       <DocPanel title="What you can change" id="changes">
         <p>Hours, season, status, the description, links and contact details, payments and food assistance, what you sell, amenities, vendors, events and programs.</p>
         <p>
-          You can also suggest a new market name, street address or map pin. Those always wait for review like
-          everything else.
+          You can also suggest a new market name, street address or map pin. These changes always wait for review.
         </p>
         <p>
           City and state are locked, because they decide which city page lists your market. If yours is wrong, tell us
@@ -74,8 +72,7 @@ export default async function OrganizerHelpPage() {
           </li>
           <li>Only upload photos you took or have permission to use.</li>
           <li>
-            New photos wait for review and show as waiting on your market&apos;s page. Approved photos go live; ones we
-            cannot use are removed and deleted.
+            Check the Photos tab before uploading. It tells you whether photos go live right away or wait for review.
           </li>
           <li>You can reorder, caption or remove your photos at any time.</li>
         </DocList>
@@ -94,7 +91,7 @@ export default async function OrganizerHelpPage() {
             Under Vendors, list the documents you need, like insurance or a permit, then share your application link.
             Vendors sign in with an emailed code and apply.
           </li>
-          <li>We email you when an application comes in. Approve or deny it, with a note if you like, and we email the vendor.</li>
+          <li>We email you when an application comes in. Approve, wait-list or deny the application. We email the vendor your decision and any note you add.</li>
           <li>Approved vendors show on your market page. You can remove one later if they stop selling with you.</li>
         </DocList>
       </DocPanel>
