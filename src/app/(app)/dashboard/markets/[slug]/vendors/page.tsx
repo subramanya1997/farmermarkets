@@ -90,15 +90,7 @@ export default async function VendorDeskPage({
       </details>
 
       <SeasonStrip base={base} slug={market.slug} accepting={desk.checklist.settings.accepting} season={season} current={seasons.current} upcoming={seasons.upcoming} past={seasons.past} waitingElsewhere={desk.waitingElsewhere} />
-      {paperwork ? (
-        paperwork.rules > 0 ? (
-          <PaperworkLink href={`${base}/paperwork`} rules={paperwork.rules} counts={paperwork.counts} />
-        ) : (
-          <Link href={`${base}/paperwork?tab=rules`} className="inline-flex min-h-11 w-fit items-center gap-2 text-sm font-medium text-green-700 hover:underline dark:text-green-400">
-            <FileCheck2 aria-hidden="true" className="size-4" /> Set paperwork rules
-          </Link>
-        )
-      ) : null}
+      {paperwork ? <PaperworkLink href={`${base}/paperwork`} rules={paperwork.rules} counts={paperwork.counts} /> : null}
 
       <DeskTabs
         initialTab={readDeskTab(tab)}
@@ -340,6 +332,13 @@ function CategoryStandings({ standings, limited }: { standings: CategoryStanding
 
 /** The way into the paperwork board, with what needs the organizer in one line. */
 function PaperworkLink({ href, rules, counts }: { href: string; rules: number; counts: { expired: number; missing: number; waiting: number; expiring: number } }) {
+  if (!rules) {
+    return (
+      <Link href={`${href}?tab=rules`} className="inline-flex min-h-11 w-fit items-center gap-2 text-sm font-medium text-green-700 hover:underline dark:text-green-400">
+        <FileCheck2 aria-hidden="true" className="size-4" /> Set paperwork rules
+      </Link>
+    );
+  }
   const parts = [
     counts.expired ? `${counts.expired} expired` : null,
     counts.missing ? `${counts.missing} missing` : null,
@@ -347,10 +346,10 @@ function PaperworkLink({ href, rules, counts }: { href: string; rules: number; c
     counts.expiring ? `${counts.expiring} expiring soon` : null,
   ].filter(Boolean);
   const attention = counts.expired + counts.missing + counts.waiting > 0;
-  const detail = rules === 0 ? 'Ask for insurance, permits and licenses by what each vendor sells.' : parts.length ? parts.join(', ') : 'Every vendor is up to date.';
+  const detail = parts.length ? parts.join(', ') : 'Every vendor is up to date.';
   return (
     <Link
-      href={rules === 0 ? `${href}?tab=rules` : href}
+      href={href}
       className="flex min-h-16 items-center gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs outline-none transition-colors hover:border-zinc-300 focus-visible:ring-2 focus-visible:ring-green-700/40 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
     >
       <FileCheck2 aria-hidden="true" className="size-5 shrink-0 text-green-700 dark:text-green-400" />
