@@ -117,7 +117,8 @@ type Notice = { tone: 'success' | 'error'; text: string } | null;
 function toErrorMap(errors: FieldErrors): Record<string, string> {
   const map: Record<string, string> = {};
   for (const { path, message } of errors) {
-    if (!(path in map)) map[path] = friendlyMessage(path, message);
+    const field = path.startsWith('location.coordinates.') ? 'location.coordinates' : path;
+    if (!(field in map)) map[field] = friendlyMessage(field, message);
   }
   return map;
 }

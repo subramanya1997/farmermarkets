@@ -20,7 +20,6 @@ const round = (value: number) => Math.round(value * 1e6) / 1e6;
 /**
  * Pick a market's pin on the map: click anywhere to drop it, or drag it. The
  * map uses the site's one style, so the pin sits where visitors will see it.
- * Typing coordinates in the fields below moves the pin too.
  */
 export default function PinPickerMap({ pin, onChange }: { pin: Pin | undefined; onChange: (next: Pin) => void }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -96,7 +95,7 @@ export default function PinPickerMap({ pin, onChange }: { pin: Pin | undefined; 
     };
   }, []);
 
-  // Coordinates typed in the fields: move the pin, and bring it into view.
+  // Keep the marker in sync when the editor loads a different saved pin.
   const lat = pin?.lat;
   const lon = pin?.lon;
   useEffect(() => {

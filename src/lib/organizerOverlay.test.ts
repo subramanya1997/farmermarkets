@@ -171,3 +171,13 @@ test('admins can rename and move a market; organizers cannot', () => {
   assert.equal(next.location?.city, 'Pekin');
   assert.deepEqual(next.location?.coordinates, { latitude: 40.5, longitude: -89.6 });
 });
+
+test('changing only the street address keeps the saved map pin', () => {
+  const pin = { lat: 40.5, lon: -89.6 };
+  const { location } = listingEditsFromMarket({ address: 'Old road', location: pin });
+  const parsed = parseListingEdits({ location: { ...location, address: '1 Main St' } }, { admin: true });
+  assert.ok(parsed.ok);
+  const updated = applyListingEdits(baseRecord(), parsed.edits, meta);
+  assert.equal(updated.location?.address, '1 Main St');
+  assert.deepEqual(updated.location?.coordinates, { latitude: pin.lat, longitude: pin.lon });
+});

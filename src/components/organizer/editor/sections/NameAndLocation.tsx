@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import type { ListingEdits } from '@/lib/listingEdits';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -23,7 +23,6 @@ const PinPickerMap = dynamic(() => import('../PinPickerMap'), {
 });
 
 type Location = NonNullable<ListingEdits['location']>;
-type Coordinates = NonNullable<Location['coordinates']>;
 
 export function IdentitySection({
   value,
@@ -60,31 +59,6 @@ export function IdentitySection({
   );
 }
 
-/** "40.7128" for a number, "" for nothing. */
-function coordText(value: number | undefined): string {
-  return value === undefined || Number.isNaN(value) ? '' : String(value);
-}
-
-/** Empty input is undefined; anything that is not a number becomes NaN so the schema flags it. */
-function parseCoord(text: string): number | undefined {
-  const trimmed = text.trim();
-  if (trimmed === '') return undefined;
-  const value = Number(trimmed);
-  return Number.isFinite(value) ? value : Number.NaN;
-}
-
-function sameNumber(a: number | undefined, b: number | undefined): boolean {
-  return a === b || (a !== undefined && b !== undefined && Number.isNaN(a) && Number.isNaN(b));
-}
-
-function coordsFromText(lat: string, lon: string): Coordinates | undefined {
-  const a = parseCoord(lat);
-  const b = parseCoord(lon);
-  if (a === undefined && b === undefined) return undefined;
-  // One half missing still counts as a pin, so the empty half shows an error.
-  return { lat: a ?? Number.NaN, lon: b ?? Number.NaN };
-}
-
 export function LocationSection({
   value,
   onChange,
@@ -102,23 +76,7 @@ export function LocationSection({
   const location: Location = value ?? {};
   const set = (patch: Partial<Location>) => onChange({ ...location, ...patch });
 
-  // The pin inputs keep their own text so "40." or "-" can be typed on the way to a number.
   const coords = location.coordinates;
-  const [text, setText] = useState({ lat: coordText(coords?.lat), lon: coordText(coords?.lon) });
-  const [seen, setSeen] = useState(coords);
-  if (coords !== seen) {
-    setSeen(coords);
-    const typed = coordsFromText(text.lat, text.lon);
-    const matches = sameNumber(typed?.lat, coords?.lat) && sameNumber(typed?.lon, coords?.lon);
-    if (!matches) setText({ lat: coordText(coords?.lat), lon: coordText(coords?.lon) });
-  }
-
-  function setCoord(key: 'lat' | 'lon', raw: string) {
-    const next = { ...text, [key]: raw };
-    setText(next);
-    set({ coordinates: coordsFromText(next.lat, next.lon) });
-  }
-
   const pinValid =
     coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lon) && Math.abs(coords.lat) <= 90 && Math.abs(coords.lon) <= 180;
   const mapsUrl = pinValid ? `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lon}` : null;
@@ -183,58 +141,23 @@ export function LocationSection({
       <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-2 text-sm font-medium text-zinc-900 dark:text-zinc-100">Map pin</legend>
         <p className="-mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          {pinValid ? 'Click the map or drag the pin to where the stalls are.' : 'Zoom in and click the map to drop the pin where the stalls are.'}
+          {pinValid ? 'Tap the map or drag the pin to the stalls.' : 'Zoom in and tap the map to place the pin.'}
         </p>
         <div className="h-72 overflow-hidden rounded-lg border border-zinc-200 sm:h-80 dark:border-zinc-800">
-          <PinPickerMap
-            pin={pinValid ? { lat: coords.lat, lon: coords.lon } : undefined}
-            onChange={(next) => {
-              setText({ lat: coordText(next.lat), lon: coordText(next.lon) });
-              set({ coordinates: next });
-            }}
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Latitude" path="location.coordinates.lat">
-            {(control) => (
-              <TextInput
-                {...control}
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="40.7128"
-                value={text.lat}
-                onChange={(event) => setCoord('lat', event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Longitude" path="location.coordinates.lon">
-            {(control) => (
-              <TextInput
-                {...control}
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="-74.0060"
-                value={text.lon}
-                onChange={(event) => setCoord('lon', event.target.value)}
-              />
-            )}
-          </Field>
+          <PinPickerMap pin={pinValid ? coords : undefined} onChange={(coordinates) => set({ coordinates })} />
         </div>
         <FieldError message={pinError} />
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          You can also type the exact numbers, in decimal degrees.{' '}
-          {mapsUrl ? (
-            <a
-              href={mapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-0.5 font-medium text-green-800 underline-offset-4 hover:underline dark:text-green-400"
-            >
-              Open in Google Maps
-              <ArrowUpRight aria-hidden="true" className="size-3.5" />
-            </a>
-          ) : null}
-        </p>
+        {mapsUrl ? (
+          <a
+            href={mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-10 w-fit items-center gap-1 text-sm font-medium text-green-800 underline-offset-4 hover:underline dark:text-green-400"
+          >
+            Open in Google Maps
+            <ArrowUpRight aria-hidden="true" className="size-3.5" />
+          </a>
+        ) : null}
       </fieldset>
 
       <div className="flex items-start gap-3">
