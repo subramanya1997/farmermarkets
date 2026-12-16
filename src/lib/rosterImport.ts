@@ -100,10 +100,11 @@ export function parseTable(input: string): RosterTable {
     .map((row) => row.slice(0, MAX_ROSTER_COLUMNS).map(cleanCell))
     .filter((row) => row.some(Boolean));
   if (raw.length === 0) return { headers: [], rows: [], hadHeader: false };
-  const width = Math.max(...raw.map((row) => row.length));
+  const width = raw.reduce((max, row) => Math.max(max, row.length), 0);
   const padded = raw.map((row) => [...row, ...Array<string>(width - row.length).fill('')]);
-  // A header row names things; it never holds an email address itself.
-  const hadHeader = padded.length > 1 && !padded[0].some((cell) => looksLikeEmail(cleanEmail(cell)));
+  // An invalid or missing address on the first vendor must still appear in review.
+  const heading = /^(?:(?:vendor|business|farm|company|contact|owner|primary|work|alternate|preferred)\s+)?(?:e[ -]?mail(?:\s+address)?|name|products?|phone|category|contact|what (?:they|you) sell)$/i;
+  const hadHeader = padded.length > 1 && padded[0].some((cell) => heading.test(cell)) && !padded[0].some((cell) => cell.includes('@'));
   const headers = hadHeader ? padded[0].map((cell, index) => cell || `Column ${index + 1}`) : padded[0].map((_, index) => `Column ${index + 1}`);
   return { headers, rows: hadHeader ? padded.slice(1) : padded, hadHeader };
 }
