@@ -18,6 +18,7 @@ these endpoints, instead of sending prompts to a person:
 
 The older outreach endpoints (`/api/bot/listing-edits`, `/api/bot/photos`, ...)
 in [organizer-bot.md](organizer-bot.md) keep working unchanged.
+Deciding what waits in the admin review queue is in [review-bot.md](review-bot.md).
 
 ## Auth
 
