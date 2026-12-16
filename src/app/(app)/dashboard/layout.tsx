@@ -61,6 +61,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               {
                 href: `/dashboard/markets/${market.slug}/vendors`,
                 label: 'Vendors',
+                also: [`/dashboard/markets/${market.slug}/season`],
                 icon: <Users />,
                 count: vendorsWaiting || undefined,
                 tab: single ? 'Vendors' : undefined,
@@ -117,8 +118,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         // With one market the Vendors tab already carries the count.
         waitingTotal > 0 && !single
           ? {
-              href: `/dashboard/markets/${waiting[0].market.slug}/vendors`,
-              label: waitingTotal === 1 ? '1 application' : `${waitingTotal} applications`,
+              href: waiting.length > 1 ? '/dashboard?market=@waiting' : `/dashboard/markets/${waiting[0].market.slug}/vendors`,
+              label: `${waitingTotal} waiting`,
+              ariaLabel: `${waitingTotal} waiting ${waitingTotal === 1 ? 'application' : 'applications'}`,
               icon: <Users />,
             }
           : undefined

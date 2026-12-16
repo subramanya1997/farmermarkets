@@ -145,16 +145,16 @@ export function TeamManager({
             <li key={member.userId} className="flex items-center gap-3 px-4 py-3">
               <span
                 aria-hidden="true"
-                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-green-100 text-xs font-semibold text-green-900 dark:bg-green-900/50 dark:text-green-100"
+                className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-green-100 text-xs font-semibold sm:flex text-green-900 dark:bg-green-900/50 dark:text-green-100"
               >
                 {initials(member.name, member.email)}
               </span>
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium">
-                  <span className="min-w-0 truncate">{member.name || member.email}</span>
+                  <span className="min-w-0 wrap-anywhere">{member.name || member.email}</span>
                   {member.you ? <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">You</span> : null}
                 </p>
-                {member.name ? <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{member.email}</p> : null}
+                {member.name ? <p className="wrap-anywhere text-xs text-zinc-500 dark:text-zinc-400">{member.email}</p> : null}
               </div>
               <RolePill role={member.role} />
               {member.you ? (
@@ -220,13 +220,12 @@ export function TeamManager({
 
       {canManageTeam ? (
         <section aria-labelledby="team-invite" className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 id="team-invite" className="text-sm font-semibold">
-            Invite someone
+          <h2 id="team-invite" className="scroll-mt-4 text-base font-semibold">
+            Invite a teammate
           </h2>
-          <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">They get an email with a link. No password needed.</p>
           <form onSubmit={invite} className="mt-4 space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor={emailId}>Their email</Label>
+              <Label htmlFor={emailId}>Email address</Label>
               <Input
                 id={emailId}
                 type="email"
@@ -269,13 +268,13 @@ export function TeamManager({
       {canManageTeam && invites.length > 0 ? (
         <section aria-labelledby="team-invites" className="rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <h2 id="team-invites" className="border-b border-zinc-200 px-4 py-3 text-sm font-semibold dark:border-zinc-800">
-            Waiting for an answer ({invites.length})
+            Pending invitations ({invites.length})
           </h2>
           <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
             {invites.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{item.email}</p>
+                  <p className="wrap-anywhere text-sm font-medium">{item.email}</p>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     {ROLE_LABELS[item.role]} · sent {item.sent}
                   </p>

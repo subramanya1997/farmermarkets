@@ -68,7 +68,7 @@ export interface DashboardNavProps {
   settingsHref: string;
   helpHref: string;
   /** A short link in the top bar on phones, for the one thing that needs attention. */
-  mobileLink?: { href: string; label: string; icon?: ReactNode };
+  mobileLink?: { href: string; label: string; ariaLabel?: string; icon?: ReactNode };
   /** The notification bell, rendered by the shell on the server. Top bar only. */
   bell?: ReactNode;
 }
@@ -418,6 +418,7 @@ export function DashboardTopBar(props: DashboardNavProps) {
         {props.mobileLink ? (
           <Link
             href={props.mobileLink.href}
+            aria-label={props.mobileLink.ariaLabel}
             className="mr-1 inline-flex h-9 items-center gap-1.5 rounded-full bg-amber-50 px-3 text-xs font-medium text-amber-900 ring-1 ring-amber-200 lg:hidden dark:bg-amber-900/30 dark:text-amber-200 dark:ring-amber-800 [&_svg]:size-3.5"
           >
             {props.mobileLink.icon ? <span aria-hidden="true" className="flex">{props.mobileLink.icon}</span> : null}
@@ -433,7 +434,7 @@ export function DashboardTopBar(props: DashboardNavProps) {
         </Button>
         <Button asChild variant="outline" size="sm" className="h-8 px-2.5 text-[13px]">
           <Link href="/">
-            View site
+            <span className={props.mobileLink ? 'max-sm:sr-only' : undefined}>View site</span>
             <ArrowUpRight aria-hidden="true" />
           </Link>
         </Button>

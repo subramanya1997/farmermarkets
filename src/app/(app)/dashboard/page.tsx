@@ -19,6 +19,7 @@ import { marketDaysFor } from './_lib/marketDays';
 import type { DayTotals } from '@/lib/dashboardDay';
 import { usToday } from '@/lib/offeringDays';
 import { QuickUpdate } from '@/components/organizer/updates/UpdatesManager';
+import { MarketList } from '@/components/organizer/dashboard/MarketList';
 import { MarketDay } from '@/components/organizer/dashboard/MarketDay';
 import { SECTION_LABELS } from '@/lib/listingEdits';
 import { getVendorForUser } from '@/lib/vendors';
@@ -103,18 +104,21 @@ export default async function DashboardPage() {
         {hasMarkets ? 'Your markets' : teamInvites.length ? 'Join a market' : 'Claim your market'}
       </h1>
       {hasMarkets ? (
-        <ul className="space-y-4">
-          {orderedMarkets.map((summary) => (
-            <li key={summary.market.id}>
+        <MarketList
+          markets={orderedMarkets.map((summary) => ({
+            slug: summary.market.slug,
+            name: summary.market.name,
+            waiting: summary.vendorsWaiting,
+            card: (
               <MarketCard
                 summary={summary}
                 days={days.get(summary.market.id)}
                 setup={setup.get(summary.market.id) ?? null}
                 direct={!summary.awaitingClaim && summary.role !== 'helper' && !isAdmin(user) && !settings.get(summary.market.id)?.reviewRequired}
               />
-            </li>
-          ))}
-        </ul>
+            ),
+          }))}
+        />
       ) : teamInvites.length > 0 ? null : (
         <GettingStarted />
       )}
@@ -166,7 +170,7 @@ export default async function DashboardPage() {
                   </div>
                   {claim.status === 'pending' ? (
                     <p className="text-zinc-600 dark:text-zinc-400">
-                      We usually confirm claims within two business days and email you either way.
+                      Expect an email within two business days.
                     </p>
                   ) : (
                     <div className="rounded-md bg-zinc-50 px-3 py-2.5 text-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300">
@@ -181,7 +185,7 @@ export default async function DashboardPage() {
                       {market ? (
                         <p className="mt-1.5">
                           <Link href={`/dashboard/claim?market=${market.slug}`} className={LINK}>
-                            Claim again with more detail
+                            Update your claim
                           </Link>
                         </p>
                       ) : null}

@@ -105,7 +105,7 @@ export function SetupChecklist({ slug, marketName, applyUrl, setup, address, hou
           if (key === 'photo' || key === 'team') {
             return (
               <li key={key}>
-                <Link href={key === 'photo' ? base + '#photos' : base + '/team'} className={cn(ROW, 'hover:bg-zinc-50 dark:hover:bg-zinc-800')}>
+                <Link href={key === 'photo' ? base + '#photos' : base + '/team#team-invite'} className={cn(ROW, 'hover:bg-zinc-50 dark:hover:bg-zinc-800')}>
                   {lead}
                   <ChevronRight aria-hidden="true" className="size-4" />
                 </Link>

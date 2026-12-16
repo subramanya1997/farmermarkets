@@ -27,11 +27,6 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
       <header className="space-y-1">
         <p className="text-sm font-medium text-green-700 dark:text-green-400">{market.name}</p>
         <h1 className="text-2xl font-semibold tracking-tight">Team</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          {team.canManageTeam
-            ? 'Add the people who help you run the market, and choose what each can do.'
-            : 'The people who run this market with you.'}
-        </p>
       </header>
       <TeamManager
         slug={market.slug}

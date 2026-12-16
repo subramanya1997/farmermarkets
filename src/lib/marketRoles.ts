@@ -42,9 +42,9 @@ export const ROLE_LABELS: Record<MarketRole, string> = {
 
 /** One plain line per role, shown wherever someone picks one. */
 export const ROLE_SUMMARIES: Record<MarketRole, string> = {
-  owner: 'Can do everything, including adding and removing people.',
-  manager: 'Can edit the listing and work with vendors. Cannot change the team.',
-  helper: 'Can look, and help on market day. Cannot change anything else.',
+  owner: 'Full access, including team and role changes.',
+  manager: 'Edit listings and manage vendors. No team changes.',
+  helper: 'View the market and check in vendors.',
 };
 
 /**
