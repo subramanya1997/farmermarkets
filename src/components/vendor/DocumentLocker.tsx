@@ -22,13 +22,13 @@ export interface UploadLimits {
 export function DocumentList({ documents, limits }: { documents: LockerDocument[]; limits?: UploadLimits }) {
   if (documents.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+      <p className="py-3 text-sm text-zinc-600 dark:text-zinc-400">
         Nothing here yet. Add a permit or an insurance certificate and you can attach it to any market.
       </p>
     );
   }
   return (
-    <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+    <ul className="divide-y divide-zinc-200 border-y dark:divide-zinc-800">
       {documents.map((document) => (
         <DocumentRow key={document.id} document={document} limits={limits} />
       ))}

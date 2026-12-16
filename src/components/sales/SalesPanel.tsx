@@ -170,7 +170,7 @@ export function SalesPanel({
             send(false);
           }}
           noValidate
-          className="flex scroll-mt-16 flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900"
+          className="flex scroll-mt-16 flex-col gap-4 border-t pt-4"
         >
           <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="mb-2 text-sm font-medium text-zinc-900 dark:text-zinc-100">Which market day?</legend>
@@ -231,12 +231,12 @@ export function SalesPanel({
               aria-describedby={`${ids}-total-hint`}
             />
             <p id={`${ids}-total-hint`} className={cn('text-sm', errorFor('total') ? 'text-red-700 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400')}>
-              {errorFor('total') ?? 'Everything you sold that day, before any costs. A good guess is fine.'}
+              {errorFor('total') ?? 'Before expenses. Estimates are fine.'}
             </p>
           </div>
 
           {splits.length > 0 ? (
-            <fieldset className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+            <fieldset className="flex flex-col gap-3 border-t pt-3">
               <legend className="px-1 text-sm font-medium text-zinc-900 dark:text-zinc-100">
                 How it was paid <span className="font-normal text-zinc-500 dark:text-zinc-400">(optional)</span>
               </legend>
@@ -293,11 +293,11 @@ export function SalesPanel({
           Past entries <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{reports.length}</span>
         </h2>
         {reports.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-zinc-300 bg-white px-4 py-6 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
-            Nothing yet. Your entries show up here, and you can fix any of them later.
+          <p className="py-3 text-sm text-zinc-600 dark:text-zinc-400">
+            No sales recorded yet.
           </p>
         ) : (
-          <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+          <ul className="divide-y divide-zinc-200 border-y dark:divide-zinc-800">
             {reports.map((report) => {
               const parts = splitsLine(report);
               return (

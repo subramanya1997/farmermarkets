@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { MapPin } from 'lucide-react';
+import { readVendorDraft } from '@/lib/vendorProfile';
 import { getSessionUser } from '@/lib/organizer';
 import { rosterInviteByToken } from '@/lib/rosterInvites';
 import { getVendorForUser } from '@/lib/vendors';
@@ -50,27 +50,11 @@ export default async function RosterInvitePage({ params }: { params: Promise<{ t
   const vendor = signedIn && user ? await getVendorForUser(user.id) : null;
   const hasPage = Boolean(vendor && (vendor.profile || vendor.status !== 'draft'));
 
-  const card = (
-    <div className="mb-5 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
-      <p className="font-semibold text-zinc-900 dark:text-zinc-100">{name}</p>
-      {place ? (
-        <p className="mt-0.5 flex items-center gap-1 text-sm text-zinc-500 dark:text-zinc-400">
-          <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
-          {place}
-        </p>
-      ) : null}
-      {invite.businessName ? (
-        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-          Invitation for <span className="font-medium text-zinc-900 dark:text-zinc-100">{invite.businessName}</span>
-        </p>
-      ) : null}
-    </div>
-  );
+  const draft = readVendorDraft(vendor?.proposed);
 
   if (invite.status === 'accepted') {
     return (
       <AuthShell title="You already accepted" description="Sign in to see where it stands.">
-        {card}
         <EmailCodeForm next={`/vendor/markets/apply?market=${encodeURIComponent(market.slug)}`} surface="sign_in" />
       </AuthShell>
     );
@@ -79,27 +63,13 @@ export default async function RosterInvitePage({ params }: { params: Promise<{ t
   return (
     <AuthShell
       title={`${name} invited you`}
-      description={
-        signedIn
-          ? 'Check your details and accept. That is all.'
-          : 'Your market keeps its vendor list here. Sign in with your email to accept. We send you a code, no password needed.'
-      }
-      footer={
-        <p>
-          New to vendor pages?{' '}
-          <Link href="/for-vendors" className={TEXT_LINK}>
-            See how they work
-          </Link>
-        </p>
-      }
+      description={[place, !signedIn && invite.businessName].filter(Boolean).join(' · ')}
     >
-      {card}
       {signedIn ? (
         <AcceptInviteForm
           token={token}
-          marketName={name}
-          initialName={invite.businessName}
-          initialProducts={invite.products}
+          initialName={draft.name || invite.businessName}
+          initialProducts={draft.products.length ? draft.products : invite.products}
           existingName={hasPage ? (vendor?.name ?? '') : null}
         />
       ) : (

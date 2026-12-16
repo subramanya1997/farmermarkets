@@ -371,10 +371,8 @@ export async function vendorMarketDays(user: SessionUser): Promise<VendorDaysDes
 
   const today = usToday().from;
   const found = new Map((await getMarketsByIds([...new Set(applications.map((row) => resolveMarketId(row.marketId, MERGES)))])).map((market) => [market.id, market]));
-  const markets: VendorMarketDays[] = [];
-  for (const application of applications) {
-    const market = found.get(resolveMarketId(application.marketId, MERGES));
-    if (!market || markets.some((entry) => entry.market.id === market.id)) continue;
+  // Resolve each distinct market once, without a round trip per market in series on Home.
+  const markets = await Promise.all([...found.values()].map(async (market): Promise<VendorMarketDays> => {
     const [layout, assignments, attendance] = await Promise.all([
       getStallLayout(market.id),
       assignmentRecords(market.id, today),
@@ -385,7 +383,7 @@ export async function vendorMarketDays(user: SessionUser): Promise<VendorDaysDes
     const days = mine.some((list) => list.length === 0) ? [] : [...new Set(mine.flat())];
     const weekdays = weekdaysOfMarket(market, assignments, [days]);
     const stalls = new Map(flatStalls(layout).map((stall) => [stall.id, stall]));
-    markets.push({
+    return {
       market: { id: market.id, slug: market.slug, name: market.name, city: market.city || undefined, state: market.state || undefined },
       hasLayout: stalls.size > 0,
       days: marketDaysFrom(today, weekdays, 4, VENDOR_DAYS_AHEAD).map((day): VendorMarketDay => {
@@ -400,8 +398,8 @@ export async function vendorMarketDays(user: SessionUser): Promise<VendorDaysDes
           stall: stall ? stallSummary(stall) : null,
         };
       }),
-    });
-  }
+    };
+  }));
   markets.sort((a, b) => a.market.name.localeCompare(b.market.name));
   return { vendorName: profile.name || vendor.name, markets };
 }

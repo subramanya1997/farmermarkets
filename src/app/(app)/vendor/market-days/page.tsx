@@ -20,11 +20,11 @@ export default async function VendorMarketDaysPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader title="Market days">
-        Tell each market whether you are coming, and see where you stand. We assume the days on your application until you say otherwise.
+        Your application sets your usual days. Change any date below.
       </PageHeader>
 
       {desk.markets.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+        <p className="py-3 text-sm text-zinc-600 dark:text-zinc-400">
           Once a market approves you, its coming days show up here.{' '}
           <Link href="/vendor/markets" className={LINK}>
             See your markets

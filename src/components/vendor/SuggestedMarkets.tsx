@@ -10,7 +10,7 @@ export function SuggestedList({ markets }: { markets: { id: string; slug: string
         <li key={market.id}>
           <Link
             href={`/vendor/markets/apply?market=${encodeURIComponent(market.slug)}`}
-            className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-green-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-green-700 sm:px-5 dark:hover:bg-green-950/30"
+            className="flex min-h-14 items-center gap-3 py-3 hover:bg-green-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-green-700 dark:hover:bg-green-950/30"
           >
             <span className="min-w-0 flex-1">
               <span className="block font-medium break-words text-zinc-900 dark:text-zinc-100">{market.name}</span>

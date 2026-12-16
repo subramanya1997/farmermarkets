@@ -29,7 +29,7 @@ import { absoluteUrl } from './site';
 import { PRODUCT_CODES } from './listingEdits';
 import { rosterRowsSchema, type ProductCode } from './rosterImport';
 import { vendorStartSchema } from './vendorProfile';
-import { decideApplication, getChecklist, getVendorForUser, startVendor, submitApplication } from './vendors';
+import { applicationFormFor, decideApplication, getChecklist, getVendorForUser, inVendorPreview, startVendor, submitApplication } from './vendors';
 
 const { user: userTable, vendors, vendorApplications, marketVendorInvites } = dbSchema;
 
@@ -352,6 +352,7 @@ export async function acceptRosterInvite(
   input: unknown,
 ): Promise<{ ok: true; message: string; next: string } | { ok: false; error: string; fieldErrors?: { path: string; message: string }[] }> {
   if (!user.emailVerified) return { ok: false, error: 'Confirm your email first.' };
+  if (await inVendorPreview(user)) return { ok: false, error: 'Exit preview before accepting an invitation.' };
   if (!/^[a-f0-9]{48}$/.test(token)) return { ok: false, error: 'This link is not valid.' };
   const db = getDb();
   const tokenHash = hashToken(token);
@@ -383,37 +384,35 @@ export async function acceptRosterInvite(
   }
   if (!vendor) return { ok: false, error: 'We could not set up your vendor page. Try again in a moment.' };
 
-  const findApplication = async () =>
-    (
-      await db
-        .select({ id: vendorApplications.id, status: vendorApplications.status })
-        .from(vendorApplications)
-        .where(and(eq(vendorApplications.vendorId, vendor.id), eq(vendorApplications.marketId, market.id)))
-        .limit(1)
-    )[0];
-  let application = await findApplication();
-  let problem = '';
-  // An application that is waiting or approved is left exactly as it is.
-  if (!application || application.status === 'denied' || application.status === 'withdrawn') {
-    const applied = await submitApplication(user, market, { days: [], message: ROSTER_APPLICATION_NOTE });
-    if (applied.ok) application = await findApplication();
-    else problem = applied.error;
+  // Resolve the same season as the application screen. A past or withdrawn
+  // application must not count as a current spot on the roster.
+  const form = await applicationFormFor(user, market);
+  const existing = form.application;
+  let applicationId = existing?.id ?? null;
+  if (!existing || existing.status === 'denied' || existing.status === 'withdrawn') {
+    const applied = await submitApplication(user, market, {
+      days: existing?.days ?? [],
+      message: existing?.message ?? ROSTER_APPLICATION_NOTE,
+      stall_note: existing?.stallNote ?? undefined,
+      season_id: form.season.id,
+    });
+    applicationId = applied.ok ? applied.applicationId ?? null : null;
   }
 
   const [accepted] = await db
     .update(marketVendorInvites)
-    .set({ status: 'accepted', acceptedAt: new Date(), acceptedUserId: user.id, vendorId: vendor.id, applicationId: application?.id ?? null })
+    .set({ status: 'accepted', acceptedAt: new Date(), acceptedUserId: user.id, vendorId: vendor.id, applicationId })
     .where(and(eq(marketVendorInvites.id, invite.id), eq(marketVendorInvites.status, 'invited')))
     .returning({ id: marketVendorInvites.id });
   if (accepted) {
     await notifyMarketTeam(market.id, {
       kind: 'vendor_invite_accepted',
       title: `${vendor.name || invite.businessName || 'A vendor'} accepted your invitation`,
-      body: vendor.profile ? 'Ready for you to approve.' : 'We are checking their profile. Then you can approve them.',
+      body: !applicationId ? 'Waiting for the application.' : vendor.profile ? 'Ready for you to approve.' : 'We are checking their profile. Then you can approve them.',
       href: `/dashboard/markets/${market.slug}/roster`,
     });
   }
-  if (problem) return { ok: true, message: `You are set up, but the market could not take your application yet: ${problem}`, next: '/vendor' };
+  if (!applicationId) return { ok: true, message: 'Invitation accepted. Finish your application.', next };
   return {
     ok: true,
     message: vendor.profile ? 'Done. The market will confirm you shortly.' : 'Done. We check new vendor pages, usually within two business days, then the market confirms you.',

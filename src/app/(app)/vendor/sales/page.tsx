@@ -24,7 +24,7 @@ const TAB =
 
 function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-3 shadow-xs sm:p-4 dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="border-t pt-4">
       <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{label}</p>
       <p className="mt-1 text-xl font-semibold tracking-tight break-words text-zinc-900 tabular-nums sm:text-2xl dark:text-zinc-50">{value}</p>
       <p className="text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>
@@ -52,7 +52,7 @@ function History({ desk, today }: { desk: SalesMarketDesk; today: string }) {
         <Stat label="Best day" value={formatMoney(best)} hint={`In ${year}`} />
       </div>
       {points.length > 1 ? (
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="border-t pt-4">
           <BarChart title="Sales per market day" unit="Sales" points={points} summary={`Last ${plural(points.length, 'entry', 'entries')}`} />
         </div>
       ) : null}
@@ -84,7 +84,7 @@ export default async function VendorSalesPage({ searchParams }: { searchParams: 
   const where = place(current.market);
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <PageHeader title="Sales">Add what you sold after each market day. It takes about ten seconds.</PageHeader>
+      <PageHeader title="Sales"></PageHeader>
 
       {desk.markets.length > 1 ? (
         <nav aria-label="Your markets" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -138,7 +138,7 @@ export default async function VendorSalesPage({ searchParams }: { searchParams: 
               ? `${current.market.name} is not collecting sales reports right now. Your past entries are still here.`
               : `You are no longer listed at ${current.market.name}. Your past entries are still here.`
         }
-        privacy={`Only you and the organizers of ${current.market.name} can see what you enter. It is never public and other vendors never see it. Our support team looks only when you or the market ask for help.`}
+        privacy={`Private to you and ${current.market.name}. Support can view sales on request.`}
         save={saveSalesReportAction.bind(null, current.market.slug)}
         remove={preview ? undefined : deleteSalesReportAction}
       >

@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { ArrowUpRight, CalendarRange, MapPin, UserCheck } from 'lucide-react';
+import { ArrowUpRight, CalendarRange, MapPin } from 'lucide-react';
 import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
+import { needsAction } from '../../_lib/overview';
 import { applicationFormFor } from '@/lib/vendors';
 import { DOCUMENT_CONTENT_TYPES, MAX_DOCUMENT_BYTES } from '@/lib/vendorProfile';
 import { ApplicationForm, type ExistingApplication } from '@/components/vendor/ApplicationForm';
@@ -46,8 +47,9 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   );
   const answers: Answers = application ? onFile : form.suggested;
   const takes = new Set(form.standings.map((standing) => standing.code as string));
-  const category =
-    application?.category && takes.has(application.category)
+  const category = application?.needsCategory
+    ? null
+    : application?.category && takes.has(application.category)
       ? application.category
       : form.carry?.category && takes.has(form.carry.category)
         ? form.carry.category
@@ -91,10 +93,9 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <header className="space-y-2">
-        <p className="text-sm font-medium text-green-700 dark:text-green-400">{application ? 'Your application' : 'Apply to sell at'}</p>
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{form.market.name}</h1>
-          {application ? <ApplicationBadge status={application.status} /> : null}
+          {application && !(application.status === 'pending' && needsAction(application)) ? <ApplicationBadge status={application.status} /> : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-600 dark:text-zinc-400">
           {where ? (
@@ -117,12 +118,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
             {season.window === 'open' && season.applicationsCloseOn ? `. Apply by ${formatDay(season.applicationsCloseOn)}.` : ''}
           </span>
         </p>
-        <p className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
-          <UserCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-400" />
-          {form.hasOrganizer
-            ? 'The market’s organizer reviews this.'
-            : 'Farmer Markets reviews this because the market has no organizer here yet.'}
-        </p>
+        {!form.hasOrganizer && <p className="text-sm text-zinc-600 dark:text-zinc-400">Farmer Markets reviews applications here.</p>}
       </header>
 
       {otherSeason && otherHref ? (
@@ -130,7 +126,12 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
           <Callout tone="success" title={`The ${otherSeason.season.name} is open`}>
             <p>Apply again with one tap. Your answers and the documents that are still valid come along.</p>
             <div className="mt-2">
-              <ReapplyButton slug={form.market.slug} seasonId={otherSeason.season.id} seasonName={otherSeason.season.name} marketName={form.market.name} />
+              <ReapplyButton
+                slug={form.market.slug}
+                seasonId={otherSeason.season.id}
+                seasonName={otherSeason.season.name}
+                marketName={form.market.name}
+              />
             </div>
           </Callout>
         ) : (
@@ -148,8 +149,8 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
       {application?.status === 'waitlisted' ? (
         <div className="space-y-2">
           <Callout tone="waiting" title={`You are number ${application.waitlist?.place ?? 1} on the wait-list`}>
-            The market does not have a spot for you right now. There is nothing you need to do: if one opens, the market can approve you with
-            one tap and we email you right away.
+            The market does not have a spot for you right now. There is nothing you need to do: if one opens, the market can approve you with one tap
+            and we email you right away.
           </Callout>
           {application.decisionNote ? <NoteFrom who="Note from the market">{application.decisionNote}</NoteFrom> : null}
         </div>
@@ -162,20 +163,19 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
       ) : null}
       {application?.status === 'withdrawn' ? <Callout title="You withdrew this application">Send it again any time.</Callout> : null}
       {listed && season.status === 'upcoming' ? (
-        <Callout tone="success" title={`You are in for the ${season.name}`}>You will show on the market page when that season starts.</Callout>
-      ) : null}
-      {application?.confirmed && season.status !== 'upcoming' ? (
-        <Callout tone="success" title="Confirmed by the market">You are listed on the market page.</Callout>
-      ) : null}
-      {listed && !application?.confirmed && season.status !== 'upcoming' ? <Callout tone="success" title="You are listed at this market" /> : null}
-      {application?.waitingOnProfile ? (
-        <Callout tone="waiting" title="Waiting on your profile">
-          The market will see this once your profile is approved.{' '}
-          <Link href="/vendor/profile" className={LINK}>
-            Check your profile
-          </Link>
+        <Callout tone="success" title={`You are in for the ${season.name}`}>
+          You will show on the market page when that season starts.
         </Callout>
       ) : null}
+      {application?.confirmed && season.status !== 'upcoming' ? (
+        <Callout tone="success" title="Confirmed by the market">
+          You are listed on the market page.
+        </Callout>
+      ) : null}
+      {listed && !application?.confirmed && season.status !== 'upcoming' ? <Callout tone="success" title="You are listed at this market" /> : null}
+      {application?.waitingOnProfile && (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">The market receives your application after profile approval.</p>
+      )}
 
       {blocked ? (
         form.closed === 'not_yet' ? (
@@ -190,7 +190,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
       ) : (
         <>
           {intro ? (
-            <figure className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
+            <figure className="border-t pt-4">
               <figcaption className="text-xs font-medium text-zinc-500 dark:text-zinc-400">From the market</figcaption>
               <blockquote className="mt-1 text-[15px] leading-7 break-words whitespace-pre-line text-zinc-800 dark:text-zinc-200">{intro}</blockquote>
             </figure>
@@ -200,7 +200,6 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
             key={`${season.id ?? 'default'}:${application?.id ?? 'new'}`}
             slug={form.market.slug}
             seasonId={season.id}
-            seasonName={season.name}
             questions={season.questions}
             answers={answers}
             suggested={application ? [] : Object.keys(form.suggested)}

@@ -112,13 +112,13 @@ export function DocumentVerdictBadge({ status }: { status: 'pending' | 'approved
  * ------------------------------------------------------------------ */
 
 const CALLOUT_TONES = {
-  info: { box: 'border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950/40 dark:text-zinc-200', icon: 'text-green-700 dark:text-green-400', Icon: Info },
-  waiting: { box: 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100', icon: 'text-amber-600 dark:text-amber-400', Icon: Clock },
-  success: { box: 'border-green-200 bg-green-50 text-green-950 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-100', icon: 'text-green-700 dark:text-green-400', Icon: CheckCircle2 },
-  problem: { box: 'border-red-200 bg-red-50 text-red-950 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-100', icon: 'text-red-700 dark:text-red-400', Icon: AlertCircle },
+  info: { box: 'text-zinc-800 dark:text-zinc-200', icon: 'text-green-700 dark:text-green-400', Icon: Info },
+  waiting: { box: 'text-amber-950 dark:text-amber-100', icon: 'text-amber-600 dark:text-amber-400', Icon: Clock },
+  success: { box: 'text-green-950 dark:text-green-100', icon: 'text-green-700 dark:text-green-400', Icon: CheckCircle2 },
+  problem: { box: 'text-red-950 dark:text-red-100', icon: 'text-red-700 dark:text-red-400', Icon: AlertCircle },
 } as const;
 
-/** A quiet box with an icon, a bold first line and an optional body. Not announced: use for page state. */
+/** A status line with an icon, a bold first line and an optional body. Not announced: use for page state. */
 export function Callout({
   tone = 'info',
   title,
@@ -132,7 +132,7 @@ export function Callout({
 }) {
   const { box, icon, Icon } = CALLOUT_TONES[tone];
   return (
-    <div className={cn('flex items-start gap-3 rounded-xl border px-4 py-3 text-sm', box, className)}>
+    <div className={cn('flex items-start gap-2 py-1 text-sm', box, className)}>
       <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', icon)} />
       <div className="min-w-0 flex-1 space-y-1 break-words">
         <p className="font-medium">{title}</p>
@@ -145,7 +145,7 @@ export function Callout({
 /** A note someone wrote to the vendor (a reviewer, a market), set off as a quote. */
 export function NoteFrom({ who, children }: { who: string; children: ReactNode }) {
   return (
-    <div className="rounded-lg bg-zinc-50 px-3 py-2.5 text-sm text-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300">
+    <div className="border-l-2 pl-3 text-sm text-zinc-700 dark:text-zinc-300">
       <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{who}</p>
       <p className="mt-0.5 break-words whitespace-pre-line">{children}</p>
     </div>

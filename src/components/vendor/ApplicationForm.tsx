@@ -3,15 +3,16 @@
 import { useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, FileText, Loader2, Mail, Send, Sparkles } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileText, Loader2, Send, Sparkles } from 'lucide-react';
 import { attachApplicationDocumentAction, submitApplicationAction } from '@/app/(app)/vendor/actions';
 import { WEEKDAYS, type Weekday } from '@/lib/listingEdits';
 import { applicationDetailsSchema, type ChecklistItem } from '@/lib/vendorProfile';
+import { SectionCard as FormSection } from './fields';
 import { checkAnswers, type AnswerValue, type Answers, type SeasonQuestion } from '@/lib/seasonRules';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WEEKDAY_LONG, WEEKDAY_SHORT } from '@/components/organizer/editor/labels';
 import { Button } from '@/components/ui/button';
-import { ChipGroup, Field, FieldErrorsContext, FieldGroup, SectionCard, SelectInput, TextArea, TextInput } from './fields';
+import { ChipGroup, Field, FieldErrorsContext, FieldGroup, SelectInput, TextArea, TextInput } from './fields';
 import { Callout, DocumentVerdictBadge, LINK, Pill, formatDay, type ApplicationStatusCode, type LockerDocument } from './bits';
 import { DocumentUpload } from './DocumentUpload';
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
@@ -44,7 +45,6 @@ export interface ApplicationFormProps {
   slug: string;
   /** The season applied for; null while the market has not saved one (the server picks it). */
   seasonId: string | null;
-  seasonName: string;
   /** The market's questions for this season. */
   questions: SeasonQuestion[];
   /** Answers on file, or ones the vendor gave other markets, by question id. */
@@ -111,7 +111,6 @@ function fingerprint(values: FormValues): string {
 export function ApplicationForm({
   slug,
   seasonId,
-  seasonName,
   questions,
   answers,
   suggested,
@@ -167,7 +166,10 @@ export function ApplicationForm({
   const errors = useMemo(() => {
     const paths = Object.keys(submitted);
     if (paths.length === 0) return submitted;
-    const tooLong: Record<string, boolean> = { stall_note: values.stallNote.trim().length > MAX_STALL, message: values.message.trim().length > MAX_MESSAGE };
+    const tooLong: Record<string, boolean> = {
+      stall_note: values.stallNote.trim().length > MAX_STALL,
+      message: values.message.trim().length > MAX_MESSAGE,
+    };
     const open = new Set(checkAnswers(questions, values.answers).issues.map((issue) => issue.path));
     const stillWrong = (path: string) => {
       if (path in tooLong) return tooLong[path];
@@ -233,7 +235,7 @@ export function ApplicationForm({
             text: result.message ?? 'Sent.',
             extra: (
               <Link href="/vendor/markets" className={LINK}>
-                See all your markets
+                All markets
               </Link>
             ),
           });
@@ -266,41 +268,135 @@ export function ApplicationForm({
     }
   }
 
-  const cta = listed ? 'Save changes' : reopening ? 'Send again' : status === 'pending' || status === 'waitlisted' ? 'Update application' : 'Send application';
+  const cta = listed
+    ? 'Save changes'
+    : reopening
+      ? 'Send again'
+      : status === 'pending' || status === 'waitlisted'
+        ? 'Update application'
+        : 'Send application';
   const canSend = status === null || reopening || dirty;
-  const idle = dirty
-      ? 'You have changes that are not sent yet.'
-      : status === null
-        ? 'Ready when you are.'
-        : reopening
-          ? 'Sending again reopens your application.'
-          : 'No changes yet.';
+  const idle = reopening
+    ? 'Sending reopens your application.'
+    : listed
+      ? 'Changes appear on the market page.'
+      : 'The market will see your sign-in email.';
   const questionHint = (question: SeasonQuestion) =>
     [question.help, suggested.includes(question.id) && !existing ? 'From an earlier application.' : null].filter(Boolean).join(' ') || undefined;
+
+  // Group by the saved snapshot so typing never moves the focused field.
+  const remaining = questions.filter((q) => q.required && saved.answers[q.id] == null);
+  const other = questions.filter((q) => !remaining.includes(q));
+  const renderQuestion = (question: SeasonQuestion) => {
+    const value = values.answers[question.id];
+    const path = `answers.${question.id}`;
+    if (question.type === 'yesno') {
+      return (
+        <FieldGroup key={question.id} legend={<QuestionLabel question={question} />} hint={questionHint(question)} path={path}>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            spacing={2}
+            value={value === true ? 'yes' : value === false ? 'no' : ''}
+            onValueChange={(next) => answer(question.id, next === 'yes' ? true : next === 'no' ? false : undefined)}
+            className="flex w-full flex-wrap justify-start"
+          >
+            <ToggleGroupItem value="yes" className={YES_NO}>
+              Yes
+            </ToggleGroupItem>
+            <ToggleGroupItem value="no" className={YES_NO}>
+              No
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </FieldGroup>
+      );
+    }
+    if (question.type === 'multi') {
+      const options = question.options ?? [];
+      return (
+        <FieldGroup key={question.id} legend={<QuestionLabel question={question} />} hint={questionHint(question)} path={path}>
+          <ChipGroup
+            options={options}
+            labels={Object.fromEntries(options.map((option) => [option, option]))}
+            value={Array.isArray(value) ? value : []}
+            onChange={(next) => answer(question.id, next.length ? next : undefined)}
+          />
+        </FieldGroup>
+      );
+    }
+    return (
+      <Field key={question.id} label={question.label} optional={!question.required} path={path} hint={questionHint(question)}>
+        {(control) =>
+          question.type === 'single' ? (
+            <SelectInput
+              {...control}
+              value={typeof value === 'string' ? value : undefined}
+              options={(question.options ?? []).map((option) => ({ value: option, label: option }))}
+              placeholder="Choose one"
+              emptyLabel={question.required ? undefined : 'No answer'}
+              onChange={(next) => answer(question.id, next)}
+            />
+          ) : question.type === 'long' ? (
+            <TextArea
+              {...control}
+              value={typeof value === 'string' ? value : ''}
+              maxLength={1500}
+              rows={3}
+              className="min-h-24"
+              onChange={(event) => answer(question.id, event.target.value)}
+            />
+          ) : (
+            <TextInput
+              {...control}
+              value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''}
+              maxLength={question.type === 'number' ? 12 : 200}
+              inputMode={question.type === 'number' ? 'decimal' : undefined}
+              onChange={(event) => answer(question.id, event.target.value)}
+            />
+          )
+        }
+      </Field>
+    );
+  };
 
   return (
     <FieldErrorsContext.Provider value={errors}>
       <div ref={rootRef} className="flex flex-col gap-4">
         <LeaveGuard when={dirty} />
         {prefilled ? (
-          <p className="flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-950 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-100">
+          <p className="flex items-start gap-2 text-sm text-green-950 dark:text-green-100">
             <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
             <span>
-              {carry?.seasonName
-                ? `We filled this in from your ${carry.seasonName} application. Check it still fits, then send.`
-                : 'We filled in what you told other markets. Check it still fits, then send.'}
+              {carry?.seasonName ? `Check details from your ${carry.seasonName} application.` : 'Check the answers from your previous applications.'}
             </span>
           </p>
         ) : null}
-        <SectionCard title={listed ? 'Your listing' : `Your application for the ${seasonName}`}>
+        {questions.length > 0 && (
+          <div id="questions" className="scroll-mt-16 space-y-3">
+            {remaining.length > 0 && (
+              <FormSection title={remaining.length === 1 ? '1 required question' : `${remaining.length} required questions`}>
+                {remaining.map(renderQuestion)}
+              </FormSection>
+            )}
+            {other.length > 0 && (
+              <details className="border-t" key={other.map((q) => q.id).join(',')} open={(!existing && prefilled) || undefined}>
+                <summary className="cursor-pointer py-3 text-sm font-medium text-green-800 dark:text-green-300">
+                  {other.some((q) => saved.answers[q.id] != null) ? 'Review answers and optional questions' : 'Optional questions'} ({other.length})
+                </summary>
+                <div className="space-y-5 pb-3">{other.map(renderQuestion)}</div>
+              </details>
+            )}
+          </div>
+        )}
+        <FormSection id="category" title={listed ? 'Your listing' : 'Market details'}>
           {!listed && categories.length > 0 ? (
             <Field
-              label="What you will mainly sell here"
+              label="Main product"
               path="category"
               hint={
                 pickedCategory?.full
                   ? 'That category is full right now. You can still apply, and the market may put you on its wait-list.'
-                  : 'The market uses this to keep a good mix of vendors.'
+                  : undefined
               }
             >
               {(control) => (
@@ -314,7 +410,11 @@ export function ApplicationForm({
               )}
             </Field>
           ) : null}
-          <FieldGroup legend="Days you are there" hint={listed ? 'Shown on the market page as soon as you save.' : 'Skip it if it changes week to week.'} path="days">
+          <FieldGroup
+            legend="Market days"
+            hint={listed ? 'Shown on the market page as soon as you save.' : 'Optional if your days vary.'}
+            path="days"
+          >
             <ChipGroup options={WEEKDAYS} labels={WEEKDAY_LONG} short={WEEKDAY_SHORT} value={values.days} onChange={(next) => set('days', next)} />
           </FieldGroup>
           {listed ? (
@@ -352,88 +452,12 @@ export function ApplicationForm({
                 : 'This market lists a few optional documents. You can add them after you apply.'}
             </p>
           ) : null}
-        </SectionCard>
-
-        {questions.length > 0 ? (
-          <SectionCard title="Questions from the market">
-            {questions.map((question) => {
-              const value = values.answers[question.id];
-              const path = `answers.${question.id}`;
-              if (question.type === 'yesno') {
-                return (
-                  <FieldGroup key={question.id} legend={<QuestionLabel question={question} />} hint={questionHint(question)} path={path}>
-                    <ToggleGroup
-                      type="single"
-                      variant="outline"
-                      spacing={2}
-                      value={value === true ? 'yes' : value === false ? 'no' : ''}
-                      onValueChange={(next) => answer(question.id, next === 'yes' ? true : next === 'no' ? false : undefined)}
-                      className="flex w-full flex-wrap justify-start"
-                    >
-                      <ToggleGroupItem value="yes" className={YES_NO}>
-                        Yes
-                      </ToggleGroupItem>
-                      <ToggleGroupItem value="no" className={YES_NO}>
-                        No
-                      </ToggleGroupItem>
-                    </ToggleGroup>
-                  </FieldGroup>
-                );
-              }
-              if (question.type === 'multi') {
-                const options = question.options ?? [];
-                return (
-                  <FieldGroup key={question.id} legend={<QuestionLabel question={question} />} hint={questionHint(question)} path={path}>
-                    <ChipGroup
-                      options={options}
-                      labels={Object.fromEntries(options.map((option) => [option, option]))}
-                      value={Array.isArray(value) ? value : []}
-                      onChange={(next) => answer(question.id, next.length ? next : undefined)}
-                    />
-                  </FieldGroup>
-                );
-              }
-              return (
-                <Field key={question.id} label={question.label} optional={!question.required} path={path} hint={questionHint(question)}>
-                  {(control) =>
-                    question.type === 'single' ? (
-                      <SelectInput
-                        {...control}
-                        value={typeof value === 'string' ? value : undefined}
-                        options={(question.options ?? []).map((option) => ({ value: option, label: option }))}
-                        placeholder="Choose one"
-                        emptyLabel={question.required ? undefined : 'No answer'}
-                        onChange={(next) => answer(question.id, next)}
-                      />
-                    ) : question.type === 'long' ? (
-                      <TextArea
-                        {...control}
-                        value={typeof value === 'string' ? value : ''}
-                        maxLength={1500}
-                        rows={3}
-                        className="min-h-24"
-                        onChange={(event) => answer(question.id, event.target.value)}
-                      />
-                    ) : (
-                      <TextInput
-                        {...control}
-                        value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''}
-                        maxLength={question.type === 'number' ? 12 : 200}
-                        inputMode={question.type === 'number' ? 'decimal' : undefined}
-                        onChange={(event) => answer(question.id, event.target.value)}
-                      />
-                    )
-                  }
-                </Field>
-              );
-            })}
-          </SectionCard>
-        ) : null}
+        </FormSection>
 
         {showDocuments ? (
           // The overview and the top bar link straight here when a market is waiting on a document.
-          <div id="documents" className="scroll-mt-4">
-            <SectionCard
+          <div id="documents" className="scroll-mt-16">
+            <FormSection
               title="Documents"
               description={
                 documentsEnabled
@@ -462,15 +486,11 @@ export function ApplicationForm({
                   />
                 ))}
               </ul>
-            </SectionCard>
+            </FormSection>
           </div>
         ) : null}
 
-        <p className="flex items-start gap-2 px-1 text-sm text-zinc-600 dark:text-zinc-400">
-          <Mail aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-400" />
-          The market will see the email you sign in with, so they can reach you.
-        </p>
-
+        {!canSend && !listed && <p className="text-sm text-zinc-600 dark:text-zinc-400">The market can see your sign-in email.</p>}
         <StickyBar
           notice={notice}
           idle={idle}
@@ -565,7 +585,11 @@ function ChecklistRow({
       {documentsEnabled ? (
         <div className="mt-3 flex flex-col gap-3">
           {locker.length > 0 ? (
-            <Field label={sent ? 'Send a different document' : 'Choose from your documents'} optional={!item.required || Boolean(sent)} path={`documents.${item.id}`}>
+            <Field
+              label={sent ? 'Send a different document' : 'Choose from your documents'}
+              optional={!item.required || Boolean(sent)}
+              path={`documents.${item.id}`}
+            >
               {(control) => (
                 <SelectInput
                   {...control}
@@ -611,7 +635,9 @@ function ChecklistRow({
             </div>
           ) : null}
           {replacing ? <p className="text-xs text-zinc-500 dark:text-zinc-400">The market checks the new one again.</p> : null}
-          {chosenDocument?.expired ? <p className="text-sm font-medium text-amber-800 dark:text-amber-300">That document has expired. The market may ask for a current one.</p> : null}
+          {chosenDocument?.expired ? (
+            <p className="text-sm font-medium text-amber-800 dark:text-amber-300">That document has expired. The market may ask for a current one.</p>
+          ) : null}
 
           <DocumentUpload
             compact
@@ -649,7 +675,12 @@ function ChecklistRow({
                   <span className="min-w-0 break-words">{phase.text}</span>
                 </p>
                 {chosen && !replacing && chosen !== sent?.documentId ? (
-                  <Button type="button" variant="outline" onClick={() => void send(chosen, chosenDocument?.label ?? 'it')} className="h-11 w-full shrink-0 sm:h-9 sm:w-auto">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void send(chosen, chosenDocument?.label ?? 'it')}
+                    className="h-11 w-full shrink-0 sm:h-9 sm:w-auto"
+                  >
                     Try again
                   </Button>
                 ) : null}

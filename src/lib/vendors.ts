@@ -120,6 +120,7 @@ const {
   marketManagers,
   vendors,
   vendorApplications,
+  marketVendorInvites,
   marketVendorChecklists,
   vendorDocuments,
   vendorDocumentSubmissions,
@@ -337,6 +338,7 @@ export interface VendorApplicationView {
   past: boolean;
   /** The product category applied under. */
   category: string | null;
+  needsCategory: boolean;
   answers: AnswerLine[];
   /** Place in line while wait-listed (1 is next). */
   waitlist: { place: number; of: number } | null;
@@ -501,6 +503,7 @@ async function applicationViews(vendor: VendorRow, rows: readonly ApplicationRow
       season: season ? seasonRef(season) : null,
       past: season?.status === 'past',
       category: row.category,
+      needsCategory: Boolean(season?.categories.limited && (!row.category || !acceptedCategories(season.categories).some(code => code === row.category))),
       answers: season ? answerLines(season.questions, row.answers) : [],
       waitlist: row.status === 'waitlisted' ? (places.get(row.id) ?? { place: 1, of: 1 }) : null,
       reapply: null,
@@ -568,17 +571,18 @@ export async function vendorOverview(user: SessionUser): Promise<VendorOverview>
       announcementsOptOut: false,
     };
   }
-  const rows = await getDb()
-    .select()
-    .from(vendorApplications)
-    .where(eq(vendorApplications.vendorId, vendor.id))
-    .orderBy(desc(vendorApplications.createdAt));
+  const db = getDb();
+  const [rows, unfinished] = await Promise.all([
+    db.select().from(vendorApplications).where(eq(vendorApplications.vendorId, vendor.id)).orderBy(desc(vendorApplications.createdAt)),
+    db.select({ marketId: marketVendorInvites.marketId }).from(marketVendorInvites)
+      .where(and(eq(marketVendorInvites.vendorId, vendor.id), eq(marketVendorInvites.status, 'accepted'), isNull(marketVendorInvites.applicationId))),
+  ]);
   const invited = Array.isArray(vendor.invitedMarkets) ? vendor.invitedMarkets.filter((id): id is string => typeof id === 'string') : [];
   const applied = new Set(rows.filter((row) => row.status !== 'withdrawn').map((row) => row.marketId));
   const [everyApplication, documents, suggested] = await Promise.all([
     applicationViews(vendor, rows, true),
     documentViews(vendor.id),
-    marketsByStoredId(invited.filter((id) => !applied.has(id))),
+    marketsByStoredId([...new Set([...unfinished.map(row => row.marketId), ...invited.filter(id => !applied.has(id))])]),
   ]);
   // Seasons that ended are history: one line per market, and only where nothing newer exists.
   const liveMarkets = new Set(rows.filter((row, index) => !everyApplication[index].past).map((row) => row.marketId));
@@ -1283,6 +1287,18 @@ export async function submitApplication(
     newlyWaiting = reopening;
   }
 
+  // An accepted roster invitation can still be waiting on required answers.
+  // Only link the vendor's own invitation, and never replace a previous link.
+  if (newlyWaiting) {
+    await db.update(marketVendorInvites).set({ applicationId }).where(and(
+      eq(marketVendorInvites.marketId, market.id),
+      eq(marketVendorInvites.vendorId, vendor.id),
+      eq(marketVendorInvites.acceptedUserId, user.id),
+      eq(marketVendorInvites.status, 'accepted'),
+      isNull(marketVendorInvites.applicationId),
+    ));
+  }
+
   // A new or swapped document starts over as "waiting"; an unchanged one keeps its verdict.
   const changed = [...chosen].filter(([key, documentId]) => currentByKey.get(key)?.documentId !== documentId);
   if (changed.length) {
@@ -1310,7 +1326,7 @@ export async function submitApplication(
   if (listed) {
     return { ok: true, applicationId, message: season.status === 'current' ? 'Saved. Your listing at this market is updated.' : 'Saved.' };
   }
-  if (!newlyWaiting) return { ok: true, applicationId, message: 'Saved. The market sees your changes.' };
+  if (!newlyWaiting) return { ok: true, applicationId, message: 'Changes saved.' };
   const owed = active.filter((item) => item.required && !chosen.has(item.id) && !currentByKey.has(item.id)).length;
   const next = owed ? ` This market asks for ${owed === 1 ? 'a document' : `${owed} documents`}. Add ${owed === 1 ? 'it' : 'them'} when you can.` : '';
   const standing = category ? categoryStandings(season.categories, await approvedByCategory(season)).find((entry) => entry.code === category) : undefined;

@@ -59,12 +59,12 @@ export function VendorNeeds({ needs, limits }: { needs: Needs; limits: UploadLim
   return (
     <section aria-labelledby="needs" className="space-y-3">
       <h2 id="needs" className="text-lg font-semibold tracking-tight">
-        What your markets still need
+        Market requests
       </h2>
       {owing.length === 0 ? (
-        <p className="flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-950 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-100">
+        <p className="flex items-start gap-2 py-1 text-sm font-medium text-green-950 dark:text-green-100">
           <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
-          Nothing. Every market has what it asked for.
+          All caught up.
         </p>
       ) : (
         <ul className="space-y-4">
@@ -88,7 +88,7 @@ function MarketNeeds({ market, limits }: { market: VendorNeedMarket; limits: Upl
   const where = place(market.market);
   const rest = [market.waiting ? `${market.waiting} waiting for the market` : null, market.good ? `${market.good} good` : null].filter(Boolean).join(', ');
   return (
-    <article className="overflow-hidden rounded-xl border border-amber-300 bg-white shadow-xs dark:border-amber-800 dark:bg-zinc-900">
+    <article className="border-t">
       <header className="border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <h3 className="text-base font-semibold break-words">{market.market.name}</h3>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-zinc-500 dark:text-zinc-400">

@@ -6,7 +6,7 @@ import { requireOrganizer } from '@/lib/organizer';
 import { vendorMessage } from '@/lib/marketMessages';
 import { TimeAgo } from '@/components/admin/bits';
 import { buttonVariants } from '@/components/ui/button';
-import { CARD, MessageBody } from '@/components/organizer/messages/bits';
+import { MessageBody } from '@/components/organizer/messages/bits';
 import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +29,7 @@ export default async function VendorMessagePage({ params }: { params: Promise<{ 
         <ArrowLeft aria-hidden="true" />
         All messages
       </Link>
-      <article className={cn(CARD, 'px-4 py-4 sm:px-6 sm:py-5')}>
+      <article className="border-t py-4">
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           From {message.marketName} · <TimeAgo date={message.createdAt} />
         </p>

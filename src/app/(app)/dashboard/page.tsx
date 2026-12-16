@@ -111,7 +111,7 @@ export default async function DashboardPage() {
             name: summary.market.name,
             waiting: summary.vendorsWaiting,
             card: (
-              <MarketCard
+              <MarketRow
                 summary={summary}
                 days={days.get(summary.market.id)}
                 setup={setup.get(summary.market.id) ?? null}
@@ -216,7 +216,7 @@ export default async function DashboardPage() {
 const ACTION = cn(buttonVariants({ variant: 'outline' }), 'h-11 px-3');
 const TEXT_ACTION = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-green-700 hover:underline dark:text-green-400';
 
-async function MarketCard({ summary, setup, direct, days }: {
+async function MarketRow({ summary, setup, direct, days }: {
   summary: OrganizerHomeMarket;
   setup: SetupState | null;
   direct: boolean;
@@ -251,8 +251,8 @@ async function MarketCard({ summary, setup, direct, days }: {
   const rejection = pending ? null : lastRejected;
 
   return (
-    <article className="overflow-hidden rounded-2xl border bg-white shadow-xs dark:bg-zinc-900">
-      <div className="space-y-3 p-4 sm:p-5">
+    <article className="border-t">
+      <div className="space-y-3 py-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 flex-1 basis-44">
             <h2 className="text-xl font-semibold tracking-tight wrap-anywhere sm:text-2xl">
@@ -293,7 +293,7 @@ async function MarketCard({ summary, setup, direct, days }: {
         ) : null}
 
         {rejection && !helper ? (
-          <div className="flex gap-2.5 rounded-md bg-zinc-50 px-3 py-2.5 text-sm dark:bg-zinc-800/60">
+          <div className="flex gap-2.5 py-1 text-sm">
             <MessageSquareWarning aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
             <div className="min-w-0">
               <p className="font-medium">
@@ -313,20 +313,20 @@ async function MarketCard({ summary, setup, direct, days }: {
       {manage && firstApplication ? (
         <Link
           href={`${base}/vendors/${firstApplication.id}`}
-          className="mx-4 mb-4 flex items-center gap-3 rounded-xl bg-green-800 p-4 text-white hover:bg-green-900 focus-visible:outline-2 focus-visible:outline-offset-2 sm:mx-5 sm:mb-5"
+          className="mb-4 flex items-center gap-3 border-l-2 border-green-700 py-2 pl-3 text-green-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-green-300"
         >
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-white/15 text-xl font-semibold tabular-nums">
+          <span className="grid size-10 shrink-0 place-items-center text-xl font-semibold tabular-nums">
             {vendorsWaiting}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">{vendorsWaiting === 1 ? 'Application waiting' : 'Applications waiting'}</span>
-            <span className="block wrap-anywhere text-sm text-green-50">Review {firstApplication.name}</span>
+            <span className="block wrap-anywhere text-sm">Review {firstApplication.name}</span>
           </span>
           <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
         </Link>
       ) : null}
 
-      <section aria-label="Market day" className="border-t bg-zinc-50/70 px-4 py-4 sm:px-5 dark:bg-zinc-800/40">
+      <section aria-label="Market day" className="border-t py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {draftHours?.length ? (
             <div className="flex min-w-0 items-start gap-3">
@@ -394,7 +394,7 @@ async function MarketCard({ summary, setup, direct, days }: {
         />
       ) : null}
 
-      <section className="space-y-2 border-t px-4 pb-4 pt-2 sm:px-5">
+      <section className="space-y-2 border-t pb-4 pt-2">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <h3 className="font-semibold">Public listing</h3>
           <Link href={`/markets/${market.slug}`} target="_blank" rel="noopener" className={TEXT_ACTION}
@@ -403,7 +403,7 @@ async function MarketCard({ summary, setup, direct, days }: {
           </Link>
         </div>
         {updates.map((update) => (
-          <Link key={update.id} href={`${base}/updates`} className="block rounded-lg border-l-4 border-green-600 bg-green-50 px-3 py-2 text-sm dark:bg-green-950/40">
+          <Link key={update.id} href={`${base}/updates`} className="block border-l-2 border-green-600 pl-3 py-2 text-sm">
             <span className="block text-xs font-medium text-green-800 dark:text-green-300">
               {update.startsAt <= now ? 'Showing to shoppers' : 'Scheduled update'}
             </span>
@@ -464,7 +464,7 @@ function LivePill() {
 
 function GettingStarted() {
   return (
-    <section aria-label="Find your market" className="rounded-xl border bg-white p-5 sm:p-6 dark:bg-zinc-900">
+    <section aria-label="Find your market" className="py-2">
       <ClaimSearch notListedHref={null} />
       <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-400">
         Market missing?{' '}

@@ -8,7 +8,7 @@ import type { SetupChecklist as SetupState } from '@/lib/setupChecklist';
 import { cn } from '@/lib/utils';
 import { markSetupStepAction } from '@/app/(app)/dashboard/setupActions';
 
-const ROW = 'flex min-h-12 items-center gap-3 px-4 py-2 text-sm sm:px-5';
+const ROW = 'flex min-h-12 items-center gap-3 py-2 text-sm';
 const ACTION = cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-11 sm:h-9');
 const LINK = 'inline-flex min-h-11 items-center text-sm font-medium text-green-700 hover:underline dark:text-green-400';
 
@@ -157,7 +157,7 @@ export function SetupChecklist({ slug, marketName, applyUrl, setup, address, hou
           );
         })}
       </ul>
-      {error ? <p role="alert" className="px-4 pb-3 text-sm text-red-700 dark:text-red-400">{error}</p> : null}
+      {error ? <p role="alert" className="pb-3 text-sm text-red-700 dark:text-red-400">{error}</p> : null}
     </section>
   );
 }

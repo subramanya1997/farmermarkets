@@ -1,18 +1,19 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { AlertCircle, BadgeCheck, CalendarCheck, CalendarDays, CalendarRange, Clock, FileText, ListOrdered, MapPin, Pencil, RotateCcw, Carrot, Tent } from 'lucide-react';
+import { AlertCircle, BadgeCheck, CalendarDays, CalendarRange, Clock, FileText, ListOrdered, MapPin, Pencil, RotateCcw, Tent } from 'lucide-react';
 import { requireOrganizer } from '@/lib/organizer';
+import { applicationHref, missingCategory, missingQuestions } from '@/lib/vendorDashboard';
 import { attendanceLabel } from '@/lib/vendorRules';
 import type { VendorApplicationView } from '@/lib/vendors';
 import { buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/dashboard/DocBits';
-import { ApplicationBadge, LINK, NoteFrom, place, plural } from '@/components/vendor/bits';
+import { ApplicationBadge, NoteFrom, place, plural } from '@/components/vendor/bits';
 import { MarketPicker } from '@/components/vendor/MarketPicker';
 import { SuggestedList } from '@/components/vendor/SuggestedMarkets';
 import { WithdrawButton } from '@/components/vendor/WithdrawButton';
 import { ReapplyButton } from '@/components/vendor/ReapplyButton';
 import { cn } from '@/lib/utils';
-import { cachedVendorOverview, needsDocument } from '../_lib/overview';
+import { actionHref, cachedVendorOverview, needsAction, needsDocument } from '../_lib/overview';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,30 +28,26 @@ export default async function VendorMarketsPage() {
   const user = await requireOrganizer('/vendor/markets');
   const overview = await cachedVendorOverview(user);
   // Anything that needs the vendor comes first; otherwise newest first, as loaded.
-  const applications = [...overview.applications].sort((a, b) => Number(needsDocument(b)) - Number(needsDocument(a)));
+  const applications = [...overview.applications].sort((a, b) => Number(needsAction(b)) - Number(needsAction(a)));
   const appliedSlugs = overview.applications.flatMap((application) =>
     application.market && application.status !== 'withdrawn' ? [application.market.slug] : [],
   );
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Markets">The markets you sell at. Once a market approves you, you are listed on its page.</PageHeader>
+      <PageHeader title="Markets" />
 
-      <section aria-labelledby="apply" className="overflow-hidden rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 id="apply" className="text-lg font-semibold tracking-tight">
+      <section aria-labelledby="apply">
+        <h2 id="apply" className="scroll-mt-16 text-lg font-semibold tracking-tight">
           Apply to a market
         </h2>
         <div className="mt-3">
           <MarketPicker appliedSlugs={appliedSlugs} hideLabel />
         </div>
         {overview.suggestedMarkets.length > 0 ? (
-          <div className="-mx-4 mt-4 sm:-mx-6">
-            <p className="px-4 text-sm font-medium text-zinc-900 sm:px-6 dark:text-zinc-100">
-              {overview.suggestedMarkets.length === 1 ? 'From your invite: a market you sell at' : 'From your invite: markets you sell at'}
-            </p>
-            <div className="-mb-4 sm:-mb-6">
-              <SuggestedList markets={overview.suggestedMarkets} />
-            </div>
+          <div className="mt-4">
+            <h3 className="text-sm font-medium">From your invitation</h3>
+            <SuggestedList markets={overview.suggestedMarkets} />
           </div>
         ) : null}
       </section>
@@ -60,14 +57,12 @@ export default async function VendorMarketsPage() {
           Your applications
         </h2>
         {applications.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-            No applications yet. Search above for the markets you sell at.
-          </p>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">No applications yet.</p>
         ) : (
-          <ul className="space-y-4">
+          <ul className="divide-y border-t">
             {applications.map((application) => (
               <li key={application.id}>
-                <ApplicationCard application={application} />
+                <ApplicationRow application={application} />
               </li>
             ))}
           </ul>
@@ -77,25 +72,20 @@ export default async function VendorMarketsPage() {
   );
 }
 
-function ApplicationCard({ application }: { application: VendorApplicationView }) {
+function ApplicationRow({ application }: { application: VendorApplicationView }) {
   const { market, status, progress, season } = application;
   const open = !application.past && (status === 'pending' || status === 'approved' || status === 'waitlisted');
-  const seasonQuery = season?.id && season.status === 'upcoming' ? `&season=${season.id}` : '';
+  const count = missingQuestions(application);
   const attention = needsDocument(application);
   const where = place(market);
   const days = attendanceLabel(application.days);
   const rejected = application.checklist.filter((line) => line.submission?.status === 'rejected');
-  const applyHref = market ? `/vendor/markets/apply?market=${encodeURIComponent(market.slug)}${seasonQuery}` : null;
+  const applyHref = market ? (open ? applicationHref(application) : applicationHref({ market, season: null })) : null;
   const name = market?.name ?? 'A market no longer in the directory';
 
   return (
-    <article
-      className={cn(
-        'overflow-hidden rounded-xl border bg-white shadow-xs dark:bg-zinc-900',
-        attention ? 'border-amber-300 dark:border-amber-800' : 'border-zinc-200 dark:border-zinc-800',
-      )}
-    >
-      <div className="space-y-3 p-4 sm:p-5">
+    <article className="py-5">
+      <div className="space-y-2">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-base font-semibold break-words">
@@ -114,7 +104,7 @@ function ApplicationCard({ application }: { application: VendorApplicationView }
               </p>
             ) : null}
           </div>
-          {application.past ? null : <ApplicationBadge status={status} />}
+          {!application.past && !(status === 'pending' && needsAction(application)) && <ApplicationBadge status={status} />}
         </div>
 
         {season ? (
@@ -133,9 +123,7 @@ function ApplicationCard({ application }: { application: VendorApplicationView }
         {status === 'waitlisted' && !application.past ? (
           <p className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
             <ListOrdered aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <span>
-              You are number {application.waitlist?.place ?? 1} on the wait-list. Nothing to do: we email you the moment the market gives you a spot.
-            </span>
+            <span>Waitlist position {application.waitlist?.place ?? 1}. We’ll email you if a spot opens.</span>
           </p>
         ) : null}
         {status === 'waitlisted' && !application.past && application.decisionNote ? (
@@ -143,12 +131,15 @@ function ApplicationCard({ application }: { application: VendorApplicationView }
         ) : null}
 
         {application.reapply && market ? (
-          <div className="rounded-lg border border-green-200 bg-green-50 p-3 dark:border-green-900/60 dark:bg-green-950/30">
+          <div className="py-2">
             <p className="text-sm font-medium text-green-950 dark:text-green-100">The {application.reapply.seasonName} is open</p>
-            <p className="mt-0.5 mb-2 text-sm text-green-900 dark:text-green-200">
-              Apply again with one tap. Your answers and the documents that are still valid come along.
-            </p>
-            <ReapplyButton slug={market.slug} seasonId={application.reapply.seasonId} seasonName={application.reapply.seasonName} marketName={market.name} />
+            <p className="mt-0.5 mb-2 text-sm text-green-900 dark:text-green-200">Reuse your answers and valid documents.</p>
+            <ReapplyButton
+              slug={market.slug}
+              seasonId={application.reapply.seasonId}
+              seasonName={application.reapply.seasonName}
+              marketName={market.name}
+            />
           </div>
         ) : null}
 
@@ -182,23 +173,14 @@ function ApplicationCard({ application }: { application: VendorApplicationView }
           </dl>
         ) : null}
 
-        {status === 'pending' ? (
-          <p className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
-            <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <span>
-              {application.waitingOnProfile ? (
-                <>
-                  The market will see this once your profile is approved.{' '}
-                  <Link href="/vendor/profile" className={LINK}>
-                    Check your profile
-                  </Link>
-                </>
-              ) : application.decider === 'organizer' ? (
-                'The market’s organizer reviews this. We will email you when they decide.'
-              ) : (
-                'Farmer Markets reviews this because the market has no organizer here yet. We will email you when it is decided.'
-              )}
-            </span>
+        {status === 'pending' && !count && !application.past ? (
+          <p className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+            <Clock aria-hidden="true" className="size-4 shrink-0" />
+            {application.waitingOnProfile
+              ? 'Awaiting profile approval'
+              : application.decider === 'organizer'
+                ? 'Under market review'
+                : 'Under Farmer Markets review'}
           </p>
         ) : null}
 
@@ -224,24 +206,24 @@ function ApplicationCard({ application }: { application: VendorApplicationView }
       </div>
 
       {market ? (
-        <div className="flex flex-col-reverse gap-2 border-t border-zinc-200 bg-zinc-50/60 p-3 sm:flex-row sm:justify-end sm:px-5 dark:border-zinc-800 dark:bg-zinc-950/30">
+        <div className="mt-3 flex flex-wrap-reverse items-center gap-2 sm:flex-row-reverse sm:justify-end">
           {open ? <WithdrawButton applicationId={application.id} marketName={market.name} listed={status === 'approved'} /> : null}
-          {status === 'approved' && open && season?.status !== 'upcoming' ? (
-            <Link href="/vendor/market-days" className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full sm:h-9 sm:w-auto')}>
-              <CalendarCheck aria-hidden="true" />
-              Market days
-            </Link>
-          ) : null}
-          {status === 'approved' && open && season?.status !== 'upcoming' ? (
-            <Link href="/vendor/offerings" className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full sm:h-9 sm:w-auto')}>
-              <Carrot aria-hidden="true" />
-              Post this week
-            </Link>
-          ) : null}
           {application.past && application.reapply ? null : (
-            <Link href={applyHref!} className={cn(buttonVariants(), PRIMARY_SMALL)} aria-label={`${open ? 'Edit' : 'Apply again to'} ${market.name}`}>
+            <Link
+              href={open ? actionHref(application) : applyHref!}
+              className={cn(buttonVariants(), PRIMARY_SMALL)}
+              aria-label={`${count ? 'Answer questions for' : open ? 'Edit' : 'Apply again to'} ${market.name}`}
+            >
               {open ? <Pencil aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
-              {open ? (attention ? 'Add documents' : 'Edit') : 'Apply again'}
+              {open
+                ? count
+                  ? `Answer ${plural(count, 'question', 'questions')}`
+                  : missingCategory(application)
+                    ? 'Choose a product'
+                    : attention
+                      ? 'Add documents'
+                      : 'Edit application'
+                : 'Apply again'}
             </Link>
           )}
         </div>

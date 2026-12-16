@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 
 function Stat({ label, value, hint }: { label: string; value: number; hint: string }) {
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-3 shadow-xs sm:p-4 dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="border-t pt-4">
       <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{label}</p>
       <p className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900 tabular-nums dark:text-zinc-50">{value.toLocaleString('en-US')}</p>
       <p className="text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>
@@ -39,10 +39,10 @@ export default async function VendorFootprintPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Footprint">Your stall QR code, and how many shoppers scan it and follow you.</PageHeader>
+      <PageHeader title="Footprint"></PageHeader>
 
       {svg && url ? (
-        <section aria-labelledby="qr-heading" className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <section aria-labelledby="qr-heading" className="border-t pt-4">
           <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6">
             <div
               role="img"
@@ -56,7 +56,7 @@ export default async function VendorFootprintPage() {
                 Your stall QR code
               </h2>
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                Print it at least 2 inches wide and put it on your table. A scan opens your page, with what you are bringing and a Follow button.
+                Print at least 2 inches wide. Shoppers scan to follow you.
               </p>
               <p className="text-sm break-all text-zinc-500 dark:text-zinc-400">{url.replace(/^https?:\/\//, '')}</p>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -91,7 +91,7 @@ export default async function VendorFootprintPage() {
             <Stat label="Followers" value={footprint.totals.follows} hint={`${footprint.totals.follows30.toLocaleString('en-US')} new`} />
             <Stat label="All scans" value={footprint.totals.scans} hint="Since the start" />
           </div>
-          <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="border-t pt-4">
             <FootprintChart hours={footprint.hours} serverToday={new Date().toISOString().slice(0, 10)} />
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">

@@ -26,7 +26,7 @@ export function MarketQuestions({ slug, questions, edits, setSection, dirty, sen
 
   const contact = edits.contact ?? { websites: [], emails: [], phone_numbers: [], social_profiles: [] };
   return (
-    <section aria-labelledby="quick-details" className="rounded-xl border bg-white p-4 shadow-xs sm:p-5 dark:bg-zinc-900">
+    <section aria-labelledby="quick-details" className="border-t pt-5">
       <div className="flex flex-wrap items-center justify-between gap-x-2">
         <h2 id="quick-details" tabIndex={-1} className="outline-none text-lg font-semibold tracking-tight">Finish your listing</h2>
         {!dirty ? (

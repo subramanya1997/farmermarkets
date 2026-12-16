@@ -116,7 +116,7 @@ async function MarketClaim({ user, market }: { user: Organizer; market: Market }
         </Notice>
       ) : null}
 
-      <div className="rounded-lg border bg-white p-4 sm:p-5 dark:bg-zinc-900">
+      <div className="pt-1">
         <ClaimForm
           marketSlug={market.slug}
           marketId={market.id}

@@ -1,4 +1,6 @@
 import 'server-only';
+import { unreadMessageCount } from '@/lib/marketMessages';
+import { applicationHref, missingCategory, missingQuestions } from '@/lib/vendorDashboard';
 import { cache } from 'react';
 import { vendorOverview, type VendorApplicationView } from '@/lib/vendors';
 
@@ -7,6 +9,7 @@ import { vendorOverview, type VendorApplicationView } from '@/lib/vendors';
  * Markets count) and every page. Keyed on the session user object, which
  * `getSessionUser` already caches per request.
  */
+export const vendorUnread = cache(unreadMessageCount);
 export const cachedVendorOverview = cache(vendorOverview);
 
 /** Still open, and missing a required document or holding a turned down one. */
@@ -17,12 +20,11 @@ export function needsDocument(application: VendorApplicationView): boolean {
   return application.progress.missingRequired > 0 || application.progress.rejected > 0;
 }
 
-/**
- * Where "a market needs a document" should lead: straight to that market's
- * document list when there is only one, the markets page when there are several.
- */
-export function documentFixHref(applications: readonly VendorApplicationView[]): string {
-  const waiting = applications.filter(needsDocument);
-  const only = waiting.length === 1 ? waiting[0].market : null;
-  return only ? `/vendor/markets/apply?market=${only.slug}#documents` : '/vendor/markets';
+export function needsAction(application: VendorApplicationView) {
+  return needsDocument(application) || missingCategory(application) || missingQuestions(application) > 0;
+}
+
+export function actionHref(application: VendorApplicationView) {
+  const anchor = missingQuestions(application) ? '#questions' : missingCategory(application) ? '#category' : needsDocument(application) ? '#documents' : '';
+  return applicationHref(application) + anchor;
 }

@@ -22,10 +22,10 @@ export default async function VendorOfferingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="This week">Tell shoppers what you are bringing. It shows on your page and the market page until the day is over.</PageHeader>
+      <PageHeader title="This week">Posts appear on your page and the market page.</PageHeader>
 
       {desk.markets.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+        <p className="py-3 text-sm text-zinc-600 dark:text-zinc-400">
           Once a market approves you, you can post here.{' '}
           <Link href="/vendor/markets" className={LINK}>
             See your markets
@@ -45,7 +45,7 @@ export default async function VendorOfferingsPage() {
           <section
             key={market.id}
             aria-labelledby={`market-${market.id}`}
-            className="overflow-hidden rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-6 dark:border-zinc-800 dark:bg-zinc-900"
+            className="border-t pt-4"
           >
             <div className="mb-4">
               <h2 id={`market-${market.id}`} className="text-lg font-semibold tracking-tight break-words">

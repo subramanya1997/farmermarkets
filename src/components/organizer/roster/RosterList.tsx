@@ -24,7 +24,7 @@ export interface RosterRowView {
 const STATE_TEXT: Record<RosterStateView, string> = {
   invited: 'Invited',
   unsent: 'Not sent',
-  checking: 'Accepted, we are checking their page',
+  checking: 'Profile in review',
   ready: 'Accepted, ready to approve',
   approved: 'On your list',
   closed: 'Not on your list',
@@ -91,7 +91,7 @@ export function RosterList({ slug, rows, ready }: { slug: string; rows: RosterRo
         <p
           role={notice.tone === 'error' ? 'alert' : 'status'}
           className={cn(
-            'rounded-lg border px-4 py-3 text-sm',
+            'rounded-lg border py-3 text-sm',
             notice.tone === 'error'
               ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200'
               : 'border-green-200 bg-green-50 text-green-900 dark:border-green-900/60 dark:bg-green-950/40 dark:text-green-200',
@@ -101,15 +101,15 @@ export function RosterList({ slug, rows, ready }: { slug: string; rows: RosterRo
         </p>
       ) : null}
 
-      <div className="rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 id="roster-list" className="border-b border-zinc-200 px-4 py-3 text-sm font-semibold dark:border-zinc-800">
+      <div className="border-t">
+        <h2 id="roster-list" className="border-b border-zinc-200 py-3 text-sm font-semibold dark:border-zinc-800">
           Invited vendors ({rows.length})
         </h2>
         <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {rows.map((row) => (
-            <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+            <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
               <div className="min-w-0 flex-1 basis-48">
-                <p className="truncate text-sm font-medium">
+                <p className="break-words text-sm font-medium">
                   {row.applicationId && row.state !== 'checking' ? (
                     <Link href={`/dashboard/markets/${slug}/vendors/${row.applicationId}`} className="hover:underline">
                       {row.name || row.email}
@@ -118,8 +118,8 @@ export function RosterList({ slug, rows, ready }: { slug: string; rows: RosterRo
                     row.name || row.email
                   )}
                 </p>
-                <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{[row.name ? row.email : '', row.when].filter(Boolean).join(' · ')}</p>
-                <span className={cn('mt-1.5 inline-flex rounded-full border px-2 py-0.5 text-xs font-medium', STATE_TONE[row.state])}>{STATE_TEXT[row.state]}</span>
+                <p className="break-all text-xs text-zinc-500 dark:text-zinc-400">{[row.name ? row.email : '', row.when].filter(Boolean).join(' · ')}</p>
+                <span className={cn('mt-1.5 inline-flex rounded-full border px-2 py-0.5 text-xs font-medium', STATE_TONE[row.state])}>{row.state === 'checking' && !row.applicationId ? 'Waiting for application' : STATE_TEXT[row.state]}</span>
               </div>
               {row.state === 'invited' || row.state === 'unsent' ? (
                 <div className="flex gap-2">

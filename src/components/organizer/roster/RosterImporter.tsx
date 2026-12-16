@@ -128,7 +128,7 @@ export function RosterImporter({ slug, marketName, emailsLeftToday, existing }: 
     const duplicates = built.rows.length - candidates.length;
     const missingEmail = !mapping.includes('email');
     return (
-      <section aria-labelledby="roster-confirm" className="space-y-4 rounded-xl border bg-white p-4 shadow-xs dark:bg-zinc-900">
+      <section aria-labelledby="roster-confirm" className="space-y-4 border-t pt-4">
         <div className="flex items-center justify-between gap-2">
           <h2 id="roster-confirm" tabIndex={-1} ref={focusReview} className="font-semibold outline-none">Review invitations</h2>
           <Button type="button" variant="ghost" disabled={sending} className="h-11" onClick={() => {
@@ -248,7 +248,7 @@ export function RosterImporter({ slug, marketName, emailsLeftToday, existing }: 
   }
 
   return (
-    <section aria-labelledby="roster-paste" className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+    <section aria-labelledby="roster-paste" className="space-y-3 border-t pt-4">
       {done ? (
         <div role="status" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-950 dark:border-green-900/60 dark:bg-green-950/40 dark:text-green-100">
           <p className="flex items-start gap-2 font-medium">

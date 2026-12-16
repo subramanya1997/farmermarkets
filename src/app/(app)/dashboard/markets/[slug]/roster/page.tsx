@@ -32,7 +32,7 @@ export default async function RosterPage({ params }: { params: Promise<{ slug: s
       </header>
 
       {roster.invites.length > 0 ? (
-        <dl className="grid grid-cols-3 divide-x divide-zinc-200 rounded-xl border border-zinc-200 bg-white text-center shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+        <dl className="grid grid-cols-3 divide-x divide-zinc-200 border-y text-center dark:divide-zinc-800">
           {[
             ['Invited', roster.invites.length],
             ['Accepted', accepted],

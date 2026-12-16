@@ -6,21 +6,11 @@ import { Eye, Info } from 'lucide-react';
 import { submitVendorProfileAction } from '@/app/(app)/vendor/actions';
 import { PRODUCT_CODES, SOCIAL_PLATFORMS } from '@/lib/listingEdits';
 import { parseVendorProfile, type VendorPhoto, type VendorProfile } from '@/lib/vendorProfile';
-import { PRODUCT_LABELS, SOCIAL_LABELS } from '@/components/organizer/editor/labels';
-import {
-  AddButton,
-  ChipGroup,
-  Field,
-  FieldErrorsContext,
-  FieldGroup,
-  RemoveButton,
-  SectionCard,
-  SelectInput,
-  StringList,
-  TextArea,
-  TextInput,
-  optionsFrom,
-} from './fields';
+import { BusinessFields } from './BusinessFields';
+import { SectionCard as FormSection } from './fields';
+import { websiteWithProtocol } from '@/lib/marketOnboarding';
+import { SOCIAL_LABELS } from '@/components/organizer/editor/labels';
+import { AddButton, Field, FieldErrorsContext, FieldGroup, RemoveButton, SelectInput, StringList, TextArea, TextInput, optionsFrom } from './fields';
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 import { StickyBar, focusFirstInvalid, toErrorMap, type Notice } from './StickyBar';
 import { VendorPhotos } from './VendorPhotos';
@@ -66,7 +56,7 @@ function compact(form: ProfileForm): ProfileForm {
     name: form.name.trim(),
     items: form.items.map((item) => item.trim()).filter(Boolean),
     description: form.description.trim(),
-    website: form.website.trim(),
+    website: websiteWithProtocol(form.website),
     social_profiles: form.social_profiles.map((row) => ({ ...row, url: row.url.trim() })).filter((row) => row.url),
     phone: form.phone.trim(),
     email: form.email.trim(),
@@ -109,7 +99,9 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
     const check = parseVendorProfile(compact(form));
     // Photo errors come from the server only (an upload it does not recognise), so they stay until the photos change.
     const current: Record<string, string> = check.ok ? {} : toErrorMap(check.errors);
-    return Object.fromEntries(paths.filter((path) => path in current || /^photos\.\d+$/.test(path)).map((path) => [path, current[path] ?? submitted[path]]));
+    return Object.fromEntries(
+      paths.filter((path) => path in current || /^photos\.\d+$/.test(path)).map((path) => [path, current[path] ?? submitted[path]]),
+    );
   }, [submitted, form]);
 
   function update<K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) {
@@ -161,25 +153,33 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
       {/* Not a <form>: Enter in a field should never send the whole profile. */}
       <div ref={formRef} className="flex flex-col gap-4">
         <LeaveGuard when={dirty || uploading} />
-        <SectionCard title="Your business" description="What shoppers see first on your page and on every market you sell at.">
-          <Field label="Business name" path="name" hint="As it is on your sign or your stall banner.">
-            {(control) => (
-              <TextInput
-                {...control}
-                value={form.name}
-                maxLength={120}
-                autoComplete="organization"
-                placeholder="Green Gate Farm"
-                onChange={(event) => update('name', event.target.value)}
-              />
-            )}
-          </Field>
-
-          <FieldGroup legend="What you sell" hint="Pick all that fit. Shoppers filter by these." path="products">
-            <ChipGroup options={PRODUCT_CODES} labels={PRODUCT_LABELS} value={form.products} onChange={(next) => update('products', next)} />
-          </FieldGroup>
-
-          <FieldGroup legend="Specialties" hint="Specific things in your own words, like sourdough or heirloom tomatoes. Up to 20." path="items">
+        <FormSection title="Business">
+          <BusinessFields
+            name={form.name}
+            products={form.products}
+            onName={(value) => update('name', value)}
+            onProducts={(value) => update('products', value)}
+          />
+          <div id="about" className="scroll-mt-16">
+            <Field
+              label="About"
+              optional
+              path="description"
+              hint={<span aria-live="polite">{aboutLeft >= 0 ? `${aboutLeft} characters left.` : `${-aboutLeft} characters over the limit.`}</span>}
+            >
+              {(control) => (
+                <TextArea
+                  {...control}
+                  value={form.description}
+                  rows={6}
+                  maxLength={MAX_ABOUT}
+                  placeholder="We are a family farm in the hills outside town. We grow over 40 kinds of vegetables without sprays."
+                  onChange={(event) => update('description', event.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          <FieldGroup legend="Specialties" hint="Up to 20, like sourdough or heirloom tomatoes." path="items">
             <StringList
               values={form.items}
               onChange={(next) => update('items', next)}
@@ -190,31 +190,9 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
               inputProps={{ maxLength: 60, placeholder: 'Sourdough' }}
             />
           </FieldGroup>
+        </FormSection>
 
-          <Field
-            label="About"
-            optional
-            path="description"
-            hint={
-              <span aria-live="polite">
-                {aboutLeft >= 0 ? `${aboutLeft} characters left.` : `${-aboutLeft} characters over the limit.`} How you started, how you grow or make things.
-              </span>
-            }
-          >
-            {(control) => (
-              <TextArea
-                {...control}
-                value={form.description}
-                rows={6}
-                maxLength={MAX_ABOUT}
-                placeholder="We are a family farm in the hills outside town. We grow over 40 kinds of vegetables without sprays."
-                onChange={(event) => update('description', event.target.value)}
-              />
-            )}
-          </Field>
-        </SectionCard>
-
-        <SectionCard title="Photos" description="Up to 7 photos. Use the arrows to choose the cover.">
+        <FormSection id="photos" title="Photos" description="Up to 7 photos. Use the arrows to choose the cover.">
           <VendorPhotos
             photos={form.photos}
             onChange={(change) => {
@@ -228,9 +206,9 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
             maxBytes={limits.maxPhotoBytes}
             contentTypes={limits.photoTypes}
           />
-        </SectionCard>
+        </FormSection>
 
-        <SectionCard title="Links and contact" description="How shoppers and markets can find you elsewhere.">
+        <FormSection id="contact" title="Links and contact">
           <Field label="Website" optional path="website">
             {(control) => (
               <TextInput
@@ -268,7 +246,11 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
                         />
                       )}
                     </Field>
-                    <Field label={<span className="sr-only">{`${SOCIAL_LABELS[row.platform]} link`}</span>} className="gap-0" path={`social_profiles.${index}.url`}>
+                    <Field
+                      label={<span className="sr-only">{`${SOCIAL_LABELS[row.platform]} link`}</span>}
+                      className="gap-0"
+                      path={`social_profiles.${index}.url`}
+                    >
                       {(control) => (
                         <TextInput
                           {...control}
@@ -289,7 +271,12 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
                   </div>
                   <RemoveButton
                     label={`Remove ${SOCIAL_LABELS[row.platform]} profile`}
-                    onClick={() => update('social_profiles', form.social_profiles.filter((_, i) => i !== index))}
+                    onClick={() =>
+                      update(
+                        'social_profiles',
+                        form.social_profiles.filter((_, i) => i !== index),
+                      )
+                    }
                   />
                 </li>
               ))}
@@ -345,7 +332,7 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
               )}
             </Field>
           </div>
-        </SectionCard>
+        </FormSection>
 
         <p className="flex items-start gap-2 px-1 text-sm text-zinc-600 dark:text-zinc-400">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-400" />
@@ -356,7 +343,7 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
 
         <StickyBar
           notice={notice}
-          idle={uploading ? 'Waiting for photos to finish uploading.' : dirty ? 'You have changes that are not sent yet.' : canSend ? 'Ready to send when you are.' : 'No changes yet.'}
+          idle={uploading ? 'Waiting for photos to finish uploading.' : 'We review changes before publishing.'}
           label="Send for review"
           busyLabel="Sending"
           busy={sending}

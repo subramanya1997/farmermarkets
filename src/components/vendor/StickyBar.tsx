@@ -32,8 +32,9 @@ export function StickyBar({
   onSubmit: () => void;
   icon?: ReactNode;
 }) {
+  if (disabled && !notice && !busy) return null;
   return (
-    <div className="sticky bottom-0 z-30 -mx-4 mt-6 border-t border-zinc-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur supports-[backdrop-filter]:bg-white/80 sm:mx-0 sm:rounded-xl sm:border sm:px-4 sm:shadow-sm dark:border-zinc-800 dark:bg-zinc-900/95 dark:supports-[backdrop-filter]:bg-zinc-900/80">
+    <div className="sticky bottom-0 z-30 mt-2 border-t bg-white py-3 dark:bg-zinc-900">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div aria-live="polite" className="min-h-5 min-w-0 text-sm">
           {notice ? (
@@ -57,15 +58,17 @@ export function StickyBar({
             <p className="text-zinc-600 dark:text-zinc-400">{idle}</p>
           )}
         </div>
-        <Button
-          type="button"
-          onClick={onSubmit}
-          disabled={busy || disabled}
-          className="h-12 w-full shrink-0 bg-green-700 px-6 text-base text-white hover:bg-green-800 sm:h-11 sm:w-auto sm:text-sm dark:bg-green-700 dark:hover:bg-green-600"
-        >
-          {busy ? <Loader2 aria-hidden="true" className="animate-spin" /> : (icon ?? <Send aria-hidden="true" />)}
-          {busy ? busyLabel : label}
-        </Button>
+        {disabled && !busy ? null : (
+          <Button
+            type="button"
+            onClick={onSubmit}
+            disabled={busy || disabled}
+            className="h-12 w-full shrink-0 bg-green-700 px-6 text-base text-white hover:bg-green-800 sm:h-11 sm:w-auto sm:text-sm dark:bg-green-700 dark:hover:bg-green-600"
+          >
+            {busy ? <Loader2 aria-hidden="true" className="animate-spin" /> : (icon ?? <Send aria-hidden="true" />)}
+            {busy ? busyLabel : label}
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -76,6 +79,7 @@ export function focusFirstInvalid(root?: HTMLElement | null) {
   requestAnimationFrame(() => {
     const target = (root ?? document).querySelector<HTMLElement>('[aria-invalid="true"], [data-field-error]');
     if (!target) return;
+    target.closest('details')?.setAttribute('open', '');
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.focus({ preventScroll: true });
   });

@@ -4,7 +4,6 @@ import { ArrowUpRight } from 'lucide-react';
 import { requireOrganizer } from '@/lib/organizer';
 import { MAX_VENDOR_PHOTOS, MAX_VENDOR_PHOTO_BYTES, VENDOR_PHOTO_CONTENT_TYPES } from '@/lib/vendorProfile';
 import type { VendorOverview } from '@/lib/vendors';
-import { PageHeader } from '@/components/dashboard/DocBits';
 import { Callout, LINK, NoteFrom } from '@/components/vendor/bits';
 import { ProfileEditor } from '@/components/vendor/ProfileEditor';
 import { cachedVendorOverview } from '../_lib/overview';
@@ -22,7 +21,12 @@ export default async function VendorProfilePage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title="Profile">Your public page. Markets you are listed at link to it.</PageHeader>
+      <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
+      <nav aria-label="Profile sections" className="flex gap-5 text-sm">
+        <a href="#about" className={LINK}>About</a>
+        <a href="#photos" className={LINK}>Photos</a>
+        <a href="#contact" className={LINK}>Contact</a>
+      </nav>
       <ProfileState overview={overview} />
       <ProfileEditor
         initial={overview.draft}
@@ -57,13 +61,13 @@ function ProfileState({ overview }: { overview: VendorOverview }) {
     case 'none':
       return (
         <Callout title="Tell shoppers who you are">
-          Fill in what you can and send it. We check every new profile before it goes live, usually within two business days.
+          We review new profiles before they go live.
         </Callout>
       );
     case 'draft':
       return (
         <Callout title="Not sent yet">
-          Check the details below, then send it for review. Nothing is public until we approve it.
+          Submit for review when you’re ready.
         </Callout>
       );
     case 'pending':
@@ -73,18 +77,18 @@ function ProfileState({ overview }: { overview: VendorOverview }) {
         </Callout>
       ) : (
         <Callout tone="waiting" title="Waiting for review">
-          We will email you once it is live. You can keep editing; sending again replaces what is waiting.
+          New edits replace the version in review.
         </Callout>
       );
     case 'approved':
       return (
         <Callout tone="success" title="Your profile is live">
-          Changes you send are checked before they replace what is live. {publicPath ? <PublicLink href={publicPath} /> : null}
+          {publicPath ? <PublicLink href={publicPath} /> : null}
         </Callout>
       );
     case 'rejected':
       return (
-        <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+        <div className="space-y-2 border-l-2 border-amber-500 pl-3 text-sm text-amber-950 dark:text-amber-100">
           <p className="font-medium">{live ? 'Your last changes were not approved' : 'Your profile needs a fix before it can go live'}</p>
           {reviewNote ? <NoteFrom who="Note from our team">{reviewNote}</NoteFrom> : <p>Check the details below and send it again.</p>}
           {live ? <p>Your live page is unchanged. {publicPath ? <PublicLink href={publicPath} /> : null}</p> : null}

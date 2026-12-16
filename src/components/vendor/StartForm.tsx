@@ -6,8 +6,8 @@ import { MapPin } from 'lucide-react';
 import { startVendorAction } from '@/app/(app)/vendor/actions';
 import { PRODUCT_CODES } from '@/lib/listingEdits';
 import { MAX_START_MARKETS, vendorStartSchema } from '@/lib/vendorProfile';
-import { PRODUCT_LABELS } from '@/components/organizer/editor/labels';
-import { ChipGroup, Field, FieldErrorsContext, FieldGroup, RemoveButton, TextInput } from './fields';
+import { BusinessFields } from './BusinessFields';
+import { FieldErrorsContext, RemoveButton } from './fields';
 import { MarketPicker } from './MarketPicker';
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 import { StickyBar, focusFirstInvalid, toErrorMap, type Notice } from './StickyBar';
@@ -43,6 +43,7 @@ export function StartForm({
   const rootRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState(initialName);
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [showSearch, setShowSearch] = useState(false);
   const [markets, setMarkets] = useState<StartMarket[]>(initialMarkets);
   const [submitted, setSubmitted] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<Notice>(null);
@@ -85,7 +86,7 @@ export function StartForm({
         if (result.ok) {
           setDone(true);
           setNotice({ tone: 'success', text: result.message ?? 'Sent for review.' });
-          // The home page swaps this form for the steps. Markets that could not be added go
+          // Home replaces this form with the current tasks. Markets that could not be added go
           // along in the address so it can name them; this message goes away with the form.
           const skipped = result.skippedSlugs ?? [];
           router.replace(skipped.length ? `/vendor?picked=${skipped.map(encodeURIComponent).join(',')}` : '/vendor');
@@ -108,40 +109,33 @@ export function StartForm({
       {/* Not a <form>: Enter in the market search should never send everything. */}
       <div ref={rootRef} className="flex flex-col gap-4">
         <LeaveGuard when={touched && !done} />
-        <section className="flex flex-col gap-6 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <Field label="Business name" path="name">
-            {(control) => (
-              <TextInput
-                {...control}
-                value={name}
-                maxLength={120}
-                autoComplete="organization"
-                enterKeyHint="next"
-                placeholder="Green Gate Farm"
-                onChange={(event) => {
-                  setName(event.target.value);
-                  setNotice(null);
-                }}
-              />
-            )}
-          </Field>
+        <section className="flex flex-col gap-3">
+          <BusinessFields
+            name={name}
+            products={products}
+            onName={(value) => {
+              setName(value);
+              setNotice(null);
+            }}
+            onProducts={(value) => {
+              setProducts(value);
+              setNotice(null);
+            }}
+          />
 
-          <FieldGroup legend="What you sell" path="products">
-            <ChipGroup
-              options={PRODUCT_CODES}
-              labels={PRODUCT_LABELS}
-              value={products}
-              onChange={(next) => {
-                setProducts(next);
-                setNotice(null);
-              }}
-            />
-          </FieldGroup>
-
-          <div className="flex flex-col gap-2">
-            <h2 className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-              Markets you sell at <span className="font-normal text-zinc-500 dark:text-zinc-400">(optional)</span>
-            </h2>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <h2 className="font-medium">{markets.length ? 'Applying to' : 'Apply to markets (optional)'}</h2>
+              {room > 0 && markets.length > 0 && !showSearch && (
+                <button
+                  type="button"
+                  className="min-h-10 font-medium text-green-800 hover:underline dark:text-green-300"
+                  onClick={() => setShowSearch(true)}
+                >
+                  + Add market
+                </button>
+              )}
+            </div>
             {markets.length > 0 ? (
               <ul className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
                 {markets.map((market) => (
@@ -155,32 +149,34 @@ export function StartForm({
                         </span>
                       ) : null}
                     </span>
-                    <RemoveButton label={`Remove ${market.name}`} onClick={() => setMarkets((all) => all.filter((other) => other.slug !== market.slug))} />
+                    <RemoveButton
+                      label={`Remove ${market.name}`}
+                      onClick={() => setMarkets((all) => all.filter((other) => other.slug !== market.slug))}
+                    />
                   </li>
                 ))}
               </ul>
             ) : null}
-            {room > 0 ? (
+            {room > 0 && (!markets.length || showSearch) ? (
               <MarketPicker
-                label="Markets you sell at"
+                label="Apply to markets"
                 hideLabel
                 appliedSlugs={appliedSlugs}
                 pickedSlugs={markets.map((market) => market.slug)}
                 onPick={(market) => {
+                  setShowSearch(false);
                   setMarkets((all) => (all.some((other) => other.slug === market.slug) ? all : [...all, market]));
                   setNotice(null);
                 }}
               />
-            ) : (
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">That is plenty to start with. You can add more markets later.</p>
-            )}
+            ) : null}
           </div>
         </section>
 
         <StickyBar
           notice={notice}
-          idle="A person checks every new page. Photos and the rest can wait."
-          label="Send for review"
+          idle={markets.length ? 'Markets see your application after profile approval.' : 'We review your profile before it goes live.'}
+          label={markets.length ? `Apply to ${markets.length} ${markets.length === 1 ? 'market' : 'markets'}` : 'Submit profile'}
           busyLabel="Sending"
           busy={sending}
           disabled={done}

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { setVendorAttendanceAction } from '@/app/(app)/vendor/market-days/actions';
 import type { VendorMarketDay, VendorMarketDays as MarketDays } from '@/lib/stalls';
 import { cn } from '@/lib/utils';
-import { CARD, GREEN_BUTTON, dayLabel, featureWords, longDay } from './bits';
+import { GREEN_BUTTON, dayLabel, featureWords, longDay } from './bits';
 
 type Said = VendorMarketDay['said'];
 
@@ -20,8 +20,8 @@ type Said = VendorMarketDay['said'];
 export function VendorMarketDays({ entry, vendorName }: { entry: MarketDays; vendorName: string }) {
   const where = [entry.market.city, entry.market.state].filter(Boolean).join(', ');
   return (
-    <section aria-label={entry.market.name} className={cn(CARD, 'overflow-hidden')}>
-      <header className="p-4 sm:p-5">
+    <section aria-label={entry.market.name} className="border-t">
+      <header className="py-3">
         <h2 className="text-base font-semibold break-words">{entry.market.name}</h2>
         {where ? (
           <p className="mt-0.5 flex items-center gap-1 text-sm text-zinc-500 dark:text-zinc-400">
@@ -31,7 +31,7 @@ export function VendorMarketDays({ entry, vendorName }: { entry: MarketDays; ven
         ) : null}
       </header>
       {entry.days.length === 0 ? (
-        <p className="border-t border-zinc-200 px-4 py-4 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">No market days in the next few weeks.</p>
+        <p className="border-t border-zinc-200 py-4 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">No market days in the next few weeks.</p>
       ) : (
         <ul className="divide-y divide-zinc-200 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {entry.days.map((day) => (
@@ -53,11 +53,13 @@ function DayRow({ day, entry, vendorName }: { day: VendorMarketDay; entry: Marke
   const coming = said ? said === 'coming' : day.usual;
 
   function save(next: Said, nextNote: string) {
+    if (pending) return;
     const previous = said;
     setSaid(next);
     setError(null);
     startTransition(async () => {
-      const result = await setVendorAttendanceAction({ marketId: entry.market.id, day: day.day, said: next, note: nextNote });
+      const result = await setVendorAttendanceAction({ marketId: entry.market.id, day: day.day, said: next, note: nextNote })
+        .catch(() => ({ ok: false as const, error: 'Could not save attendance. Try again.' }));
       if (result.ok) setSavedNote(next === 'not_coming' ? nextNote.trim() : '');
       else {
         setSaid(previous);
@@ -87,18 +89,19 @@ function DayRow({ day, entry, vendorName }: { day: VendorMarketDay; entry: Marke
   const stallLine = day.stall ? [`Row ${day.stall.rowName}`, day.stall.size, featureWords(day.stall.features), day.stall.note].filter(Boolean).join(' · ') : null;
 
   return (
-    <li className="flex flex-col gap-3 p-4 sm:p-5">
+    <li className="flex flex-col gap-3 py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="text-sm font-semibold">{dayLabel(day.day)}</p>
         <p className="flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
           {pending ? <Loader2 aria-hidden="true" className="size-3.5 animate-spin" /> : null}
-          {said ? (said === 'coming' ? 'You confirmed' : 'You called off') : day.usual ? 'Expected, as on your application' : 'Not one of your usual days'}
+          {said ? (said === 'coming' ? 'Confirmed' : 'Called off') : day.usual ? 'Scheduled' : 'Off schedule'}
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-2" role="group" aria-label={`Are you coming on ${dayLabel(day.day)}?`}>
         <Button
           type="button"
+          disabled={pending}
           aria-pressed={coming}
           onClick={() => save('coming', '')}
           className={cn('h-12 text-base sm:h-10 sm:text-sm', coming ? GREEN_BUTTON : 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300')}
@@ -108,6 +111,7 @@ function DayRow({ day, entry, vendorName }: { day: VendorMarketDay; entry: Marke
         </Button>
         <Button
           type="button"
+          disabled={pending}
           aria-pressed={!coming}
           onClick={() => save('not_coming', note)}
           className={cn(
@@ -155,7 +159,7 @@ function DayRow({ day, entry, vendorName }: { day: VendorMarketDay; entry: Marke
 
       {coming ? (
         day.stall ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-green-50 px-3 py-2.5 dark:bg-green-950/30">
+          <div className="flex flex-wrap items-center gap-3 py-1">
             <Tent aria-hidden="true" className="size-5 shrink-0 text-green-700 dark:text-green-400" />
             <div className="min-w-0 flex-1 basis-40">
               <p className="text-sm font-semibold text-green-950 dark:text-green-100">Your stall: {day.stall.label}</p>
@@ -178,11 +182,9 @@ function DayRow({ day, entry, vendorName }: { day: VendorMarketDay; entry: Marke
               </p>
             ) : null}
           </div>
-        ) : (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {entry.hasLayout ? 'The market has not given you a stall for this day yet.' : 'This market has not set up its stall map yet. Your stall shows here once it does.'}
-          </p>
-        )
+        ) : entry.hasLayout ? (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">No stall assigned yet</p>
+        ) : null
       ) : null}
     </li>
   );

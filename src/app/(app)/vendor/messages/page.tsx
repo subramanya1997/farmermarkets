@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ChevronRight, Mail } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { requireOrganizer } from '@/lib/organizer';
 import { vendorInbox } from '@/lib/marketMessages';
 import { TimeAgo } from '@/components/admin/bits';
 import { PageHeader } from '@/components/dashboard/DocBits';
-import { CARD, MessagesEmpty } from '@/components/organizer/messages/bits';
 import { MarketEmailSwitch } from '@/components/vendor/messages/MarketEmailSwitch';
 import { cn } from '@/lib/utils';
 
@@ -22,14 +21,11 @@ export default async function VendorMessagesPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Messages">What your markets have sent you. Everything is here, even if an email went missing.</PageHeader>
-
+      <PageHeader title="Messages" />
       {inbox.messages.length === 0 ? (
-        <MessagesEmpty icon={<Mail aria-hidden="true" className="size-6" />} title="No messages yet">
-          When a market you applied to sends its vendors a note, like a weather closure or a reminder, it shows up here and in your email.
-        </MessagesEmpty>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">No messages from your markets yet.</p>
       ) : (
-        <ul className={cn(CARD, 'divide-y divide-zinc-200 overflow-hidden dark:divide-zinc-800')}>
+        <ul className={cn('border-y divide-y divide-zinc-200 overflow-hidden dark:divide-zinc-800')}>
           {inbox.messages.map((message) => (
             <li key={message.id}>
               <Link
@@ -65,10 +61,10 @@ export default async function VendorMessagesPage() {
               Email me too
             </h2>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Switch a market off and it stops emailing you, closure notices included. Its messages still show up here.
+              Turning email off also stops closure alerts. Messages stay here.
             </p>
           </div>
-          <div className={cn(CARD, 'divide-y divide-zinc-200 dark:divide-zinc-800')}>
+          <div className={cn('border-y divide-y divide-zinc-200 dark:divide-zinc-800')}>
             {inbox.markets.map((market) => (
               <MarketEmailSwitch key={market.id} marketId={market.id} marketName={market.name} emailOn={market.emailOn} />
             ))}

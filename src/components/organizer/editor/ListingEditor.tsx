@@ -484,7 +484,7 @@ function SubmitBar({
   hasPending: boolean;
   sending: boolean;
   notice: Notice;
-  /** Nothing to send or say: hidden on phones. */
+  /** Hide the footer when there are no changes or notices. */
   quiet: boolean;
   onSubmit: () => void;
 }) {
@@ -496,8 +496,10 @@ function SubmitBar({
         ? config.pendingNote
         : 'No changes yet.';
 
+  if (quiet && !sending) return null;
+
   return (
-    <div className={cn(quiet && 'hidden sm:block', 'sticky bottom-0 z-30 -mx-4 mt-6 border-t border-zinc-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur supports-[backdrop-filter]:bg-white/80 sm:mx-0 sm:rounded-xl sm:border sm:px-4 sm:shadow-sm dark:border-zinc-800 dark:bg-zinc-900/95 dark:supports-[backdrop-filter]:bg-zinc-900/80')}>
+    <div className="sticky bottom-0 z-30 mt-6 border-t bg-white py-3 dark:bg-zinc-900">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div aria-live="polite" className="min-h-5 text-sm">
           {notice ? (

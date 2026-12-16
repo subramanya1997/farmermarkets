@@ -21,6 +21,9 @@ export async function setVendorAttendanceAction(input: {
     said: input?.said ?? null,
     note: typeof input?.note === 'string' ? input.note : undefined,
   });
-  if (result.ok) revalidatePath('/vendor/market-days');
+  if (result.ok) {
+    revalidatePath('/vendor/market-days');
+    revalidatePath('/vendor');
+  }
   return result;
 }

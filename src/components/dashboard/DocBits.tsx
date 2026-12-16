@@ -42,7 +42,7 @@ export function Code({ children }: { children: ReactNode }) {
 
 /**
  * One settings group, laid out the way Linear and Vercel do it: the title and
- * a line of context on the left, the controls in a card on the right. Stacks
+ * a line of context on the left, the controls on the right. Stacks
  * on phones. Put several inside `SettingsSections`.
  */
 export function SettingsSection({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
@@ -52,7 +52,7 @@ export function SettingsSection({ title, description, children }: { title: strin
         <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">{title}</h2>
         {description ? <p className="mt-1 text-sm leading-6 text-zinc-500 dark:text-zinc-400">{description}</p> : null}
       </div>
-      <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="min-w-0">
         {children}
       </div>
     </section>

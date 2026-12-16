@@ -1,4 +1,5 @@
 import 'server-only';
+import { listedNow } from '@/lib/vendorDashboard';
 import { cache } from 'react';
 import type { SessionUser } from '@/lib/organizer';
 import { getMarketsByIds } from '@/lib/organizer';
@@ -51,7 +52,7 @@ export interface VendorSalesDesk {
 export const vendorSalesDesk = cache(async (user: SessionUser): Promise<VendorSalesDesk> => {
   const today = usToday();
   const [overview, reports] = await Promise.all([cachedVendorOverview(user), ownSalesReports(user)]);
-  const listed = overview.applications.filter((application) => application.market && application.status === 'approved');
+  const listed = overview.applications.filter(listedNow);
   const listedIds = new Set(listed.map((application) => application.market!.id));
   const pastIds = [...new Set(reports.map((row) => row.marketId))].filter((id) => !listedIds.has(id));
   const [settings, pastMarkets] = await Promise.all([salesSettingsFor([...listedIds]), getMarketsByIds(pastIds)]);
