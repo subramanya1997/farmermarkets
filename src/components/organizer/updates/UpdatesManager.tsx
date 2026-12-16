@@ -81,6 +81,34 @@ function when(update: DashboardMarketUpdate): string {
  * The page body
  * ------------------------------------------------------------------ */
 
+/** Share the same date validation, permissions and success feedback as the full updates page. */
+export function QuickUpdate({ slug, name, maxLength }: { slug: string; name: string; maxLength: number }) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="outline" className="h-11 px-3">
+          <Megaphone aria-hidden="true" /> Post update
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Post a shopper update</DialogTitle>
+          <DialogDescription>
+            This appears on the public page for {name} on the dates you choose. Vendors will not receive an email.
+          </DialogDescription>
+        </DialogHeader>
+        <UpdateForm
+          maxLength={maxLength}
+          submitLabel="Post update"
+          busyLabel="Posting"
+          resetOnSuccess
+          onSubmit={(input) => postMarketUpdateAction(slug, input)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function UpdatesManager({
   slug,
   updates,

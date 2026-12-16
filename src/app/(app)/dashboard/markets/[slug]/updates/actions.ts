@@ -18,6 +18,7 @@ async function context(slug: string) {
 }
 
 function refresh(slug: string) {
+  revalidatePath('/dashboard');
   revalidatePath(`/dashboard/markets/${slug}`, 'layout');
 }
 

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, ChevronRight, Copy, Images, ListChecks, Upload, UserPlus, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, Images, ListChecks, Upload, UserPlus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { dismissSetupAction, markSetupStepAction } from '@/app/(app)/dashboard/setupActions';
@@ -32,6 +32,7 @@ export function SetupChecklist({
 }) {
   const router = useRouter();
   const [local, setLocal] = useState<Partial<Record<StepKey, boolean>>>({});
+  const [expanded, setExpanded] = useState(!steps.some((step) => step.key === 'vendors' && step.done));
   const [hidden, setHidden] = useState(false);
   const [copied, setCopied] = useState(false);
   const [, startTransition] = useTransition();
@@ -119,30 +120,18 @@ export function SetupChecklist({
 
   return (
     <section aria-label={`Get set up: ${marketName}`} className="border-t">
-      <div className="flex items-center justify-between gap-3 px-4 pt-3 sm:px-5">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold">Get set up</h3>
-          <div className="mt-1.5 flex items-center gap-2">
-            <div
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={steps.length}
-              aria-valuenow={done}
-              aria-label="Setup progress"
-              className="h-1.5 w-full max-w-40 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
-            >
-              <div className="h-full rounded-full bg-green-600 transition-[width]" style={{ width: `${(done / steps.length) * 100}%` }} />
-            </div>
-            <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
-              {done} of {steps.length} done
-            </span>
-          </div>
-        </div>
+      <div className="flex items-center justify-between gap-3 px-4 py-1 sm:px-5">
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm font-medium">
+          <ChevronDown aria-hidden="true" className={cn('size-4', expanded && 'rotate-180')} />
+          Finish setup
+          <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">{done} of {steps.length} done</span>
+        </button>
         <Button type="button" variant="ghost" size="icon" onClick={dismiss} aria-label="Hide the setup list" className="size-11 shrink-0 text-zinc-500 sm:size-8">
           <X aria-hidden="true" />
         </Button>
       </div>
-      <ul className="mt-2 divide-y">
+      <ul hidden={!expanded} className="divide-y">
         {steps.map((step) => {
           const item = content[step.key];
           const finished = isDone(step);

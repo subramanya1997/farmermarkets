@@ -1,20 +1,29 @@
 import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock, Eye, Images, MapPin, MessageSquareWarning, Pencil, Plus, ShieldCheck, Stamp, Users } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, ChevronRight, Clock, Images, Mail, MapPin, MessageSquareWarning, Pencil, ShieldCheck, Users, LayoutGrid, ClipboardCheck } from 'lucide-react';
 import {
   VISITS_WINDOW_DAYS,
   claimsForUser,
   getMarketsByIds,
+  getPublishedMarket,
   isAdmin,
   organizerPreviewMarket,
   requireOrganizer,
 } from '@/lib/organizer';
+import { listingEditsFromMarket } from '@/lib/organizerOverlay';
+import { marketScheduleLabels } from '@/lib/seo';
+import { getShopperUpdates } from '@/lib/marketUpdatesLayer';
+import { MAX_OPEN_UPDATES, MAX_UPDATE_LENGTH } from '@/lib/marketUpdateRules';
+import { marketDaysFor } from './_lib/marketDays';
+import type { DayTotals } from '@/lib/dashboardDay';
+import { usToday } from '@/lib/offeringDays';
+import { QuickUpdate } from '@/components/organizer/updates/UpdatesManager';
+import { MarketDay } from '@/components/organizer/dashboard/MarketDay';
 import { SECTION_LABELS } from '@/lib/listingEdits';
 import { getVendorForUser } from '@/lib/vendors';
 import { buttonVariants } from '@/components/ui/button';
-import { Panel } from '@/components/admin/bits';
+import { Panel, TimeAgo } from '@/components/admin/bits';
 import { StatusBadge } from '@/components/organizer/dashboard/StatusBadge';
 import { ClaimSearch } from '@/components/organizer/dashboard/ClaimSearch';
 import { cn } from '@/lib/utils';
@@ -81,20 +90,36 @@ export default async function DashboardPage() {
 
   const name = firstName(user.name);
   const hasMarkets = summaries.length > 0;
+  // Keep the sidebar alphabetical and surface markets with decisions first here.
+  const orderedMarkets = summaries.slice().sort((a, b) => Number(b.vendorsWaiting > 0) - Number(a.vendorsWaiting > 0));
   const teamIds = summaries.filter((summary) => !summary.awaitingClaim).map((summary) => summary.market.id);
-  const [setup, settings] = await Promise.all([preview ? new Map<string, SetupState>() : setupChecklists(summaries), marketSettingsMap(teamIds)]);
+  const [setup, settings, days] = await Promise.all([
+    preview ? new Map<string, SetupState>() : setupChecklists(summaries),
+    marketSettingsMap(teamIds),
+    marketDaysFor(summaries),
+  ]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{name ? `Hi, ${name}` : 'Welcome'}</h1>
-        {hasMarkets ? (
-          <Link href="/dashboard/claim" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-11 sm:h-9')}>
-            <Plus aria-hidden="true" />
-            Claim another market
-          </Link>
-        ) : null}
-      </div>
+      <h1 className={cn('text-2xl font-semibold tracking-tight', summaries.length === 1 && 'sr-only')}>
+        {hasMarkets ? 'Your markets' : name ? `Hi, ${name}` : 'Welcome'}
+      </h1>
+      {hasMarkets ? (
+        <ul className="space-y-4">
+          {orderedMarkets.map((summary) => (
+            <li key={summary.market.id}>
+              <MarketCard
+                summary={summary}
+                days={days.get(summary.market.id)}
+                setup={setup.get(summary.market.id) ?? null}
+                direct={!summary.awaitingClaim && summary.role !== 'helper' && !isAdmin(user) && !settings.get(summary.market.id)?.reviewRequired}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : teamInvites.length > 0 ? null : (
+        <GettingStarted />
+      )}
 
       {teamInvites.length > 0 ? (
         <Panel title={teamInvites.length === 1 ? 'You are invited' : 'Your invitations'}>
@@ -115,22 +140,6 @@ export default async function DashboardPage() {
           </ul>
         </Panel>
       ) : null}
-
-      {hasMarkets ? (
-        <ul className="space-y-4">
-          {summaries.map((summary) => (
-            <li key={summary.market.id}>
-              <MarketCard
-                summary={summary}
-                setup={setup.get(summary.market.id) ?? null}
-                direct={!summary.awaitingClaim && summary.role !== 'helper' && !isAdmin(user) && !settings.get(summary.market.id)?.reviewRequired}
-              />
-            </li>
-          ))}
-        </ul>
-      ) : teamInvites.length > 0 ? null : (
-        <GettingStarted />
-      )}
 
       {claims.length > 0 ? (
         <Panel title="Your claims">
@@ -201,70 +210,42 @@ export default async function DashboardPage() {
   );
 }
 
-interface Todo {
-  href: string;
-  icon: ReactNode;
-  title: string;
-  detail: string;
-  /** Someone is waiting on this one, so it leads the list in amber. */
-  urgent?: boolean;
-}
+const ACTION = cn(buttonVariants({ variant: 'outline' }), 'h-11 px-3');
+const TEXT_ACTION = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-green-700 hover:underline dark:text-green-400';
 
-/** What is left to do for one market, most pressing first. Empty once it is all set up. */
-function todosFor(summary: OrganizerHomeMarket, hasSetup: boolean): Todo[] {
-  const { market, pending, lastRejected, photos, awaitingClaim, vendorsWaiting, hasChecklist } = summary;
-  const base = `/dashboard/markets/${market.slug}`;
-  const todos: Todo[] = [];
-  // A helper has nothing to act on here.
-  if (summary.role === 'helper') return todos;
-  if (vendorsWaiting > 0) {
-    todos.push({
-      href: `${base}/vendors`,
-      icon: <Users />,
-      title: vendorsWaiting === 1 ? 'Review 1 vendor application' : `Review ${vendorsWaiting} vendor applications`,
-      detail: 'Vendors are waiting to hear from you.',
-      urgent: true,
-    });
-  }
-  if (!pending && lastRejected) {
-    todos.push({
-      href: base,
-      icon: <MessageSquareWarning />,
-      title: 'Fix the last update and send it again',
-      detail: 'It was not approved. The note above says why.',
-      urgent: true,
-    });
-  }
-  // The setup list already has this step.
-  if (photos.live + photos.waiting === 0 && !hasSetup) {
-    todos.push({ href: `${base}#photos`, icon: <Images />, title: 'Add photos', detail: 'Listings with photos get more visits.' });
-  }
-  if (!awaitingClaim && !hasChecklist) {
-    todos.push({
-      href: `${base}/vendors?tab=checklist`,
-      icon: <ClipboardList />,
-      title: 'Take vendor applications',
-      detail: 'List the documents you need, then share your apply link.',
-    });
-  }
-  return todos;
-}
-
-function MarketCard({ summary, setup, direct }: { summary: OrganizerHomeMarket; setup: SetupState | null; direct: boolean }) {
-  const { market, recentVisits, pending, lastApprovedAt, lastRejected, photos, awaitingClaim, role } = summary;
+async function MarketCard({ summary, setup, direct, days }: {
+  summary: OrganizerHomeMarket;
+  setup: SetupState | null;
+  direct: boolean;
+  days?: Record<string, DayTotals>;
+}) {
+  const { recentVisits, pending, lastApprovedAt, lastRejected, photos, awaitingClaim, role, firstApplication, vendorsWaiting } = summary;
   const helper = role === 'helper';
-  const todos = todosFor(summary, Boolean(setup));
+  const manage = !awaitingClaim && !helper;
+  // Use the same published hours, vendors and shopper notes as the public page.
+  // These layers share request-scoped reads across all markets on the account.
+  const [published, updates] = await Promise.all([
+    getPublishedMarket(summary.market.slug),
+    manage ? getShopperUpdates(summary.market.id) : [],
+  ]);
+  const market = published ?? summary.market;
+  const base = `/dashboard/markets/${market.slug}`;
+  const today = usToday().from;
+  const { schedules, season, exceptions, status } = listingEditsFromMarket(market, today);
+  const listed = market.vendor_profiles?.length ?? 0;
+  const hasVendorActivity = Boolean(days || listed || firstApplication || helper);
+  const now = new Date().toISOString();
   const where = place(market);
   const sections = pending?.sections.map((section) => SECTION_LABELS[section]) ?? [];
   // A rejection only matters until the next update is sent.
   const rejection = pending ? null : lastRejected;
 
   return (
-    <article className="rounded-lg border bg-white dark:bg-zinc-900">
+    <article className="overflow-hidden rounded-2xl border bg-white shadow-xs dark:bg-zinc-900">
       <div className="space-y-3 p-4 sm:p-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex-1 basis-44">
+            <h2 className="text-xl font-semibold tracking-tight wrap-anywhere sm:text-2xl">
               <Link href={`/dashboard/markets/${market.slug}`} className="hover:underline">
                 {market.name}
               </Link>
@@ -276,7 +257,7 @@ function MarketCard({ summary, setup, direct }: { summary: OrganizerHomeMarket; 
               </p>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row">
             {role && role !== 'owner' ? <RolePill role={role} /> : null}
             {awaitingClaim ? <ConfirmingPill /> : pending && !helper ? <StatusBadge status="pending" /> : <LivePill />}
           </div>
@@ -320,88 +301,107 @@ function MarketCard({ summary, setup, direct }: { summary: OrganizerHomeMarket; 
         ) : null}
       </div>
 
+      {manage && firstApplication ? (
+        <Link
+          href={`${base}/vendors/${firstApplication.id}`}
+          className="mx-4 mb-4 flex items-center gap-3 rounded-xl bg-green-800 p-4 text-white hover:bg-green-900 focus-visible:outline-2 focus-visible:outline-offset-2 sm:mx-5 sm:mb-5"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-white/15 text-xl font-semibold tabular-nums">
+            {vendorsWaiting}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{vendorsWaiting === 1 ? 'Application waiting' : 'Applications waiting'}</span>
+            <span className="block wrap-anywhere text-sm text-green-50">Review {firstApplication.name}</span>
+          </span>
+          <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
+        </Link>
+      ) : null}
+
+      <section aria-label="Market day" className="border-t bg-zinc-50/70 px-4 py-4 sm:px-5 dark:bg-zinc-800/40">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <MarketDay
+            hours={{ schedules, season, exceptions, status }}
+            today={today}
+            days={days}
+            fallback={schedules?.length ? 'No upcoming hours listed' : marketScheduleLabels(market).join(' · ')}
+          />
+          {!awaitingClaim && hasVendorActivity ? (
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+              <Link href={`${base}/stalls?tab=checkin`} className={cn(ACTION, (!firstApplication || helper) && PRIMARY)}>
+                <ClipboardCheck aria-hidden="true" /> Check in
+              </Link>
+              {manage ? (
+                <Link href={`${base}/stalls?tab=assign`} className={ACTION}>
+                  <LayoutGrid aria-hidden="true" /> Stalls
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        {manage ? (
+          <div className="mt-3 -mb-2 flex flex-wrap items-center justify-between gap-x-4 border-t pt-1">
+            <Link href={listed ? `${base}/vendors?tab=vendors` : `${base}/vendors`} className={TEXT_ACTION}>
+              <Users aria-hidden="true" className="size-4" /> Vendors{listed ? ` (${listed})` : ''}
+            </Link>
+            {hasVendorActivity ? (
+              <Link href={`${base}/messages`} className={TEXT_ACTION}>
+                <Mail aria-hidden="true" className="size-4" /> Message vendors
+              </Link>
+            ) : (
+              <Link href={`${base}/roster`} className={TEXT_ACTION}>Import vendors</Link>
+            )}
+          </div>
+        ) : null}
+      </section>
+
+      <section className="space-y-2 border-t px-4 pb-4 pt-2 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <h3 className="font-semibold">Public listing</h3>
+          <Link href={`/markets/${market.slug}`} target="_blank" rel="noopener" className={TEXT_ACTION}
+            aria-label={`View page for ${market.name} (opens in a new tab)`}>
+            View page <ArrowUpRight aria-hidden="true" className="size-4" />
+          </Link>
+        </div>
+        {updates.map((update) => (
+          <Link key={update.id} href={`${base}/updates`} className="block rounded-lg border-l-4 border-green-600 bg-green-50 px-3 py-2 text-sm dark:bg-green-950/40">
+            <span className="block text-xs font-medium text-green-800 dark:text-green-300">
+              {update.startsAt <= now ? 'Showing to shoppers' : 'Scheduled update'}
+            </span>
+            <span className="block wrap-anywhere">{update.body}</span>
+          </Link>
+        ))}
+        {!helper ? (
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            {manage && updates.length < MAX_OPEN_UPDATES ? (
+              <QuickUpdate slug={market.slug} name={market.name} maxLength={MAX_UPDATE_LENGTH} />
+            ) : null}
+            <Link href={`${base}#hours`} className={ACTION}><Pencil aria-hidden="true" /> Edit hours</Link>
+            <Link href={`${base}#photos`} className={ACTION}>
+              <Images aria-hidden="true" /> {photos.live + photos.waiting ? 'Photos' : 'Add photos'}
+            </Link>
+            <Link href={base} className={ACTION}>{rejection ? 'Fix listing' : 'Edit listing'}</Link>
+          </div>
+        ) : (
+          <Link href={base} className={ACTION}>View market details</Link>
+        )}
+        <p className="flex flex-wrap gap-x-3 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+          <span>{recentVisits.toLocaleString('en-US')} {recentVisits === 1 ? 'visitor' : 'visitors'} in {VISITS_WINDOW_DAYS} days</span>
+          <span>
+            {photos.live} {photos.live === 1 ? 'photo' : 'photos'}
+            {photos.waiting > 0 && !helper ? ` · ${photos.waiting} in review` : ''}
+          </span>
+          {lastApprovedAt ? <span>{direct ? 'Updated' : 'Approved'} <TimeAgo date={lastApprovedAt} /></span> : null}
+        </p>
+      </section>
+
       {setup ? (
         <SetupChecklist
           slug={market.slug}
           marketName={market.name}
-          applyUrl={absoluteUrl(`/vendor/markets/apply?market=${market.slug}`)}
+          applyUrl={absoluteUrl(`/markets/${market.slug}/apply`)}
           steps={setup.steps}
         />
       ) : null}
-
-      {todos.length > 0 ? (
-        <section aria-label={`To do for ${market.name}`} className="border-t">
-          <h3 className="px-4 pt-3 text-xs font-medium text-zinc-500 sm:px-5 dark:text-zinc-400">To do</h3>
-          <ul className="divide-y">
-            {todos.map((todo) => (
-              <li key={todo.href}>
-                <Link
-                  href={todo.href}
-                  className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-zinc-50 focus-visible:bg-zinc-50 sm:px-5 dark:hover:bg-zinc-800/50 dark:focus-visible:bg-zinc-800/50"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      'flex size-9 shrink-0 items-center justify-center rounded-full [&_svg]:size-4',
-                      todo.urgent
-                        ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'
-                        : 'bg-green-50 text-green-800 dark:bg-green-950/50 dark:text-green-300',
-                    )}
-                  >
-                    {todo.icon}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">{todo.title}</span>
-                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">{todo.detail}</span>
-                  </span>
-                  <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <dl className="grid divide-y border-t sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        <Stat icon={<Eye />} label="Visitors" value={recentVisits}>
-          {recentVisits > 0
-            ? `${recentVisits === 1 ? 'person' : 'people'} viewed your page in the last ${VISITS_WINDOW_DAYS} days`
-            : `None counted in the last ${VISITS_WINDOW_DAYS} days`}
-        </Stat>
-        <Stat icon={<Images />} label="Photos" value={photos.live}>
-          {photos.waiting > 0
-            ? `live, ${photos.waiting} waiting for review`
-            : photos.live > 0
-              ? photos.live === 1
-                ? 'photo on your page'
-                : 'photos on your page'
-              : 'Add a few so visitors know what to expect'}
-        </Stat>
-        <Stat icon={<Stamp />} label={direct ? 'Last change' : 'Last approved'} value={lastApprovedAt ? dateFormat.format(lastApprovedAt) : null}>
-          {lastApprovedAt ? (direct ? 'Your most recent change went live' : 'Your most recent update went live') : direct ? 'Nothing changed yet' : 'Nothing approved yet'}
-        </Stat>
-      </dl>
-
-      <div className="grid grid-cols-2 gap-2 border-t p-3 sm:flex sm:justify-end sm:px-5">
-        <Link
-          href={`/markets/${market.slug}`}
-          target="_blank"
-          rel="noopener"
-          className={cn(buttonVariants({ variant: 'outline' }), 'h-11 sm:h-9')}
-          aria-label={`View page for ${market.name} (opens in a new tab)`}
-        >
-          View page
-          <ArrowUpRight aria-hidden="true" />
-        </Link>
-        <Link
-          href={`/dashboard/markets/${market.slug}`}
-          className={cn(buttonVariants(), PRIMARY, 'h-11 sm:h-9')}
-          aria-label={helper ? `Open ${market.name}` : `Edit listing for ${market.name}`}
-        >
-          {helper ? <Eye aria-hidden="true" /> : <Pencil aria-hidden="true" />}
-          {helper ? 'Open market' : 'Edit listing'}
-        </Link>
-      </div>
     </article>
   );
 }
@@ -421,29 +421,6 @@ function LivePill() {
       <CheckCircle2 aria-hidden="true" className="size-3.5" />
       Live
     </span>
-  );
-}
-
-/** One figure under a market card. A null value shows the note on its own. */
-function Stat({ icon, label, value, children }: { icon: ReactNode; label: string; value: number | string | null; children: ReactNode }) {
-  const empty = value === null || value === 0;
-  return (
-    <div className="px-4 py-3 sm:px-5">
-      <dt className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 [&_svg]:size-3.5">
-        <span aria-hidden="true" className="flex text-zinc-400 dark:text-zinc-500">
-          {icon}
-        </span>
-        {label}
-      </dt>
-      <dd className="mt-1">
-        {value !== null ? (
-          <span className={cn('block text-xl font-semibold tabular-nums', empty && 'text-zinc-400 dark:text-zinc-600')}>
-            {typeof value === 'number' ? value.toLocaleString('en-US') : value}
-          </span>
-        ) : null}
-        <span className={cn('block text-xs text-zinc-500 dark:text-zinc-400', value === null && 'mt-1 text-sm')}>{children}</span>
-      </dd>
-    </div>
   );
 }
 

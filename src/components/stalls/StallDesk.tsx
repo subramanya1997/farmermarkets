@@ -24,7 +24,11 @@ export function StallDesk({ slug, desk, initialTab }: { slug: string; desk: Stal
   const today = useSyncExternalStore(noop, () => localDay(), () => desk.today);
   const hasStalls = stallCount(desk.layout) > 0;
   const marketDay = desk.weekdays.length > 0 && desk.weekdays.includes(weekdayOf(today) as (typeof desk.weekdays)[number]);
-  const [tab, setTab] = useState<StallTab>(!desk.canEdit ? 'checkin' : initialTab ?? (!hasStalls ? 'layout' : marketDay && desk.assignments.length > 0 ? 'checkin' : 'assign'));
+  const [tab, setTab] = useState<StallTab>(() => {
+    if (!desk.canEdit || initialTab === 'checkin') return 'checkin';
+    if (!hasStalls) return 'layout';
+    return initialTab ?? (marketDay && desk.assignments.length > 0 ? 'checkin' : 'assign');
+  });
   const [records, setRecords] = useState<AssignmentRecord[]>(desk.assignments);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>(desk.attendance);
 

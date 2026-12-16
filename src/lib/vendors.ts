@@ -20,7 +20,7 @@ import { cache } from 'react';
 import { randomBytes } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { del, head, list } from '@vercel/blob';
 import { dbSchema, getDb } from '@/db';
 import type { FarmerMarket } from '@/app/api/markets/data';
@@ -84,7 +84,7 @@ import {
   vendorProfileDecisionEmail,
   vendorSignInUrl,
 } from './vendorEmails';
-import { inCurrentSeason } from './seasonsSql';
+import { inCurrentSeason, inLiveSeason } from './seasonsSql';
 import {
   applySeason,
   approvedByCategory,
@@ -1871,40 +1871,32 @@ export async function decideDocument(
 
 /** The oldest application still waiting on a market, so a decision can lead straight to the next one. */
 export async function nextPendingApplicationId(marketId: string): Promise<string | null> {
-  const [row] = await getDb()
-    .select({ id: vendorApplications.id })
-    .from(vendorApplications)
-    .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
-    .where(
-      and(
-        eq(vendorApplications.marketId, marketId),
-        eq(vendorApplications.status, 'pending'),
-        isNotNull(vendors.profile),
-        isNull(vendors.suspendedAt),
-      ),
-    )
-    .orderBy(asc(vendorApplications.createdAt))
-    .limit(1);
-  return row?.id ?? null;
+  return (await pendingApplicationsByMarket([marketId])).get(marketId)?.id ?? null;
 }
 
-/** Applications waiting on each market's organizers, for the dashboard nav. */
-export async function pendingApplicationCounts(marketIds: readonly string[]): Promise<Map<string, number>> {
-  if (marketIds.length === 0) return new Map();
+/** One row per market, with the count and oldest actionable application across open seasons. */
+export async function pendingApplicationsByMarket(marketIds: readonly string[]) {
+  if (!marketIds.length) return new Map<string, { id: string; name: string; n: number }>();
   const rows = await getDb()
-    .select({ marketId: vendorApplications.marketId, n: count() })
+    .selectDistinctOn([vendorApplications.marketId], {
+      marketId: vendorApplications.marketId,
+      id: vendorApplications.id,
+      name: vendors.name,
+      n: sql<number>`count(*) over (partition by ${vendorApplications.marketId})`.mapWith(Number),
+    })
     .from(vendorApplications)
     .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
     .where(
       and(
         inArray(vendorApplications.marketId, [...marketIds]),
         eq(vendorApplications.status, 'pending'),
+        inLiveSeason(),
         isNotNull(vendors.profile),
         isNull(vendors.suspendedAt),
       ),
     )
-    .groupBy(vendorApplications.marketId);
-  return new Map(rows.map((row) => [row.marketId, row.n]));
+    .orderBy(vendorApplications.marketId, asc(vendorApplications.createdAt), asc(vendorApplications.id));
+  return new Map(rows.map((row) => [row.marketId, row]));
 }
 
 /* ------------------------------------------------------------------ *
