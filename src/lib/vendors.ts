@@ -26,6 +26,7 @@ import { dbSchema, getDb } from '@/db';
 import type { FarmerMarket } from '@/app/api/markets/data';
 import {
   canManageMarket,
+  canReview,
   getMarketsByIds,
   getPublishedMarket,
   isAdmin,
@@ -771,7 +772,7 @@ export async function decideVendorProfile(
   note: string | undefined,
   reviewedSubmittedAt: string,
 ): Promise<VendorActionResult> {
-  if (!isAdmin(admin)) return { ok: false, error: 'Not allowed.' };
+  if (!canReview(admin)) return { ok: false, error: 'Not allowed.' };
   if (!UUID.test(vendorId)) return { ok: false, error: 'Unknown vendor.' };
   const db = getDb();
   const [row] = await db
@@ -1770,9 +1771,9 @@ export async function decideApplication(
     .where(eq(vendorApplications.id, applicationId))
     .limit(1);
   if (!row || (expectedMarketId && row.application.marketId !== expectedMarketId)) return { ok: false, error: 'Unknown application.' };
-  if (!(await canManageMarket(user, row.application.marketId))) return { ok: false, error: 'You do not manage this market.' };
+  if (!canReview(user) && !(await canManageMarket(user, row.application.marketId))) return { ok: false, error: 'You do not manage this market.' };
   const live = isLive(row.vendor);
-  if (!isAdmin(user) && !applicationVisibleToOrganizer(live, row.application.status)) return { ok: false, error: 'Unknown application.' };
+  if (!canReview(user) && !applicationVisibleToOrganizer(live, row.application.status)) return { ok: false, error: 'Unknown application.' };
   if (approve && !live.hasLiveProfile) return { ok: false, error: 'Approve the vendor profile first; then this application can be approved.' };
 
   const decision = applicationDecision(approve, row.application.status);
@@ -1858,8 +1859,8 @@ export async function decideDocument(
     .where(eq(vendorDocumentSubmissions.id, submissionId))
     .limit(1);
   if (!row || (expectedMarketId && row.application.marketId !== expectedMarketId)) return { ok: false, error: 'Unknown document.' };
-  if (!(await canManageMarket(user, row.application.marketId))) return { ok: false, error: 'You do not manage this market.' };
-  if (!isAdmin(user) && !applicationVisibleToOrganizer(isLive(row.vendor), row.application.status)) return { ok: false, error: 'Unknown document.' };
+  if (!canReview(user) && !(await canManageMarket(user, row.application.marketId))) return { ok: false, error: 'You do not manage this market.' };
+  if (!canReview(user) && !applicationVisibleToOrganizer(isLive(row.vendor), row.application.status)) return { ok: false, error: 'Unknown document.' };
   if (row.application.status === 'withdrawn') return { ok: false, error: 'The vendor withdrew this application.' };
   if (!approve && !note?.trim()) return { ok: false, error: 'Say what is wrong so the vendor can fix it.' };
   const status = approve ? 'approved' : 'rejected';
@@ -2107,6 +2108,108 @@ export async function vendorReviewQueue(): Promise<VendorQueue> {
         };
       }),
   };
+}
+
+/** A document waiting for a verdict only the admin can give: the market has no organizer. */
+export interface QueuedVendorDocument {
+  id: string;
+  applicationId: string;
+  vendor: { id: string; name: string; email: string; accountName: string };
+  market: MarketRef | null;
+  /** The checklist item it was sent for, in the market's words. */
+  requirement: string;
+  document: { id: string; label: string; contentType: string; size: number; expiresOn: string | null; expired: boolean };
+  createdAt: Date;
+}
+
+/** What the ops bot needs next to `vendorReviewQueue()` to judge each item (src/lib/reviewBot.ts). */
+export interface VendorQueueDetails {
+  profiles: Map<string, { accountName: string; proposed: VendorProfile; live: VendorProfile | null; submittedAt: Date | null; markets: MarketRef[] }>;
+  applications: Map<string, { view: VendorApplicationView; email: string; accountName: string; slug: string }>;
+  documents: QueuedVendorDocument[];
+}
+
+export async function vendorQueueDetails(queue: VendorQueue): Promise<VendorQueueDetails> {
+  const db = getDb();
+  const vendorIds = [...new Set([...queue.profiles.map((row) => row.id), ...queue.applications.map((row) => row.vendorId)])];
+  const [accounts, rows, waiting] = await Promise.all([
+    vendorIds.length
+      ? db
+          .select({ vendor: vendors, email: userTable.email, accountName: userTable.name })
+          .from(vendors)
+          .innerJoin(userTable, eq(userTable.id, vendors.userId))
+          .where(inArray(vendors.id, vendorIds))
+      : [],
+    vendorIds.length
+      ? db.select().from(vendorApplications).where(and(inArray(vendorApplications.vendorId, vendorIds), ne(vendorApplications.status, 'withdrawn')))
+      : [],
+    db
+      .select({ submission: vendorDocumentSubmissions, marketId: vendorApplications.marketId, document: vendorDocuments, vendor: vendors, email: userTable.email, accountName: userTable.name })
+      .from(vendorDocumentSubmissions)
+      .innerJoin(vendorApplications, eq(vendorApplications.id, vendorDocumentSubmissions.applicationId))
+      .innerJoin(vendorDocuments, eq(vendorDocuments.id, vendorDocumentSubmissions.documentId))
+      .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
+      .innerJoin(userTable, eq(userTable.id, vendors.userId))
+      .where(
+        and(
+          eq(vendorDocumentSubmissions.status, 'pending'),
+          inArray(vendorApplications.status, [...OPEN_STATUSES]),
+          inLiveSeason(),
+          isNotNull(vendors.profile),
+          isNull(vendors.suspendedAt),
+        ),
+      )
+      .orderBy(asc(vendorDocumentSubmissions.createdAt)),
+  ]);
+  const documentMarketIds = waiting.map((row) => row.marketId);
+  const [markets, organizers, checklists] = await Promise.all([
+    marketsByStoredId([...rows.map((row) => row.marketId), ...documentMarketIds]),
+    marketsWithOrganizers(documentMarketIds),
+    checklistsFor(documentMarketIds),
+  ]);
+  const refFor = (marketId: string) => {
+    const market = markets.get(marketId);
+    return market ? marketRef(market) : null;
+  };
+
+  const details: VendorQueueDetails = { profiles: new Map(), applications: new Map(), documents: [] };
+  const waitingIds = new Set(queue.applications.map((row) => row.id));
+  const profileIds = new Set(queue.profiles.map((row) => row.id));
+  for (const { vendor, email, accountName } of accounts) {
+    const mine = rows.filter((row) => row.vendorId === vendor.id);
+    if (profileIds.has(vendor.id)) {
+      const refs = new Map(mine.flatMap((row) => refFor(row.marketId) ?? []).map((market) => [market.id, market]));
+      details.profiles.set(vendor.id, {
+        accountName,
+        proposed: readVendorDraft(vendor.proposed),
+        live: liveProfile(vendor),
+        submittedAt: vendor.submittedAt,
+        markets: [...refs.values()],
+      });
+    }
+    for (const view of await applicationViews(vendor, mine.filter((row) => waitingIds.has(row.id)))) {
+      details.applications.set(view.id, { view, email, accountName, slug: vendor.slug });
+    }
+  }
+  details.documents = waiting
+    .filter((row) => !organizers.has(row.marketId))
+    .map(({ submission, marketId, document, vendor, email, accountName }) => ({
+      id: submission.id,
+      applicationId: submission.applicationId,
+      vendor: { id: vendor.id, name: vendor.name, email, accountName },
+      market: refFor(marketId),
+      requirement: checklists.get(marketId)?.items.find((item) => item.id === submission.requirementKey)?.label ?? submission.requirementKey,
+      document: {
+        id: document.id,
+        label: document.label,
+        contentType: document.contentType,
+        size: document.size,
+        expiresOn: document.expiresOn,
+        expired: Boolean(document.expiresOn && document.expiresOn < today()),
+      },
+      createdAt: submission.createdAt,
+    }));
+  return details;
 }
 
 export interface VendorInviteInput {

@@ -76,6 +76,22 @@ export function isAdmin(user: SessionUser | null): boolean {
   return Boolean(user?.emailVerified && adminEmails().includes(user.email.toLowerCase()));
 }
 
+/**
+ * Who the ops bot is when it decides something in the review queue through
+ * /api/bot/review/decide (docs/review-bot.md). Its id lands in `reviewed_by`
+ * and `decided_by`. It is not an account: it has no session and `isAdmin` is
+ * false for it, so it can do nothing else an admin can.
+ */
+export const OPS_BOT: SessionUser = Object.freeze({ id: 'ops-bot', name: 'Ops bot', email: '', emailVerified: false });
+
+/**
+ * May this reviewer decide what waits in the review queue? Admins, and the
+ * ops bot. Compared by reference, so no stored account can pass for the bot.
+ */
+export function canReview(reviewer: SessionUser): boolean {
+  return reviewer === OPS_BOT || isAdmin(reviewer);
+}
+
 /** Signed in with a verified email, or redirected to sign in (then back to `next`). */
 export async function requireOrganizer(next: string): Promise<SessionUser> {
   const user = await getSessionUser();
@@ -807,12 +823,13 @@ export async function decideClaim(admin: SessionUser, id: string, approve: boole
   if (!review || review.claim.status !== 'pending') return { ok: false, error: 'This claim was already reviewed.' };
   const db = getDb();
   const now = new Date();
-  await db.batch([
+  const [settled] = await db.batch([
     db
       .update(marketClaims)
       .set({ status: approve ? 'approved' : 'rejected', reviewNote: note || null, reviewedAt: now, reviewedBy: admin.id })
       // Only a claim still waiting: a second tab cannot decide it again.
-      .where(and(eq(marketClaims.id, id), eq(marketClaims.status, 'pending'))),
+      .where(and(eq(marketClaims.id, id), eq(marketClaims.status, 'pending')))
+      .returning({ id: marketClaims.id }),
     ...(approve
       ? [
           db
@@ -822,6 +839,8 @@ export async function decideClaim(admin: SessionUser, id: string, approve: boole
         ]
       : []),
   ]);
+  // Someone else decided it in the meantime, and already told the claimant.
+  if (settled.length === 0) return { ok: false, error: 'This claim was already reviewed.' };
   if (review.change) await decideChange(admin, review.change.change.id, approve, undefined, { notify: false });
   for (const photo of review.photos) await decidePhoto(admin, photo.id, approve);
   const published = approve && Boolean(review.change || review.photos.length);
@@ -868,19 +887,23 @@ export async function decideChange(
 
   if (approve) {
     const merged = mergeListingEdits(await currentOverride(review.change.marketId), review.proposed);
-    await db.batch([
+    const [, settled] = await db.batch([
       upsertOverride(review.change.marketId, merged, admin.id, now),
       db
         .update(marketChangeRequests)
         .set({ status: 'approved', reviewNote: note || null, reviewedAt: now, reviewedBy: admin.id, updatedAt: now })
-        .where(and(eq(marketChangeRequests.id, id), eq(marketChangeRequests.status, 'pending'))),
+        .where(and(eq(marketChangeRequests.id, id), eq(marketChangeRequests.status, 'pending')))
+        .returning({ id: marketChangeRequests.id }),
     ]);
+    if (settled.length === 0) return { ok: false, error: 'This update was already reviewed.' };
     await revalidateMarket(review.market!.slug);
   } else {
-    await db
+    const settled = await db
       .update(marketChangeRequests)
       .set({ status: 'rejected', reviewNote: note || null, reviewedAt: now, reviewedBy: admin.id, updatedAt: now })
-      .where(and(eq(marketChangeRequests.id, id), eq(marketChangeRequests.status, 'pending')));
+      .where(and(eq(marketChangeRequests.id, id), eq(marketChangeRequests.status, 'pending')))
+      .returning({ id: marketChangeRequests.id });
+    if (settled.length === 0) return { ok: false, error: 'This update was already reviewed.' };
   }
 
   if (options.notify !== false && review.user.id !== admin.id && review.market) {

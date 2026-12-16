@@ -8,10 +8,8 @@ import { revalidatePath } from 'next/cache';
 import { getPublishedMarket, getSessionUser, isAdmin } from '@/lib/organizer';
 import { nextReviewHref } from '../_lib/next';
 import { resolveMarketSlug } from '@/lib/marketSlug';
+import { decideReviewItem } from '@/lib/reviewDecisions';
 import {
-  decideApplication,
-  decideDocument,
-  decideVendorProfile,
   deleteVendor,
   inviteVendor,
   sendVendorAnnouncement,
@@ -25,10 +23,6 @@ const NOT_ALLOWED: VendorActionResult = { ok: false, error: 'Not allowed.' };
 async function admin() {
   const user = await getSessionUser();
   return isAdmin(user) ? user! : null;
-}
-
-function cleanNote(note?: string): string | undefined {
-  return typeof note === 'string' ? note.trim().slice(0, 1000) || undefined : undefined;
 }
 
 function refresh(vendorId?: string) {
@@ -45,26 +39,20 @@ export async function decideVendorProfileAction(
 ): Promise<VendorActionResult & { next?: string | null }> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
-  const result = await decideVendorProfile(user, String(vendorId), Boolean(approve), cleanNote(note), String(reviewedSubmittedAt ?? ''));
-  if (!result.ok) return result;
-  refresh(vendorId);
-  return { ...result, next: await nextReviewHref() };
+  const result = await decideReviewItem(user, { kind: 'vendor_profile', id: vendorId, approve, note, reviewedSubmittedAt });
+  return result.ok ? { ...result, next: await nextReviewHref() } : result;
 }
 
 export async function adminDecideApplicationAction(vendorId: string, applicationId: string, approve: boolean, note?: string): Promise<VendorActionResult> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
-  const result = await decideApplication(user, String(applicationId), Boolean(approve), cleanNote(note));
-  if (result.ok) refresh(vendorId);
-  return result;
+  return decideReviewItem(user, { kind: 'vendor_application', id: applicationId, vendorId, approve, note });
 }
 
 export async function adminDecideDocumentAction(vendorId: string, submissionId: string, approve: boolean, note?: string): Promise<VendorActionResult> {
   const user = await admin();
   if (!user) return NOT_ALLOWED;
-  const result = await decideDocument(user, String(submissionId), Boolean(approve), cleanNote(note));
-  if (result.ok) refresh(vendorId);
-  return result;
+  return decideReviewItem(user, { kind: 'vendor_document', id: submissionId, vendorId, approve, note });
 }
 
 export async function setVendorSuspendedAction(vendorId: string, suspended: boolean): Promise<VendorActionResult> {

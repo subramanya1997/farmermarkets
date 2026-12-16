@@ -7,6 +7,10 @@ name: Update official government market data
 # (scripts/check-data-freshness.mjs), opens or updates the issue "Official data
 # refresh is failing", and the next clean run closes it. Runbook:
 # docs/data-refresh.md.
+#
+# Every run, good or bad, is also logged in data/sources/refresh_runs.json for
+# GET /api/bot/data-refresh. Steps that can fail have an id and copy their
+# output to step.log, so the log can say which one failed and why.
 on:
   schedule:
     - cron: '17 8 1 * *'
@@ -28,6 +32,10 @@ jobs:
       # A source that renamed or dropped a researched market leaves that
       # research out (with a warning) instead of failing the whole refresh.
       ENRICHMENT_STALE: skip
+    defaults:
+      run:
+        # Named, so bash runs with pipefail and a step piped to tee still fails.
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +47,11 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
 
-      - run: bun install --frozen-lockfile
+      - name: Note when this run started
+        run: echo "REFRESH_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
+      - id: install
+        run: bun install --frozen-lockfile 2>&1 | tee "$RUNNER_TEMP/step.log"
 
       # A source that is down keeps its last good records (`--allow-partial`),
       # so one dead feed no longer stops every other source from updating.
@@ -50,34 +62,42 @@ jobs:
           cp public/data/geo_index.json "$RUNNER_TEMP/previous-geo.json"
 
       - name: Fetch sources
+        id: fetch
         env:
           INDEXNOW_DISABLE: '1'
-        run: node scripts/update-government-markets.mjs --allow-partial --urls-file "$RUNNER_TEMP/indexnow-urls.txt"
+        run: node scripts/update-government-markets.mjs --allow-partial --urls-file "$RUNNER_TEMP/indexnow-urls.txt" 2>&1 | tee "$RUNNER_TEMP/step.log"
 
-      - run: bun run data:consolidate
+      - id: consolidate
+        run: bun run data:consolidate 2>&1 | tee "$RUNNER_TEMP/step.log"
 
-      - run: bun run data:geo
+      - id: geo
+        run: bun run data:geo 2>&1 | tee "$RUNNER_TEMP/step.log"
 
       # Old /markets/{slug} URLs that this refresh retired keep working.
-      - run: node scripts/build-slug-redirects.mjs --previous "$RUNNER_TEMP/previous-markets.json" --previous-geo "$RUNNER_TEMP/previous-geo.json"
+      - id: redirects
+        run: node scripts/build-slug-redirects.mjs --previous "$RUNNER_TEMP/previous-markets.json" --previous-geo "$RUNNER_TEMP/previous-geo.json" 2>&1 | tee "$RUNNER_TEMP/step.log"
 
-      - run: bun run test
+      - id: test
+        run: bun run test 2>&1 | tee "$RUNNER_TEMP/step.log"
 
-      - run: bun run data:check
+      - id: check
+        run: bun run data:check 2>&1 | tee "$RUNNER_TEMP/step.log"
 
-      - run: bun run build
+      - id: build
+        run: bun run build 2>&1 | tee "$RUNNER_TEMP/step.log"
 
       - name: Commit a validated snapshot
         id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/sources/government_markets.json data/sources/government_markets.manifest.json public/data/farmers_markets.json public/data/geo_index.json data/slug-redirects.json
+          node scripts/record-refresh-run.mjs --status success
+          git add data/sources/refresh_runs.json data/sources/government_markets.json data/sources/government_markets.manifest.json public/data/farmers_markets.json public/data/geo_index.json data/slug-redirects.json
           if git diff --cached --quiet; then
             echo "No generated data changes"
           else
             git commit -m "data: refresh official government markets"
-            git push
+            git push 2>&1 | tee "$RUNNER_TEMP/step.log"
             echo "pushed=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -98,7 +118,8 @@ jobs:
           fi
 
       - name: Check that the official data is fresh
-        run: node scripts/check-data-freshness.mjs --scope government --report-file "$RUNNER_TEMP/freshness.md"
+        id: freshness
+        run: node scripts/check-data-freshness.mjs --scope government --report-file "$RUNNER_TEMP/freshness.md" 2>&1 | tee "$RUNNER_TEMP/step.log"
 
       # A timeout counts: the job is cancelled, not failed.
       - name: Open or update the alert issue
@@ -108,6 +129,22 @@ jobs:
           title: Official data refresh is failing
           state: failing
           body-file: ${{ runner.temp }}/freshness.md
+
+      # Only the log is committed: the failed run's half-built data is dropped.
+      - name: Log the failed run
+        if: failure() || cancelled()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+          RUN_STATUS: ${{ job.status == 'cancelled' && 'cancelled' || 'failed' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout --force --detach FETCH_HEAD
+          node scripts/record-refresh-run.mjs --status "$RUN_STATUS" --log-file "$RUNNER_TEMP/step.log"
+          git add data/sources/refresh_runs.json
+          git commit -m "data: log a failed official refresh"
+          git push origin "HEAD:$GITHUB_REF_NAME"
 
       - name: Close the alert issue
         if: success()
