@@ -80,23 +80,6 @@ export default async function SeasonPage({
         </nav>
       ) : null}
 
-      <NextSeasonCard
-        slug={market.slug}
-        currentName={current.name}
-        upcoming={
-          upcoming?.id
-            ? {
-                id: upcoming.id,
-                name: upcoming.name,
-                windowText: windowSentence(upcoming.window, upcoming.applicationsOpenOn, upcoming.applicationsCloseOn),
-                returningInvited: upcoming.returningInvited,
-              }
-            : null
-        }
-        returningCount={returningCount}
-        preview={preview}
-      />
-
       <SeasonTabs
         initialTab={readSeasonTab(tab)}
         seasonId={season.id}
@@ -117,6 +100,23 @@ export default async function SeasonPage({
         }
         form={<QuestionsEditor slug={market.slug} seasonId={saveId} questions={season.questions} edited={season.questionsEdited} />}
         categories={<CategoriesEditor slug={market.slug} seasonId={saveId} categories={season.categories} approved={counts} />}
+      />
+
+      <NextSeasonCard
+        slug={market.slug}
+        currentName={current.name}
+        upcoming={
+          upcoming?.id
+            ? {
+                id: upcoming.id,
+                name: upcoming.name,
+                windowText: windowSentence(upcoming.window, upcoming.applicationsOpenOn, upcoming.applicationsCloseOn),
+                returningInvited: upcoming.returningInvited,
+              }
+            : null
+        }
+        returningCount={returningCount}
+        preview={preview}
       />
     </div>
   );
