@@ -196,7 +196,7 @@ export function CheckInList({
           <ul className={cn(CARD, 'mt-3 divide-y divide-zinc-200 overflow-hidden dark:divide-zinc-800')}>
             {tallies.map(({ vendor, tally }) => (
               <li key={vendor.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
-                <span className="min-w-0 flex-1 basis-40 truncate font-medium">{vendor.name}</span>
+                <span className="min-w-0 flex-1 basis-40 wrap-anywhere font-medium">{vendor.name}</span>
                 <span className="text-zinc-600 tabular-nums dark:text-zinc-400">{tally.present} here</span>
                 <span className="text-zinc-600 tabular-nums dark:text-zinc-400">{tally.calledOff} called off</span>
                 <span className={cn('tabular-nums', tally.noShows > 0 ? 'font-semibold text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400')}>
@@ -227,7 +227,7 @@ function Row({ entry, disabled, calledOff, onMark }: { entry: Entry; disabled: b
     >
       {entry.stallLabel ? <StallBadge label={entry.stallLabel} tone={state === 'present' ? 'taken' : 'plain'} /> : <StallBadge label="No stall" tone="muted" className="min-w-16 text-xs font-medium" />}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{entry.vendor.name}</p>
+        <p className="wrap-anywhere text-sm font-medium">{entry.vendor.name}</p>
         <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
           {state === 'present'
             ? 'Here'
