@@ -30,7 +30,7 @@ const PLACE_TAB: Tab = { id: 'place', label: 'Basics', sections: ['identity', 'l
 const HOURS_TAB: Tab = { id: 'hours', label: 'Hours', sections: ['schedules', 'season', 'status'] };
 const ABOUT_TAB: Tab = { id: 'about', label: 'About', sections: ['about', 'contact'] };
 const PAYMENTS_TAB: Tab = { id: 'payments', label: 'Shopping', sections: ['payments', 'products', 'amenities'] };
-const VENDORS_TAB: Tab = { id: 'vendors', label: 'Vendors', sections: ['vendors', 'events', 'programs'] };
+const VENDORS_TAB: Tab = { id: 'vendors', label: 'Highlights', sections: ['vendors', 'events', 'programs'] };
 const PHOTOS_TAB: Tab = { id: 'photos', label: 'Photos', sections: [] };
 
 export type EditorMode = 'organizer' | 'publisher' | 'claimant' | 'admin';
@@ -311,13 +311,13 @@ export function ListingEditor({
           >
             <TabsList
               variant="line"
-              className="w-max min-w-full justify-start gap-1 border-b border-zinc-200 p-0 group-data-[orientation=horizontal]/tabs:h-auto dark:border-zinc-800"
+              className="grid w-full grid-cols-3 justify-start gap-1 sm:flex sm:w-max sm:min-w-full border-b border-zinc-200 p-0 group-data-[orientation=horizontal]/tabs:h-auto dark:border-zinc-800"
             >
               {tabs.map((item) => (
                 <TabsTrigger
                   key={item.id}
                   value={item.id}
-                  className="h-11 flex-none px-3 text-zinc-600 after:bg-green-700 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-none group-data-[orientation=horizontal]/tabs:focus-visible:after:h-[3px] hover:text-zinc-900 data-[state=active]:text-green-800 group-data-[orientation=horizontal]/tabs:after:-bottom-px dark:text-zinc-400 dark:after:bg-green-500 dark:hover:text-zinc-100 dark:data-[state=active]:text-green-300"
+                  className="h-11 min-w-0 flex-none px-1 text-zinc-600 sm:px-3 after:bg-green-700 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-none group-data-[orientation=horizontal]/tabs:focus-visible:after:h-[3px] hover:text-zinc-900 data-[state=active]:text-green-800 group-data-[orientation=horizontal]/tabs:after:-bottom-px dark:text-zinc-400 dark:after:bg-green-500 dark:hover:text-zinc-100 dark:data-[state=active]:text-green-300"
                 >
                   {item.label}
                   {item.id === 'photos' && photosWaiting > 0 ? (

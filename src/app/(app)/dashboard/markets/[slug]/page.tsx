@@ -161,7 +161,6 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
           liveUpdates={updates?.filter((row) => row.state === 'live').length ?? 0}
           scheduledUpdates={updates?.filter((row) => row.state === 'scheduled').length ?? 0}
           vendorsWaiting={mine?.vendorsWaiting ?? 0}
-          listingPending={Boolean(anyPending)}
         />
       )}
 
