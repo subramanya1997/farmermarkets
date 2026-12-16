@@ -19,6 +19,7 @@ import {
 } from '@/lib/organizer';
 import { SECTION_LABELS, changedSections, listingEditsSchema, mergeListingEdits } from '@/lib/listingEdits';
 import { Panel } from '@/components/admin/bits';
+import { marketQuestions } from '@/lib/marketOnboarding';
 import { ListingEditor } from '@/components/organizer/editor/ListingEditor';
 import { PhotoManager, type EditorPhoto } from '@/components/organizer/editor/PhotoManager';
 import { BadgeSnippet } from '@/components/organizer/editor/BadgeSnippet';
@@ -40,9 +41,12 @@ export const metadata: Metadata = {
 const formatDate = (date: Date) =>
   date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
 
-export default async function EditMarketPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const user = await requireOrganizer(`/dashboard/markets/${slug}`);
+export default async function EditMarketPage({ params, searchParams }: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ setup?: string }>;
+}) {
+  const [{ slug }, { setup }] = await Promise.all([params, searchParams]);
+  const user = await requireOrganizer(`/dashboard/markets/${slug}${setup === '1' ? '?setup=1' : ''}`);
   // The layout already read the overview for this request, so the role and
   // the vendor count come from it instead of more round trips.
   const [market, overview] = await Promise.all([getPublishedMarket(slug), cachedOrganizerOverview(user)]);
@@ -113,7 +117,7 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
   const place = [market.city, market.state].filter(Boolean).join(', ');
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6 has-[#quick-details]:max-w-2xl [&:has(#quick-details)>nav]:hidden">
       <header className="space-y-1">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <div className="min-w-0">
@@ -180,18 +184,19 @@ export default async function EditMarketPage({ params }: { params: Promise<{ slu
         </div>
       ) : null}
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:has-[#quick-details]:grid-cols-1 [&:has(#quick-details)>aside]:hidden">
         <section id="listing" aria-label="Listing" className="min-w-0 scroll-mt-4">
           {awaitingClaim ? null : (
             <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
               {direct
-                ? 'Publishing updates your page immediately.'
+                ? 'Changes go live immediately except names, addresses and special dates.'
                 : 'We’ll email you after review, usually within two business days.'}
             </p>
           )}
           <ListingEditor
             slug={market.slug}
             initialValues={initialValues}
+            questions={setup === '1' ? marketQuestions(initialValues, market) : undefined}
             hasPending={Boolean(pending)}
             mode={awaitingClaim ? 'claimant' : direct ? 'publisher' : 'organizer'}
             place={{ city: market.city, state: market.state }}

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Info, MapPin, ShieldCheck } from 'lucide-react';
 import { canEditMarket, claimsForUser, getPublishedMarket, requireOrganizer } from '@/lib/organizer';
+import { CLAIM_ROLES, CLAIM_ROLE_LABELS } from '@/lib/claimRoles';
 import { ClaimForm } from '@/components/organizer/dashboard/ClaimForm';
 import { ClaimSearch } from '@/components/organizer/dashboard/ClaimSearch';
 import { TEXT_LINK } from '@/components/organizer/auth/FormBits';
@@ -116,7 +117,12 @@ async function MarketClaim({ user, market }: { user: Organizer; market: Market }
       ) : null}
 
       <div className="rounded-lg border bg-white p-4 sm:p-5 dark:bg-zinc-900">
-        <ClaimForm marketSlug={market.slug} marketId={market.id} />
+        <ClaimForm
+          marketSlug={market.slug}
+          marketId={market.id}
+          askName={!user.name.trim()}
+          previousRole={CLAIM_ROLES.find((role) => CLAIM_ROLE_LABELS[role] === lastRejected?.role)}
+        />
       </div>
     </>
   );

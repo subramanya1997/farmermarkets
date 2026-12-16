@@ -218,6 +218,8 @@ export interface OrganizerMarketSummary {
   market: FarmerMarket;
   /** Human visits to the listing in the last `VISITS_WINDOW_DAYS` days. */
   recentVisits: number;
+  /** Only this organizer’s saved edits can prefill their setup questions. */
+  ownDraft?: ListingEdits;
   /** Newest update from any manager still waiting for review. */
   pending: { id: string; createdAt: Date; sections: ListingSection[] } | null;
   lastApprovedAt: Date | null;
@@ -243,6 +245,7 @@ export async function organizerOverview(user: SessionUser): Promise<OrganizerMar
     db
       .select({
         id: marketChangeRequests.id,
+        userId: marketChangeRequests.userId,
         marketId: marketChangeRequests.marketId,
         status: marketChangeRequests.status,
         changes: marketChangeRequests.changes,
@@ -264,6 +267,8 @@ export async function organizerOverview(user: SessionUser): Promise<OrganizerMar
       const mine = changes.filter((row) => row.marketId === market.id);
       const pendingRow = mine.find((row) => row.status === 'pending');
       const parsed = pendingRow ? listingEditsSchema.safeParse(pendingRow.changes) : null;
+      const own = mine.find((row) => row.status === 'pending' && row.userId === user.id);
+      const draft = own === pendingRow ? parsed : own ? listingEditsSchema.safeParse(own.changes) : null;
       const approved = mine.find((row) => row.status === 'approved');
       const latestReviewed = mine.find((row) => row.status !== 'pending');
       const photoCount = (status: 'pending' | 'approved') =>
@@ -271,6 +276,7 @@ export async function organizerOverview(user: SessionUser): Promise<OrganizerMar
       return {
         market,
         recentVisits: RECENT_VISITS[market.slug] ?? 0,
+        ownDraft: draft?.success ? draft.data : undefined,
         pending: pendingRow
           ? { id: pendingRow.id, createdAt: pendingRow.createdAt, sections: parsed?.success ? changedSections(parsed.data) : [] }
           : null,

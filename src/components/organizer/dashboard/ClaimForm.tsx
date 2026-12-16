@@ -4,6 +4,8 @@ import { useState, useTransition } from 'react';
 import { claimMarketAction } from '@/app/(app)/dashboard/actions';
 import { CLAIM_ROLES, CLAIM_ROLE_LABELS, type ClaimRole } from '@/lib/claimRoles';
 import { trackEvent } from '@/lib/analytics';
+import { authClient } from '@/lib/auth-client';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
@@ -12,15 +14,18 @@ import { Field, FormAlert, NETWORK_MESSAGE, SubmitButton, fieldA11y, useFieldIds
 interface ClaimFormProps {
   marketSlug: string;
   marketId: string;
+  askName: boolean;
+  previousRole?: ClaimRole;
 }
 
 /**
  * One tap and an optional note. Sending it opens the listing editor right
  * away; nothing goes live until the claim is confirmed.
  */
-export function ClaimForm({ marketSlug, marketId }: ClaimFormProps) {
-  const ids = useFieldIds(['role', 'message'] as const);
-  const [role, setRole] = useState<ClaimRole | ''>('');
+export function ClaimForm({ marketSlug, marketId, askName, previousRole }: ClaimFormProps) {
+  const ids = useFieldIds(['role', 'message', 'name'] as const);
+  const [name, setName] = useState('');
+  const [role, setRole] = useState<ClaimRole | ''>(previousRole ?? '');
   const [message, setMessage] = useState('');
   const [roleError, setRoleError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
@@ -39,13 +44,20 @@ export function ClaimForm({ marketSlug, marketId }: ClaimFormProps) {
 
     startTransition(async () => {
       try {
+        if (askName && name.trim()) {
+          const { error } = await authClient.updateUser({ name: name.trim() });
+          if (error) {
+            setFormError('Couldn’t save your name. Try again or leave it blank.');
+            return;
+          }
+        }
         const result = await claimMarketAction(marketSlug, { role, message: message.trim() });
         if (result.ok) {
           trackEvent('listing_claim_submitted', { market_id: marketId });
           setNavigating(true);
           // A full load, so the dashboard layout's market list picks up the new claim too.
           // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the shared layout must re-render
-          window.location.assign(`/dashboard/markets/${marketSlug}`);
+          window.location.assign(`/dashboard/markets/${marketSlug}?setup=1`);
           return;
         }
         setFormError(result.error);
@@ -58,10 +70,23 @@ export function ClaimForm({ marketSlug, marketId }: ClaimFormProps) {
   const busy = pending || navigating;
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       {formError ? <FormAlert>{formError}</FormAlert> : null}
 
-      <Field id={ids.role} label="Your role" error={roleError}>
+      {askName ? (
+        <Field id={ids.name} label="Your name" optional>
+          <Input
+            id={ids.name}
+            name="name"
+            autoComplete="name"
+            maxLength={100}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className="h-11"
+          />
+        </Field>
+      ) : null}
+      <Field id={ids.role} label="What’s your role?" error={roleError}>
         <ToggleGroup
           id={ids.role}
           type="single"

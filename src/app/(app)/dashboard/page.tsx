@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowUpRight, CheckCircle2, ChevronRight, Clock, Images, Mail, MapPin, MessageSquareWarning, Pencil, ShieldCheck, Users, LayoutGrid, ClipboardCheck } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, CheckCircle2, ChevronRight, Clock, Images, Mail, MapPin, MessageSquareWarning, Pencil, ShieldCheck, Users, LayoutGrid, ClipboardCheck } from 'lucide-react';
 import {
   VISITS_WINDOW_DAYS,
   claimsForUser,
@@ -11,6 +11,7 @@ import {
   organizerPreviewMarket,
   requireOrganizer,
 } from '@/lib/organizer';
+import { marketQuestions } from '@/lib/marketOnboarding';
 import { listingEditsFromMarket } from '@/lib/organizerOverlay';
 import { marketScheduleLabels } from '@/lib/seo';
 import { getShopperUpdates } from '@/lib/marketUpdatesLayer';
@@ -21,7 +22,7 @@ import { usToday } from '@/lib/offeringDays';
 import { QuickUpdate } from '@/components/organizer/updates/UpdatesManager';
 import { MarketList } from '@/components/organizer/dashboard/MarketList';
 import { MarketDay } from '@/components/organizer/dashboard/MarketDay';
-import { SECTION_LABELS } from '@/lib/listingEdits';
+import { SECTION_LABELS, mergeListingEdits } from '@/lib/listingEdits';
 import { getVendorForUser } from '@/lib/vendors';
 import { buttonVariants } from '@/components/ui/button';
 import { formatTime } from '@/components/admin/format';
@@ -233,7 +234,13 @@ async function MarketCard({ summary, setup, direct, days }: {
   const market = published ?? summary.market;
   const base = `/dashboard/markets/${market.slug}`;
   const today = usToday().from;
-  const { schedules, season, exceptions, status } = listingEditsFromMarket(market, today);
+  const listing = listingEditsFromMarket(market, today);
+  const { schedules, season, exceptions, status } = listing;
+  const draftHours = awaitingClaim ? summary.ownDraft?.schedules : undefined;
+  const settingUp = awaitingClaim || setup?.steps.some((step) => step.key === 'listing' && !step.done);
+  const missingDetails = (awaitingClaim || role === 'owner' || role === 'manager') && (!pending || summary.ownDraft)
+    && marketQuestions(mergeListingEdits(listing, summary.ownDraft ?? {}), market).length > 0;
+  const offerQuestions = settingUp && missingDetails;
   const listed = market.vendor_profiles?.length ?? 0;
   const hasVendorActivity = Boolean(days || listed || firstApplication || helper);
   const inviting = !hasVendorActivity && setup?.steps.some((step) => step.key === 'vendors' && !step.done);
@@ -272,7 +279,7 @@ async function MarketCard({ summary, setup, direct, days }: {
           <p className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
             <span>
-              Changes go live after approval, usually within two business days.
+              {summary.ownDraft ? 'Edits saved. ' : ''}Changes go live after approval, usually within two business days.
             </span>
           </p>
         ) : pending && !helper ? (
@@ -321,12 +328,26 @@ async function MarketCard({ summary, setup, direct, days }: {
 
       <section aria-label="Market day" className="border-t bg-zinc-50/70 px-4 py-4 sm:px-5 dark:bg-zinc-800/40">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <MarketDay
-            hours={{ schedules, season, exceptions, status }}
-            today={today}
-            days={days}
-            fallback={schedules?.length ? 'No upcoming hours listed' : marketScheduleLabels(market).join(' · ')}
-          />
+          {draftHours?.length ? (
+            <div className="flex min-w-0 items-start gap-3">
+              <CalendarDays aria-hidden="true" className="mt-1 size-5 shrink-0 text-green-700 dark:text-green-400" />
+              <div>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Saved hours · Awaiting approval</p>
+                {draftHours.map((row, index) => (
+                  <p key={index} className="mt-1 text-sm font-medium">
+                    {row.weekdays.map((day) => WEEKDAY_SHORT[day]).join(', ')} · {formatTime(row.opens)} – {formatTime(row.closes)}
+                  </p>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <MarketDay
+              hours={{ schedules, season, exceptions, status }}
+              today={today}
+              days={days}
+              fallback={schedules?.length ? 'No upcoming hours listed' : marketScheduleLabels(market).join(' · ')}
+            />
+          )}
           {inviting ? (
             <Link href={base + '/vendors'} className={ACTION}><Users aria-hidden="true" /> Vendors</Link>
           ) : !awaitingClaim && hasVendorActivity ? (
@@ -398,12 +419,19 @@ async function MarketCard({ summary, setup, direct, days }: {
             <Link href={`${base}#photos`} className={ACTION}>
               <Images aria-hidden="true" /> {photos.live + photos.waiting ? 'Photos' : 'Add photos'}
             </Link>
-            <Link href={base} className={ACTION}>{rejection ? 'Fix listing' : 'Edit listing'}</Link>
+            {offerQuestions && !rejection ? (
+              <Link href={base + '?setup=1'} className={cn(ACTION, awaitingClaim && 'col-span-2', !firstApplication && PRIMARY)}>Finish listing</Link>
+            ) : (
+              <Link href={base} className={ACTION}>{rejection ? 'Fix listing' : 'Edit listing'}</Link>
+            )}
           </div>
         ) : (
           <Link href={base} className={ACTION}>View market details</Link>
         )}
         <p className="flex flex-wrap gap-x-3 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+          {!settingUp && missingDetails && !rejection ? (
+            <Link href={base + '?setup=1'} className={LINK}>Add missing details</Link>
+          ) : null}
           <span>{recentVisits.toLocaleString('en-US')} {recentVisits === 1 ? 'visitor' : 'visitors'} in {VISITS_WINDOW_DAYS} days</span>
           <span>
             {photos.live} {photos.live === 1 ? 'photo' : 'photos'}
@@ -443,6 +471,9 @@ function GettingStarted() {
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- native fragment navigation activates the form’s CSS :target */}
         <a href="/for-market-operators#list-a-market" className={LINK}>Request a listing</a>
       </p>
+      <Link href="/vendor" className={cn(TEXT_ACTION, 'mt-2')}>
+        Selling at a market? Set up as a vendor <ChevronRight aria-hidden="true" className="size-4" />
+      </Link>
     </section>
   );
 }

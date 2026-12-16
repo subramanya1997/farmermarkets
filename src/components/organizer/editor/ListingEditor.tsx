@@ -15,6 +15,8 @@ import {
   type ListingSection,
 } from '@/lib/listingEdits';
 import { cn } from '@/lib/utils';
+import { websiteWithProtocol, type MarketQuestion } from '@/lib/marketOnboarding';
+import { MarketQuestions } from './MarketQuestions';
 import { FieldErrorsContext } from './fields';
 import { compactRows, dropUntouchedEmptySections, friendlyMessage, payloadFingerprint, sectionOf } from './editState';
 import { SchedulesSection, SeasonSection, StatusSection } from './sections/StatusAndHours';
@@ -127,6 +129,7 @@ export interface ListingEditorProps {
    * Admin: published values. Both include the name and location sections.
    */
   initialValues: ListingEdits;
+  questions?: MarketQuestion[];
   /** True when this organizer already has an update waiting for review. Organizer mode only. */
   hasPending?: boolean;
   /** The photo manager, rendered by the page; it saves on its own. */
@@ -148,6 +151,7 @@ export function ListingEditor({
   slug,
   initialValues,
   hasPending = false,
+  questions,
   photos,
   mode = 'organizer',
   place,
@@ -156,6 +160,8 @@ export function ListingEditor({
   const config: ModeConfig = MODES[mode];
   const tabs = config.tabs;
   const router = useRouter();
+  const [showQuestions, setShowQuestions] = useState(true);
+  const quick = showQuestions && Boolean(questions?.length);
   const [edits, setEdits] = useState<ListingEdits>(initialValues);
   const [baseline, setBaseline] = useState<ListingEdits>(initialValues);
   const [syncedInitial, setSyncedInitial] = useState<ListingEdits>(initialValues);
@@ -193,6 +199,7 @@ export function ListingEditor({
       const id = window.location.hash.slice(1);
       const target = tabs.find((item) => item.id === id);
       if (!target) return;
+      setShowQuestions(false);
       setTab(target.id);
       document.getElementById('listing')?.scrollIntoView({ block: 'start' });
     };
@@ -244,10 +251,18 @@ export function ListingEditor({
     const map = toErrorMap(fieldErrors);
     setSubmittedErrors(map);
     const first = Object.keys(map)[0];
-    if (first) goToSection(sectionOf(first));
+    if (quick && first) {
+      requestAnimationFrame(() => {
+        const target = first.endsWith('weekdays') ? '#quick-details' : '#listing [aria-invalid="true"]';
+        const field = document.querySelector<HTMLElement>(target);
+        field?.scrollIntoView({ block: 'center' });
+        field?.focus({ preventScroll: true });
+      });
+    } else if (first) goToSection(sectionOf(first));
   }
 
   function goToSection(section: ListingSection | null) {
+    setShowQuestions(false);
     setTab(tabFor(section, tabs));
     if (!section) return;
     // Wait for the tab to render before scrolling to the section.
@@ -256,9 +271,22 @@ export function ListingEditor({
     });
   }
 
+  function preparedEdits() {
+    if (!quick || !questions?.includes('website') || !edits.contact?.websites.length) return edits;
+    return { ...edits, contact: { ...edits.contact, websites: edits.contact.websites.map(websiteWithProtocol) } };
+  }
+
+  function openEditor() {
+    setEdits(preparedEdits());
+    setShowQuestions(false);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('setup');
+    window.history.replaceState(null, '', url);
+  }
+
   function submit() {
     if (sending) return;
-    const compacted = compactRows(edits);
+    const compacted = compactRows(preparedEdits());
     setEdits(compacted);
     const payload = dropUntouchedEmptySections(compacted, initialValues);
 
@@ -266,7 +294,7 @@ export function ListingEditor({
     const parsed = parseListingEdits(payload, { admin: true });
     if (!parsed.ok) {
       showErrors(parsed.errors);
-      setNotice({ tone: 'error', text: config.fixFirst });
+      if (!quick) setNotice({ tone: 'error', text: config.fixFirst });
       return;
     }
     setSubmittedErrors({});
@@ -277,6 +305,11 @@ export function ListingEditor({
         const result = await config.submit(slug, payload);
         if (result.ok) {
           setBaseline(compacted);
+          if (quick) {
+            router.replace('/dashboard?market=' + encodeURIComponent(slug));
+            router.refresh();
+            return;
+          }
           setNotice({ tone: 'success', text: result.message ?? config.done });
           router.refresh();
         } else {
@@ -300,85 +333,89 @@ export function ListingEditor({
       {/* Not a <form>: Enter in a field should never send the whole listing,
           and the photo tab saves on its own. */}
       <div>
-        <Tabs value={tab} onValueChange={(value) => pickTab(value as TabId)}>
-          {/* Underline tabs, left aligned. The strip scrolls sideways when it
-              does not fit, so no tab is ever cut off out of reach. No focus
-              box: a focused tab is always the open one, so keyboard focus
-              just thickens its underline. */}
-          <div
-            ref={tabStrip}
-            className="sticky top-0 z-20 -mx-4 overflow-x-auto bg-white px-4 [scrollbar-width:none] sm:static sm:z-auto sm:mx-0 sm:bg-transparent sm:px-0 dark:bg-zinc-900 sm:dark:bg-transparent [&::-webkit-scrollbar]:hidden"
-          >
-            <TabsList
-              variant="line"
-              className="grid w-full grid-cols-3 justify-start gap-1 sm:flex sm:w-max sm:min-w-full border-b border-zinc-200 p-0 group-data-[orientation=horizontal]/tabs:h-auto dark:border-zinc-800"
+        {quick && questions ? (
+          <MarketQuestions slug={slug} questions={questions} edits={edits} dirty={dirty} sending={sending} setSection={setSection} openEditor={openEditor} />
+        ) : (
+          <Tabs value={tab} onValueChange={(value) => pickTab(value as TabId)}>
+            {/* Underline tabs, left aligned. The strip scrolls sideways when it
+                does not fit, so no tab is ever cut off out of reach. No focus
+                box: a focused tab is always the open one, so keyboard focus
+                just thickens its underline. */}
+            <div
+              ref={tabStrip}
+              className="sticky top-0 z-20 -mx-4 overflow-x-auto bg-white px-4 [scrollbar-width:none] sm:static sm:z-auto sm:mx-0 sm:bg-transparent sm:px-0 dark:bg-zinc-900 sm:dark:bg-transparent [&::-webkit-scrollbar]:hidden"
             >
-              {tabs.map((item) => (
-                <TabsTrigger
-                  key={item.id}
-                  value={item.id}
-                  className="h-11 min-w-0 flex-none px-1 text-zinc-600 sm:px-3 after:bg-green-700 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-none group-data-[orientation=horizontal]/tabs:focus-visible:after:h-[3px] hover:text-zinc-900 data-[state=active]:text-green-800 group-data-[orientation=horizontal]/tabs:after:-bottom-px dark:text-zinc-400 dark:after:bg-green-500 dark:hover:text-zinc-100 dark:data-[state=active]:text-green-300"
-                >
-                  {item.label}
-                  {item.id === 'photos' && photosWaiting > 0 ? (
-                    <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-900 tabular-nums dark:bg-amber-900/40 dark:text-amber-200">
-                      {photosWaiting}
-                      <span className="sr-only"> waiting for review</span>
-                    </span>
-                  ) : null}
-                  {errorTabs.has(item.id) ? (
-                    <>
-                      <span aria-hidden="true" className="size-2 rounded-full bg-red-600" />
-                      <span className="sr-only"> (needs a fix)</span>
-                    </>
-                  ) : null}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
+              <TabsList
+                variant="line"
+                className="grid w-full grid-cols-3 justify-start gap-1 sm:flex sm:w-max sm:min-w-full border-b border-zinc-200 p-0 group-data-[orientation=horizontal]/tabs:h-auto dark:border-zinc-800"
+              >
+                {tabs.map((item) => (
+                  <TabsTrigger
+                    key={item.id}
+                    value={item.id}
+                    className="h-11 min-w-0 flex-none px-1 text-zinc-600 sm:px-3 after:bg-green-700 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-none group-data-[orientation=horizontal]/tabs:focus-visible:after:h-[3px] hover:text-zinc-900 data-[state=active]:text-green-800 group-data-[orientation=horizontal]/tabs:after:-bottom-px dark:text-zinc-400 dark:after:bg-green-500 dark:hover:text-zinc-100 dark:data-[state=active]:text-green-300"
+                  >
+                    {item.label}
+                    {item.id === 'photos' && photosWaiting > 0 ? (
+                      <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-900 tabular-nums dark:bg-amber-900/40 dark:text-amber-200">
+                        {photosWaiting}
+                        <span className="sr-only"> waiting for review</span>
+                      </span>
+                    ) : null}
+                    {errorTabs.has(item.id) ? (
+                      <>
+                        <span aria-hidden="true" className="size-2 rounded-full bg-red-600" />
+                        <span className="sr-only"> (needs a fix)</span>
+                      </>
+                    ) : null}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
 
-          {errorList.length > 0 ? <ErrorSummary errors={errorList} onJump={goToSection} /> : null}
+            {errorList.length > 0 ? <ErrorSummary errors={errorList} onJump={goToSection} /> : null}
 
-          <TabsContent value="place" className="mt-4 flex flex-col gap-4">
-            <IdentitySection value={edits.identity} onChange={(value) => setSection('identity', value)} />
-            <LocationSection
-              value={edits.location}
-              onChange={(value) => setSection('location', value)}
-              city={place?.city}
-              state={place?.state}
-              cityNote={config.cityNote}
-            />
-          </TabsContent>
+            <TabsContent value="place" className="mt-4 flex flex-col gap-4">
+              <IdentitySection value={edits.identity} onChange={(value) => setSection('identity', value)} />
+              <LocationSection
+                value={edits.location}
+                onChange={(value) => setSection('location', value)}
+                city={place?.city}
+                state={place?.state}
+                cityNote={config.cityNote}
+              />
+            </TabsContent>
 
-          <TabsContent value="hours" className="mt-4 flex flex-col gap-4">
-            {/* Days and hours are what organizers change most, so they come first. */}
-            <SchedulesSection value={edits.schedules} onChange={(value) => setSection('schedules', value)} />
-            <SeasonSection value={edits.season} onChange={(value) => setSection('season', value)} />
-            <StatusSection value={edits.status} onChange={(value) => setSection('status', value)} />
-          </TabsContent>
-          <TabsContent value="about" className="mt-4 flex flex-col gap-4">
-            <AboutSection value={edits.about} onChange={(value) => setSection('about', value)} />
-            <ContactSection value={edits.contact} onChange={(value) => setSection('contact', value)} />
-          </TabsContent>
-          <TabsContent value="payments" className="mt-4 flex flex-col gap-4">
-            <PaymentsSection value={edits.payments} onChange={(value) => setSection('payments', value)} />
-            <ProductsSection value={edits.products} onChange={(value) => setSection('products', value)} />
-            <AmenitiesSection value={edits.amenities} onChange={(value) => setSection('amenities', value)} />
-          </TabsContent>
-          <TabsContent value="vendors" className="mt-4 flex flex-col gap-4">
-            <VendorsSection value={edits.vendors} onChange={(value) => setSection('vendors', value)} />
-            <EventsSection value={edits.events} onChange={(value) => setSection('events', value)} />
-            <ProgramsSection value={edits.programs} onChange={(value) => setSection('programs', value)} />
-          </TabsContent>
-          {/* Kept mounted so uploads in progress survive a tab switch. */}
-          <TabsContent value="photos" forceMount className="mt-4 data-[state=inactive]:hidden">
-            {photos}
-          </TabsContent>
-        </Tabs>
+            <TabsContent value="hours" className="mt-4 flex flex-col gap-4">
+              {/* Days and hours are what organizers change most, so they come first. */}
+              <SchedulesSection value={edits.schedules} onChange={(value) => setSection('schedules', value)} />
+              <SeasonSection value={edits.season} onChange={(value) => setSection('season', value)} />
+              <StatusSection value={edits.status} onChange={(value) => setSection('status', value)} />
+            </TabsContent>
+            <TabsContent value="about" className="mt-4 flex flex-col gap-4">
+              <AboutSection value={edits.about} onChange={(value) => setSection('about', value)} />
+              <ContactSection value={edits.contact} onChange={(value) => setSection('contact', value)} />
+            </TabsContent>
+            <TabsContent value="payments" className="mt-4 flex flex-col gap-4">
+              <PaymentsSection value={edits.payments} onChange={(value) => setSection('payments', value)} />
+              <ProductsSection value={edits.products} onChange={(value) => setSection('products', value)} />
+              <AmenitiesSection value={edits.amenities} onChange={(value) => setSection('amenities', value)} />
+            </TabsContent>
+            <TabsContent value="vendors" className="mt-4 flex flex-col gap-4">
+              <VendorsSection value={edits.vendors} onChange={(value) => setSection('vendors', value)} />
+              <EventsSection value={edits.events} onChange={(value) => setSection('events', value)} />
+              <ProgramsSection value={edits.programs} onChange={(value) => setSection('programs', value)} />
+            </TabsContent>
+            {/* Kept mounted so uploads in progress survive a tab switch. */}
+            <TabsContent value="photos" forceMount className="mt-4 data-[state=inactive]:hidden">
+              {photos}
+            </TabsContent>
+          </Tabs>
+        )}
 
         <LeaveGuard when={dirty} title={config.leaveTitle} description={`${config.unsent} They will be lost if you leave this page.`} />
 
-        {showBar ? (
+        {showBar && !(quick && quietBar) ? (
           <SubmitBar
             config={config}
             dirty={dirty}
