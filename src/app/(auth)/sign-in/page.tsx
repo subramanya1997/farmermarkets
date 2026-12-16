@@ -38,8 +38,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
 
   return (
     <AuthShell
-      title="Sign in"
-      description={vendor ? 'Manage your vendor page and markets.' : 'Manage your market.'}
+      title={vendor ? 'Vendor sign in' : next === '/dashboard' ? 'Sign in to Farmer Markets' : 'Sign in'}
       footer={
         <>
           <p>
@@ -67,20 +66,8 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             </p>
           ) : null}
           {vendor ? (
-            <p>
-              Not sure what this is?{' '}
-              <Link href="/for-vendors" className={TEXT_LINK}>
-                How vendor pages work
-              </Link>
-            </p>
-          ) : (
-            <p>
-              Only want to suggest a correction?{' '}
-              <Link href="/for-market-operators" className={TEXT_LINK}>
-                Send us a note instead
-              </Link>
-            </p>
-          )}
+            <p><Link href="/for-vendors" className={TEXT_LINK}>How vendor pages work</Link></p>
+          ) : null}
         </>
       }
     >

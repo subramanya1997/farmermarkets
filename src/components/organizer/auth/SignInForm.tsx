@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { clearSignIn } from './pendingSignIn';
 import { CheckInbox } from './CheckInbox';
 import {
   Field,
@@ -79,6 +80,7 @@ export function SignInForm({ next, forgotHref, verifyNotice, linkFailed }: SignI
         }
         return;
       }
+      clearSignIn();
       navigating = true;
       router.push(next);
       router.refresh();
