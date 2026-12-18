@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
+import { claimedListingFor } from '@/lib/directoryClaims';
+import { getDirectoryVendorBySlug } from '@/lib/directoryVendors';
+import { listingMatch } from '@/lib/vendorAutofill';
 import { requireOrganizer } from '@/lib/organizer';
 import { MAX_VENDOR_PHOTOS, MAX_VENDOR_PHOTO_BYTES, VENDOR_PHOTO_CONTENT_TYPES } from '@/lib/vendorProfile';
 import type { VendorOverview } from '@/lib/vendors';
@@ -15,9 +18,13 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function VendorProfilePage() {
+export default async function VendorProfilePage({ searchParams }: { searchParams: Promise<{ claim?: string }> }) {
   const user = await requireOrganizer('/vendor/profile');
   const overview = await cachedVendorOverview(user);
+  const { claim } = await searchParams;
+  const existing = overview.vendorId ? await claimedListingFor(overview.vendorId, overview.requestedListingId) : null;
+  const candidate = typeof claim === 'string' && !existing && !overview.suspended ? await getDirectoryVendorBySlug(claim) : null;
+  const match = candidate && !candidate.claimedVendorId ? listingMatch(candidate) : null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -28,7 +35,16 @@ export default async function VendorProfilePage() {
         <a href="#contact" className={LINK}>Contact</a>
       </nav>
       <ProfileState overview={overview} />
+      {claim && !match && existing?.slug !== claim && (
+        <Callout tone="problem" title="This listing can’t be added">
+          {existing ? 'Your profile already has a listing selected.' : 'This listing is unavailable. You can still update your profile.'}
+        </Callout>
+      )}
       <ProfileEditor
+        key={match?.slug ?? existing?.slug ?? 'new'}
+        match={match}
+        existing={existing}
+        linked={!!existing && !overview.requestedListingId}
         initial={overview.draft}
         hasLive={overview.live !== null}
         canSendUnchanged={overview.state === 'draft'}

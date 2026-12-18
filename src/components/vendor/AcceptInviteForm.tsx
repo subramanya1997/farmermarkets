@@ -1,14 +1,14 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, LoaderCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { BusinessFields } from './BusinessFields';
-import type { PRODUCT_CODES } from '@/lib/listingEdits';
+import { BusinessFields, startFieldIssues, useBusinessFields } from './BusinessFields';
+import type { VendorProfile } from '@/lib/vendorProfile';
+import { FieldErrorsContext } from './fields';
+import { focusFirstInvalid, toErrorMap } from './StickyBar';
 import { acceptRosterInviteAction } from '@/app/(auth)/invite/[token]/actions';
-
-type ProductCode = (typeof PRODUCT_CODES)[number];
 
 /**
  * A vendor accepts a market's invitation. Someone new confirms the name and
@@ -17,19 +17,19 @@ type ProductCode = (typeof PRODUCT_CODES)[number];
  */
 export function AcceptInviteForm({
   token,
-  initialName,
-  initialProducts,
+  initial,
   existingName,
 }: {
   token: string;
-  initialName: string;
-  initialProducts: ProductCode[];
+  initial: VendorProfile;
   /** Set when this account already has a vendor page: nothing to fill in. */
   existingName: string | null;
 }) {
   const router = useRouter();
-  const [name, setName] = useState(initialName);
-  const [products, setProducts] = useState<ProductCode[]>(initialProducts);
+  const business = useBusinessFields(initial);
+  const { name, products } = business;
+  const fields = useRef<HTMLDivElement>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -37,15 +37,22 @@ export function AcceptInviteForm({
   function accept() {
     if (pending) return;
     setError(null);
+    setErrors({});
     if (existingName === null) {
       if (name.trim().length < 2) return setError('Enter your business name.');
       if (products.length === 0) return setError('Pick at least one thing you sell.');
+      const issues = startFieldIssues({ name, products, claim: business.claim, markets: [] });
+      if (issues.length) {
+        setErrors(toErrorMap(issues));
+        focusFirstInvalid(fields.current);
+        return setError('Check the details from your listing.');
+      }
     }
     startTransition(async () => {
       try {
-        const result = await acceptRosterInviteAction(token, { name: name.trim(), products });
+        const result = await acceptRosterInviteAction(token, { name: name.trim(), products, claim: business.claim });
         if (!result.ok) {
-          setError(result.error);
+          setError(result.fieldErrors?.[0]?.message ?? result.error);
           return;
         }
         setDone(result.message);
@@ -73,7 +80,11 @@ export function AcceptInviteForm({
           Join as <span className="font-medium">{existingName || 'your vendor page'}</span>.
         </p>
       ) : (
-        <BusinessFields name={name} products={products} onName={setName} onProducts={setProducts} />
+        <FieldErrorsContext.Provider value={errors}>
+          <div ref={fields} className="space-y-4">
+            <BusinessFields {...business} />
+          </div>
+        </FieldErrorsContext.Provider>
       )}
       {error ? (
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">

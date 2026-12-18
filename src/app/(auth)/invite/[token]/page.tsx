@@ -68,8 +68,7 @@ export default async function RosterInvitePage({ params }: { params: Promise<{ t
       {signedIn ? (
         <AcceptInviteForm
           token={token}
-          initialName={draft.name || invite.businessName}
-          initialProducts={draft.products.length ? draft.products : invite.products}
+          initial={{ ...draft, name: draft.name || invite.businessName, products: draft.products.length ? draft.products : invite.products }}
           existingName={hasPage ? (vendor?.name ?? '') : null}
         />
       ) : (

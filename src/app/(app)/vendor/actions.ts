@@ -5,6 +5,7 @@
  * the functions in src/lib/vendors.ts then load every row by id AND owner,
  * so an id from someone else's page does nothing.
  */
+import { suggestListings } from '@/lib/directoryClaims';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -40,11 +41,16 @@ function refresh() {
   revalidatePath('/vendor', 'layout');
 }
 
-export async function submitVendorProfileAction(profile: unknown): Promise<VendorActionResult> {
+export async function suggestVendorListingsAction(name: string) {
+  if (typeof name !== 'string' || !(await verifiedUser())) return [];
+  return suggestListings(name);
+}
+
+export async function submitVendorProfileAction(profile: unknown, listingSlug: string | null): Promise<VendorActionResult> {
   const user = await verifiedUser();
   if (!user) return SIGN_IN_ERROR;
   if (await inVendorPreview(user)) return PREVIEW_ERROR;
-  const result = await submitVendorProfile(user, profile);
+  const result = await submitVendorProfile(user, profile, listingSlug);
   if (result.ok) refresh();
   return result;
 }

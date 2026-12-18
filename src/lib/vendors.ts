@@ -35,6 +35,8 @@ import {
   revalidateMarket,
   type SessionUser,
 } from './organizer';
+import { claimedListingFor } from './directoryClaims';
+import { getDirectoryVendorBySlug } from './directoryVendors';
 import { adminEmails, sendOrganizerEmail } from './organizerEmails';
 import { newsletterMailConfig } from './newsletter';
 import { notify, notifyMarketTeam } from './notify';
@@ -119,6 +121,7 @@ import mergedMarkets from '../../data/overrides/merged-markets.json';
 const {
   user: userTable,
   marketManagers,
+  directoryVendors,
   vendors,
   vendorApplications,
   marketVendorInvites,
@@ -378,6 +381,7 @@ export type VendorProfileState = 'none' | 'draft' | 'pending' | 'approved' | 're
 
 export interface VendorOverview {
   vendorId: string | null;
+  requestedListingId: string | null;
   /** The published profile, if an admin has approved one. */
   live: VendorProfile | null;
   /** What the editor opens with: the proposal if there is one, otherwise the live profile. */
@@ -559,6 +563,7 @@ export async function vendorOverview(user: SessionUser): Promise<VendorOverview>
   if (!vendor) {
     return {
       vendorId: null,
+      requestedListingId: null,
       live: null,
       draft: readVendorDraft(null),
       state: 'none',
@@ -598,6 +603,7 @@ export async function vendorOverview(user: SessionUser): Promise<VendorOverview>
   const live = liveProfile(vendor);
   return {
     vendorId: vendor.id,
+    requestedListingId: vendor.requestedListingId,
     live,
     draft: readVendorDraft(vendor.proposed ?? vendor.profile),
     state: profileState(vendor),
@@ -665,10 +671,18 @@ function unusedPhotoUrls(before: VendorProfile | null, keep: (VendorProfile | nu
   return (before?.photos ?? []).map((photo) => photo.url).filter((url) => !kept.has(url));
 }
 
-export async function submitVendorProfile(user: SessionUser, input: unknown): Promise<VendorActionResult> {
+export async function submitVendorProfile(user: SessionUser, input: unknown, listingSlug: string | null): Promise<VendorActionResult> {
   const parsed = parseVendorProfile(input);
   if (!parsed.ok) return { ok: false, error: 'Some fields need a fix before you send this.', fieldErrors: parsed.errors };
   const vendor = await ensureVendor(user);
+  let requestedListingId: string | null = null;
+  if (listingSlug !== null) {
+    const listing = typeof listingSlug === 'string' ? await getDirectoryVendorBySlug(listingSlug) : null;
+    if (!listing || listing.claimedVendorId || vendor.suspendedAt || await claimedListingFor(vendor.id)) {
+      return { ok: false, error: 'This listing cannot be linked. Remove the match and try again, or contact support.' };
+    }
+    requestedListingId = listing.id;
+  }
   const profile = parsed.profile;
   const strangers = profile.photos.findIndex((photo) => !photoBelongsTo(vendor.id, photo));
   if (strangers >= 0) {
@@ -689,11 +703,11 @@ export async function submitVendorProfile(user: SessionUser, input: unknown): Pr
   );
   const CHANGED: VendorActionResult = { ok: false, error: 'Your profile was just reviewed. Reload the page and try again.' };
 
-  if (live && vendorFieldsThatDiffer(live, profile).length === 0) {
+  if (!requestedListingId && live && vendorFieldsThatDiffer(live, profile).length === 0) {
     // Back to what is already published: there is nothing to review.
     const updated = await db
       .update(vendors)
-      .set({ proposed: null, status: 'approved', reviewNote: null, updatedAt: now })
+      .set({ proposed: null, requestedListingId: null, status: 'approved', reviewNote: null, updatedAt: now })
       .where(unchangedSinceRead)
       .returning({ id: vendors.id });
     if (updated.length === 0) return CHANGED;
@@ -708,6 +722,7 @@ export async function submitVendorProfile(user: SessionUser, input: unknown): Pr
     .update(vendors)
     .set({
       proposed: profile,
+      requestedListingId,
       status: 'pending',
       reviewNote: null,
       submittedAt: now,
@@ -744,14 +759,22 @@ export async function submitVendorProfile(user: SessionUser, input: unknown): Pr
   };
 }
 
-async function takenSlugs(except: string): Promise<string[]> {
-  const rows = await getDb().select({ slug: vendors.slug }).from(vendors).where(ne(vendors.id, except));
-  return rows.map((row) => row.slug);
+async function takenSlugs(except: string, base: string): Promise<string[]> {
+  const db = getDb();
+  const [accounts, listings] = await Promise.all([
+    db.select({ slug: vendors.slug }).from(vendors).where(ne(vendors.id, except)),
+    // A matching business name alone must never take over a directory URL.
+    db.select({ slug: directoryVendors.slug }).from(directoryVendors)
+      .where(sql`${directoryVendors.slug} like ${base + '%'}`),
+  ]);
+  return [...accounts, ...listings].map((row) => row.slug);
 }
 
 /** Refresh every public page that shows this vendor. */
 async function revalidateVendor(vendorId: string, slug: string) {
   revalidatePath(`/vendors/${slug}`);
+  const listing = await claimedListingFor(vendorId);
+  if (listing) revalidatePath(`/vendors/${listing.slug}`);
   const rows = await getDb()
     .select({ marketId: vendorApplications.marketId })
     .from(vendorApplications)
@@ -807,23 +830,31 @@ export async function decideVendorProfile(
   }
 
   // The page address is set once, at the first approval, and never moves.
-  let slug = live ? vendor.slug : uniqueVendorSlug(vendorSlugBase(proposed.name), await takenSlugs(vendor.id));
-  const publish = (address: string) =>
-    db
-      .update(vendors)
-      .set({
-        profile: proposed,
-        proposed: null,
-        name: proposed.name,
-        slug: address,
-        status: 'approved',
-        reviewNote: note || null,
-        reviewedAt: now,
-        reviewedBy: admin.id,
-        updatedAt: now,
-      })
-      .where(stillSame)
-      .returning({ id: vendors.id });
+  const base = vendorSlugBase(proposed.name);
+  let slug = live ? vendor.slug : uniqueVendorSlug(base, await takenSlugs(vendor.id, base));
+  const publish = (address: string) => {
+    const changes = {
+      profile: proposed, proposed: null, requestedListingId: null, name: proposed.name, slug: address,
+      status: 'approved' as const, reviewNote: note || null, reviewedAt: now, reviewedBy: admin.id, updatedAt: now,
+    };
+    if (!vendor.requestedListingId) {
+      return db.update(vendors).set(changes).where(stillSame).returning({ id: vendors.id });
+    }
+
+    // Lock the exact submission first. Both writes succeed together, even if two
+    // reviewers choose different owners for the same listing at the same time.
+    const candidate = db.select({ id: vendors.id }).from(vendors)
+      .where(and(stillSame, eq(vendors.requestedListingId, vendor.requestedListingId), isNull(vendors.suspendedAt)))
+      .for('update');
+    const linked = db.$with('linked').as(
+      db.update(directoryVendors).set({ claimedVendorId: vendor.id, updatedAt: now })
+        .where(and(eq(directoryVendors.id, vendor.requestedListingId), isNull(directoryVendors.hiddenAt),
+          isNull(directoryVendors.claimedVendorId), sql`exists (${candidate})`))
+        .returning({ slug: directoryVendors.slug }),
+    );
+    return db.with(linked).update(vendors).set(changes)
+      .where(and(stillSame, sql`exists (select 1 from ${linked})`)).returning({ id: vendors.id });
+  };
   let updated;
   try {
     updated = await publish(slug);
@@ -834,7 +865,11 @@ export async function decideVendorProfile(
     slug = `${slug}-${randomBytes(2).toString('hex')}`;
     updated = await publish(slug);
   }
-  if (updated.length === 0) return { ok: false, error: 'This profile changed while you were reviewing it. Reload and look again.' };
+  if (updated.length === 0) {
+    return { ok: false, error: vendor.requestedListingId
+      ? 'The profile changed or this listing is no longer available. Check the listing before approving.'
+      : 'This profile changed while you were reviewing it. Reload and look again.' };
+  }
 
   await deleteBlobs(unusedPhotoUrls(live, [proposed]));
   await revalidateVendor(vendor.id, slug);
@@ -1360,8 +1395,10 @@ export async function startVendor(user: SessionUser, input: unknown): Promise<Ve
     return { ok: false, error: 'You already sent your profile. Reload the page to see it.' };
   }
   // An invite may have left a draft (a description, a website): keep it.
-  const profile = { ...readVendorDraft(vendor?.proposed ?? null), name: start.name, products: start.products };
-  const sent = await submitVendorProfile(user, profile);
+  const draft = readVendorDraft(vendor?.proposed);
+  const { slug, ...details } = start.claim ?? { slug: null };
+  const profile = { ...draft, ...details, name: start.name, products: start.products };
+  const sent = await submitVendorProfile(user, profile, slug);
   if (!sent.ok) return sent;
 
   const skipped: string[] = [];
@@ -2002,6 +2039,7 @@ export async function vendorsCsv(): Promise<string> {
 }
 
 export interface AdminVendorDetail {
+  requestedListingId: string | null;
   id: string;
   slug: string;
   email: string;
@@ -2045,6 +2083,7 @@ export async function adminVendor(vendorId: string): Promise<AdminVendorDetail |
     id: vendor.id,
     slug: vendor.slug,
     email: row.email,
+    requestedListingId: vendor.requestedListingId,
     accountName: row.accountName,
     state: profileState(vendor),
     suspended: vendor.suspendedAt !== null,
@@ -2124,7 +2163,7 @@ export interface QueuedVendorDocument {
 
 /** What the ops bot needs next to `vendorReviewQueue()` to judge each item (src/lib/reviewBot.ts). */
 export interface VendorQueueDetails {
-  profiles: Map<string, { accountName: string; proposed: VendorProfile; live: VendorProfile | null; submittedAt: Date | null; markets: MarketRef[] }>;
+  profiles: Map<string, { requestedListingSlug: string | null; accountName: string; proposed: VendorProfile; live: VendorProfile | null; submittedAt: Date | null; markets: MarketRef[] }>;
   applications: Map<string, { view: VendorApplicationView; email: string; accountName: string; slug: string }>;
   documents: QueuedVendorDocument[];
 }
@@ -2135,8 +2174,9 @@ export async function vendorQueueDetails(queue: VendorQueue): Promise<VendorQueu
   const [accounts, rows, waiting] = await Promise.all([
     vendorIds.length
       ? db
-          .select({ vendor: vendors, email: userTable.email, accountName: userTable.name })
+          .select({ vendor: vendors, requestedListingSlug: directoryVendors.slug, email: userTable.email, accountName: userTable.name })
           .from(vendors)
+          .leftJoin(directoryVendors, eq(directoryVendors.id, vendors.requestedListingId))
           .innerJoin(userTable, eq(userTable.id, vendors.userId))
           .where(inArray(vendors.id, vendorIds))
       : [],
@@ -2175,11 +2215,12 @@ export async function vendorQueueDetails(queue: VendorQueue): Promise<VendorQueu
   const details: VendorQueueDetails = { profiles: new Map(), applications: new Map(), documents: [] };
   const waitingIds = new Set(queue.applications.map((row) => row.id));
   const profileIds = new Set(queue.profiles.map((row) => row.id));
-  for (const { vendor, email, accountName } of accounts) {
+  for (const { vendor, email, accountName, requestedListingSlug } of accounts) {
     const mine = rows.filter((row) => row.vendorId === vendor.id);
     if (profileIds.has(vendor.id)) {
       const refs = new Map(mine.flatMap((row) => refFor(row.marketId) ?? []).map((market) => [market.id, market]));
       details.profiles.set(vendor.id, {
+        requestedListingSlug,
         accountName,
         proposed: readVendorDraft(vendor.proposed),
         live: liveProfile(vendor),

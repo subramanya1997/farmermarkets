@@ -1,19 +1,16 @@
 'use client';
 
-import { useMemo, useRef, useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { MapPin } from 'lucide-react';
 import { startVendorAction } from '@/app/(app)/vendor/actions';
-import { PRODUCT_CODES } from '@/lib/listingEdits';
-import { MAX_START_MARKETS, vendorStartSchema } from '@/lib/vendorProfile';
-import { BusinessFields } from './BusinessFields';
+import { MAX_START_MARKETS, type VendorProfile } from '@/lib/vendorProfile';
+import { BusinessFields, startFieldIssues, useBusinessFields } from './BusinessFields';
 import { FieldErrorsContext, RemoveButton } from './fields';
 import { MarketPicker } from './MarketPicker';
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 import { StickyBar, focusFirstInvalid, toErrorMap, type Notice } from './StickyBar';
 import { place } from './bits';
-
-type Product = (typeof PRODUCT_CODES)[number];
 
 export interface StartMarket {
   slug: string;
@@ -28,21 +25,19 @@ export interface StartMarket {
  * every market picked. Photos, a description, links and documents come later.
  */
 export function StartForm({
-  initialName,
-  initialProducts,
+  initial,
   initialMarkets,
   appliedSlugs,
 }: {
-  initialName: string;
-  initialProducts: Product[];
+  initial: VendorProfile;
   initialMarkets: StartMarket[];
   /** Markets this account already applied to; search shows them as done. */
   appliedSlugs: string[];
 }) {
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [name, setName] = useState(initialName);
-  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const business = useBusinessFields(initial);
+  const { name, products, listing } = business;
   const [showSearch, setShowSearch] = useState(false);
   const [markets, setMarkets] = useState<StartMarket[]>(initialMarkets);
   const [submitted, setSubmitted] = useState<Record<string, string>>({});
@@ -51,15 +46,10 @@ export function StartForm({
   const [sending, startSending] = useTransition();
 
   const slugs = (list: StartMarket[]) => list.map((market) => market.slug).join(',');
-  const touched = name.trim() !== initialName.trim() || products.join(',') !== initialProducts.join(',') || slugs(markets) !== slugs(initialMarkets);
+  const touched = !!listing || name.trim() !== initial.name.trim() || products.join(',') !== initial.products.join(',') || slugs(markets) !== slugs(initialMarkets);
 
-  // Errors from the last send fade out as they are fixed.
-  const errors = useMemo(() => {
-    const current: Record<string, string> = {};
-    if (submitted.name && name.trim().length < 2) current.name = submitted.name;
-    if (submitted.products && products.length === 0) current.products = submitted.products;
-    return current;
-  }, [submitted, name, products]);
+  const payload = { name: name.trim(), products, claim: business.claim, markets: markets.map((market) => market.slug) };
+  const errors = Object.keys(submitted).length ? toErrorMap(startFieldIssues(payload)) : submitted;
 
   function fail(list: { path: string; message: string }[], text: string) {
     setSubmitted(toErrorMap(list));
@@ -69,13 +59,10 @@ export function StartForm({
 
   function submit() {
     if (sending || done) return;
-    const payload = { name: name.trim(), products, markets: markets.map((market) => market.slug) };
-    const parsed = vendorStartSchema.safeParse(payload);
-    if (!parsed.success) {
-      fail(
-        parsed.error.issues.map((issue) => ({ path: String(issue.path[0] ?? ''), message: issue.message })),
-        'Add your business name and what you sell.',
-      );
+    const issues = startFieldIssues(payload);
+    if (issues.length) {
+      const basics = issues.some(({ path }) => path === 'name' || path === 'products');
+      fail(issues, basics ? 'Add your business name and what you sell.' : 'Check the details from your listing.');
       return;
     }
     setSubmitted({});
@@ -111,14 +98,13 @@ export function StartForm({
         <LeaveGuard when={touched && !done} />
         <section className="flex flex-col gap-3">
           <BusinessFields
-            name={name}
-            products={products}
+            {...business}
             onName={(value) => {
-              setName(value);
+              business.onName(value);
               setNotice(null);
             }}
             onProducts={(value) => {
-              setProducts(value);
+              business.onProducts(value);
               setNotice(null);
             }}
           />

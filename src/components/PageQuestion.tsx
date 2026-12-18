@@ -5,6 +5,7 @@ import { Check, MessageCircleQuestion, X } from "lucide-react";
 import { posthogRequestHeaders, trackEvent } from "@/lib/analytics";
 import { newsletterAskVariant } from "@/lib/experiments";
 import { canShowInlineQuestion, markInlineQuestionSeen, markPromptOutcome } from "@/lib/promptBudget";
+import { cn } from "@/lib/utils";
 import { CITY_NEEDS, MARKET_NEEDS, type VisitorNeed } from "@/lib/visitorNeeds";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -122,7 +123,10 @@ export function PageQuestion({ kind, place, marketSlug }: PageQuestionProps) {
       ref={rootRef}
       data-page-question=""
       aria-labelledby="page-question-heading"
-      className="relative rounded-2xl border border-zinc-200 bg-zinc-50 p-5 dark:border-zinc-800 dark:bg-zinc-900"
+      className={cn(
+        "relative rounded-2xl border border-zinc-200 bg-zinc-50 p-5 dark:border-zinc-800 dark:bg-zinc-900",
+        kind === "market" && "mt-6 sm:mt-8"
+      )}
     >
       {step === "ask" && (
         <Button

@@ -4,36 +4,28 @@ import { useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, Info } from 'lucide-react';
 import { submitVendorProfileAction } from '@/app/(app)/vendor/actions';
-import { PRODUCT_CODES, SOCIAL_PLATFORMS } from '@/lib/listingEdits';
+import { PRODUCT_CODES } from '@/lib/listingEdits';
 import { parseVendorProfile, type VendorPhoto, type VendorProfile } from '@/lib/vendorProfile';
-import { BusinessFields } from './BusinessFields';
+import { BusinessFields, type SelectedListing } from './BusinessFields';
+import { fillVendorDraft, type ListingMatch } from '@/lib/vendorAutofill';
 import { SectionCard as FormSection } from './fields';
 import { websiteWithProtocol } from '@/lib/marketOnboarding';
-import { SOCIAL_LABELS } from '@/components/organizer/editor/labels';
-import { AddButton, Field, FieldErrorsContext, FieldGroup, RemoveButton, SelectInput, StringList, TextArea, TextInput, optionsFrom } from './fields';
+import { AboutFields, LinkFields, type DetailForm } from './ProfileDetails';
+import { Field, FieldErrorsContext, TextInput } from './fields';
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 import { StickyBar, focusFirstInvalid, toErrorMap, type Notice } from './StickyBar';
 import { VendorPhotos } from './VendorPhotos';
 
-type Platform = (typeof SOCIAL_PLATFORMS)[number];
 type Product = (typeof PRODUCT_CODES)[number];
 
 /** The form as typed: every optional text is a string, rows may be blank. */
-interface ProfileForm {
+interface ProfileForm extends DetailForm {
   name: string;
   products: Product[];
-  items: string[];
-  description: string;
-  website: string;
-  social_profiles: { platform: Platform; url: string }[];
   phone: string;
   email: string;
   photos: VendorPhoto[];
 }
-
-const MAX_ITEMS = 20;
-const MAX_SOCIAL = 6;
-const MAX_ABOUT = 1200;
 
 function toForm(profile: VendorProfile): ProfileForm {
   return {
@@ -68,9 +60,23 @@ function fingerprint(form: ProfileForm): string {
   return JSON.stringify(compact(form));
 }
 
-const SOCIAL_OPTIONS = optionsFrom(SOCIAL_PLATFORMS, SOCIAL_LABELS);
+function autofill(form: ProfileForm, match: ListingMatch, useName: boolean): ProfileForm {
+  const filled = fillVendorDraft(form, match.profile);
+  return {
+    ...form,
+    name: useName ? match.profile.name : filled.name,
+    products: filled.products,
+    items: filled.items,
+    website: filled.website ?? '',
+    description: filled.description ?? '',
+    social_profiles: filled.social_profiles,
+  };
+}
 
 export interface ProfileEditorProps {
+  match: ListingMatch | null;
+  existing: SelectedListing | null;
+  linked: boolean;
   initial: VendorProfile;
   /** Something is already live, so a send is a change, not a first review. */
   hasLive: boolean;
@@ -79,10 +85,13 @@ export interface ProfileEditorProps {
   limits: { maxPhotos: number; maxPhotoBytes: number; photoTypes: string[] };
 }
 
-export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: ProfileEditorProps) {
+export function ProfileEditor({ initial, match, existing, linked, hasLive, canSendUnchanged, limits }: ProfileEditorProps) {
   const router = useRouter();
   const formRef = useRef<HTMLDivElement>(null);
-  const [form, setForm] = useState<ProfileForm>(() => toForm(initial));
+  const [form, setForm] = useState<ProfileForm>(() => match ? autofill(toForm(initial), match, false) : toForm(initial));
+  const [listing, setListing] = useState<SelectedListing | undefined>(() =>
+    match ? { slug: match.slug, name: match.profile.name, place: match.place } : existing ?? undefined);
+  const before = useRef(match ? { original: toForm(initial), filled: form } : null);
   const [baseline, setBaseline] = useState(() => fingerprint(toForm(initial)));
   const [sentOnce, setSentOnce] = useState(false);
   const [submitted, setSubmitted] = useState<Record<string, string>>({});
@@ -90,7 +99,30 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
   const [uploading, setUploading] = useState(false);
   const [sending, startSending] = useTransition();
 
-  const dirty = fingerprint(form) !== baseline;
+  const dirty = fingerprint(form) !== baseline || listing?.slug !== existing?.slug;
+
+  function pick(item: ListingMatch) {
+    const filled = autofill(form, item, true);
+    before.current = { original: form, filled };
+    setListing({ slug: item.slug, name: item.profile.name, place: item.place });
+    setForm(filled);
+    setNotice(null);
+  }
+
+  function removeMatch() {
+    const snapshot = before.current;
+    if (snapshot) {
+      // Undo only fields we filled, preserving subsequent edits and uploads.
+      const restored = { ...form };
+      for (const key of ['name', 'products', 'items', 'description', 'website', 'social_profiles'] as const) {
+        if (JSON.stringify(form[key]) === JSON.stringify(snapshot.filled[key])) Object.assign(restored, { [key]: snapshot.original[key] });
+      }
+      setForm(restored);
+    }
+    before.current = null;
+    setListing(undefined);
+    setNotice(null);
+  }
 
   // Errors from the last send fade out as they are fixed; new ones wait for the next send.
   const errors = useMemo(() => {
@@ -128,11 +160,13 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
     setNotice(null);
     startSending(async () => {
       try {
-        const result = await submitVendorProfileAction(payload);
+        const result = await submitVendorProfileAction(payload, linked ? null : listing?.slug ?? null);
         if (result.ok) {
           setBaseline(fingerprint(payload));
           setSentOnce(true);
           setNotice({ tone: 'success', text: result.message ?? 'Sent for review.' });
+          before.current = null;
+          if (match) router.replace('/vendor/profile');
           router.refresh();
         } else if (result.fieldErrors?.length) {
           showErrors(result.fieldErrors, result.error);
@@ -145,7 +179,6 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
     });
   }
 
-  const aboutLeft = MAX_ABOUT - form.description.length;
   const canSend = dirty || (canSendUnchanged && !sentOnce);
 
   return (
@@ -155,41 +188,16 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
         <LeaveGuard when={dirty || uploading} />
         <FormSection title="Business">
           <BusinessFields
+            listing={listing}
+            requested={!!existing && !linked && listing?.slug === existing.slug}
+            onPick={pick}
+            onUndo={linked ? undefined : removeMatch}
             name={form.name}
             products={form.products}
             onName={(value) => update('name', value)}
             onProducts={(value) => update('products', value)}
           />
-          <div id="about" className="scroll-mt-16">
-            <Field
-              label="About"
-              optional
-              path="description"
-              hint={<span aria-live="polite">{aboutLeft >= 0 ? `${aboutLeft} characters left.` : `${-aboutLeft} characters over the limit.`}</span>}
-            >
-              {(control) => (
-                <TextArea
-                  {...control}
-                  value={form.description}
-                  rows={6}
-                  maxLength={MAX_ABOUT}
-                  placeholder="We are a family farm in the hills outside town. We grow over 40 kinds of vegetables without sprays."
-                  onChange={(event) => update('description', event.target.value)}
-                />
-              )}
-            </Field>
-          </div>
-          <FieldGroup legend="Specialties" hint="Up to 20, like sourdough or heirloom tomatoes." path="items">
-            <StringList
-              values={form.items}
-              onChange={(next) => update('items', next)}
-              max={MAX_ITEMS}
-              pathPrefix="items"
-              addLabel="Add a specialty"
-              itemLabel={(index) => `Specialty ${index + 1}`}
-              inputProps={{ maxLength: 60, placeholder: 'Sourdough' }}
-            />
-          </FieldGroup>
+          <AboutFields form={form} update={update<keyof DetailForm>} />
         </FormSection>
 
         <FormSection id="photos" title="Photos" description="Up to 7 photos. Use the arrows to choose the cover.">
@@ -209,90 +217,7 @@ export function ProfileEditor({ initial, hasLive, canSendUnchanged, limits }: Pr
         </FormSection>
 
         <FormSection id="contact" title="Links and contact">
-          <Field label="Website" optional path="website">
-            {(control) => (
-              <TextInput
-                {...control}
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                value={form.website}
-                maxLength={500}
-                placeholder="https://greengatefarm.com"
-                onChange={(event) => update('website', event.target.value)}
-              />
-            )}
-          </Field>
-
-          <FieldGroup legend="Social profiles" hint={`Up to ${MAX_SOCIAL}.`} path="social_profiles">
-            <ul className="flex flex-col gap-4">
-              {form.social_profiles.map((row, index) => (
-                // One line per profile: site, link, remove. The site drops above the link on phones.
-                <li key={index} className="flex items-start gap-2">
-                  <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
-                    <Field label={<span className="sr-only">Site</span>} className="gap-0" path={`social_profiles.${index}.platform`}>
-                      {(control) => (
-                        <SelectInput
-                          {...control}
-                          value={row.platform}
-                          options={SOCIAL_OPTIONS}
-                          onChange={(platform) =>
-                            platform &&
-                            update(
-                              'social_profiles',
-                              form.social_profiles.map((item, i) => (i === index ? { ...item, platform } : item)),
-                            )
-                          }
-                        />
-                      )}
-                    </Field>
-                    <Field
-                      label={<span className="sr-only">{`${SOCIAL_LABELS[row.platform]} link`}</span>}
-                      className="gap-0"
-                      path={`social_profiles.${index}.url`}
-                    >
-                      {(control) => (
-                        <TextInput
-                          {...control}
-                          type="url"
-                          inputMode="url"
-                          value={row.url}
-                          maxLength={500}
-                          placeholder="https://instagram.com/greengatefarm"
-                          onChange={(event) =>
-                            update(
-                              'social_profiles',
-                              form.social_profiles.map((item, i) => (i === index ? { ...item, url: event.target.value } : item)),
-                            )
-                          }
-                        />
-                      )}
-                    </Field>
-                  </div>
-                  <RemoveButton
-                    label={`Remove ${SOCIAL_LABELS[row.platform]} profile`}
-                    onClick={() =>
-                      update(
-                        'social_profiles',
-                        form.social_profiles.filter((_, i) => i !== index),
-                      )
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
-            <AddButton
-              onClick={() => {
-                const used = new Set(form.social_profiles.map((row) => row.platform));
-                const platform = SOCIAL_PLATFORMS.find((code) => !used.has(code) && code !== 'other') ?? 'other';
-                update('social_profiles', [...form.social_profiles, { platform, url: '' }]);
-              }}
-              count={form.social_profiles.length}
-              max={MAX_SOCIAL}
-            >
-              Add a social profile
-            </AddButton>
-          </FieldGroup>
+          <LinkFields form={form} update={update<keyof DetailForm>} />
 
           <p className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
             <Eye aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />

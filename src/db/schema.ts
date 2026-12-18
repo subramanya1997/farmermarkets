@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   pgTable,
   text,
   timestamp,
@@ -416,6 +417,8 @@ export const vendors = pgTable(
     profile: jsonb('profile'),
     /** The profile being edited or waiting for review; null when it matches `profile`. */
     proposed: jsonb('proposed'),
+    /** Requested alongside a profile. Ownership changes only when a reviewer approves that submission. */
+    requestedListingId: uuid('requested_listing_id').references((): AnyPgColumn => directoryVendors.id),
     status: vendorStatus('status').notNull().default('draft'),
     reviewNote: text('review_note'),
     submittedAt: timestamp('submitted_at', { withTimezone: true }),

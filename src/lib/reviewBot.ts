@@ -273,6 +273,7 @@ async function vendorEntries(): Promise<QueueEntry[]> {
         submitted_by: { name: more.accountName || null, email: row.email },
         detail: {
           first_time: row.firstTime,
+          ...(more.requestedListingSlug ? { requested_listing: absoluteUrl(`/vendors/${more.requestedListingSlug}`) } : {}),
           ...profileJson(more.proposed),
           markets: more.markets.map(marketJson),
           // Against the profile that is live now; a new vendor has none.

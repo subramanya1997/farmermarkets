@@ -138,6 +138,9 @@ export const vendorStartSchema = z
   .object({
     name: z.string().trim().min(2, 'Enter your business name').max(120),
     products: z.array(z.enum(PRODUCT_CODES)).min(1, 'Pick at least one').max(PRODUCT_CODES.length),
+    /** Only editable directory fields, never private contacts, photo paths or ownership ids. */
+    claim: vendorProfileSchema.pick({ description: true, website: true, items: true, social_profiles: true })
+      .extend({ slug: z.string().regex(/^[a-z0-9-]{1,80}$/) }).optional(),
     /** Market slugs. */
     markets: z.array(z.string().regex(/^[a-z0-9-]{1,200}$/)).max(MAX_START_MARKETS),
   })

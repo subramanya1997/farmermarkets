@@ -51,7 +51,7 @@ export default async function AdminVendorPage({
   const vendor = await adminVendor(id);
   if (!vendor) notFound();
 
-  const claimed = await claimedListingFor(vendor.id);
+  const claimed = await claimedListingFor(vendor.id, vendor.requestedListingId);
   const name = vendor.live?.name || vendor.proposed?.name || vendor.accountName || 'No name yet';
   const isLive = vendor.live !== null && !vendor.suspended;
   const status = vendorStatus({ state: vendor.state, live: isLive, suspended: vendor.suspended });
@@ -113,7 +113,7 @@ export default async function AdminVendorPage({
           <Fact label="Status">{VENDOR_STATUS_LABELS[status]}</Fact>
           <Fact label="Source">{SOURCE_LABELS[vendor.source] ?? vendor.source}</Fact>
           {claimed ? (
-            <Fact label="Claimed listing">
+            <Fact label={vendor.requestedListingId ? "Requested listing" : "Claimed listing"}>
               <Link href={`/vendors/${claimed.slug}`} className="text-green-700 underline-offset-2 hover:underline dark:text-green-400">
                 {claimed.name}
               </Link>

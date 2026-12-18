@@ -85,8 +85,7 @@ export default async function VendorHomePage({ searchParams }: { searchParams: P
         {picker}
         <h1 className="text-2xl font-semibold tracking-tight">{overview.state === 'draft' ? 'Finish your profile' : 'Your vendor profile'}</h1>
         <StartForm
-          initialName={overview.draft.name}
-          initialProducts={overview.draft.products}
+          initial={overview.draft}
           initialMarkets={initialMarkets}
           appliedSlugs={applied}
         />

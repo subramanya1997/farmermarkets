@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fillVendorDraft, listingMatch } from './vendorAutofill.ts';
 import {
   applicationDecider,
   applicationVisibleToOrganizer,
@@ -230,4 +231,43 @@ test('the first screen needs only a name and what you sell', () => {
   assert.equal(vendorStartSchema.safeParse({ name: 'Green Gate Farm', products: ['eggs'], markets: tooMany }).success, false);
   // Nothing else rides along: photos and links go through the full profile editor.
   assert.equal(vendorStartSchema.safeParse({ name: 'Green Gate Farm', products: ['eggs'], markets: [], website: 'https://x.test' }).success, false);
+});
+
+test('a directory suggestion fills only editable public details and drops invalid entries individually', () => {
+  const match = listingMatch({
+    name: 'Green Gate Farm', slug: 'green-gate', city: 'Davis', state: 'CA',
+    website: 'https://greengate.example.com', description: 'Fresh greens.',
+    productCodes: ['eggs', 'eggs', 'herbs'],
+    products: [{ name: ' Basil ' }, { name: 'Basil' }, { name: '' }, { name: 'Eggs' }],
+    socialProfiles: [{ platform: 'x', url: 'javascript:bad' }, { platform: 'instagram', url: 'https://instagram.com/green' }],
+  });
+  assert.equal(match.place, 'Davis, CA');
+  assert.deepEqual(match.profile.products, ['eggs', 'herbs']);
+  assert.deepEqual(match.profile.items, ['Basil', 'Eggs']);
+  assert.deepEqual(match.profile.social_profiles, [{ platform: 'instagram', url: 'https://instagram.com/green' }]);
+  assert.equal(match.profile.email, undefined);
+  assert.equal(match.profile.phone, undefined);
+  assert.deepEqual(match.profile.photos, []);
+  assert.equal(parseVendorProfile(match.profile).ok, true);
+});
+
+test('autofill preserves existing edits, invites and contacts while replacing blank rows', () => {
+  const draft = { ...profile, website: '', description: 'Our own words', items: [' '], products: ['eggs'] as VendorProfile['products'] };
+  const filled = fillVendorDraft(draft, { ...profile, name: 'Imported name', email: undefined });
+  assert.equal(filled.description, 'Our own words');
+  assert.equal(filled.name, draft.name);
+  assert.equal(filled.email, draft.email);
+  assert.equal(filled.website, profile.website);
+  assert.deepEqual(filled.products, ['eggs']);
+  assert.deepEqual(filled.items, profile.items);
+  assert.deepEqual(draft.items, [' ']);
+});
+
+test('a signup can edit suggested fields, but cannot supply ownership, photo or private fields in a match', () => {
+  const claim = { slug: 'green-gate', description: 'Corrected by the owner', items: ['Apples'], social_profiles: [] };
+  const start = { name: 'Green Gate', products: ['fresh_produce'], markets: [], claim };
+  assert.equal(vendorStartSchema.safeParse(start).success, true);
+  for (const extra of [{ slug: '../admin' }, { claimedVendorId: 'other' }, { photos: [] }, { email: 'other@example.com' }, { website: 'javascript:bad' }]) {
+    assert.equal(vendorStartSchema.safeParse({ ...start, claim: { ...claim, ...extra } }).success, false);
+  }
 });

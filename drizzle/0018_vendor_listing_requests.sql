@@ -1,0 +1,2 @@
+ALTER TABLE "vendors" ADD COLUMN "requested_listing_id" uuid;--> statement-breakpoint
+ALTER TABLE "vendors" ADD CONSTRAINT "vendors_requested_listing_id_directory_vendors_id_fk" FOREIGN KEY ("requested_listing_id") REFERENCES "public"."directory_vendors"("id") ON DELETE no action ON UPDATE no action;

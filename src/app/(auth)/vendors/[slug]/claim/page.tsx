@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { CalendarClock, MapPin, Store } from 'lucide-react';
 import { getSessionUser } from '@/lib/organizer';
 import { getDirectoryVendorBySlug } from '@/lib/directoryVendors';
-import { claimListing } from '@/lib/directoryClaims';
+import { getVendorForUser } from '@/lib/vendors';
 import { placeLabel } from '@/lib/directoryVendorRules';
 import { AuthShell } from '@/components/organizer/auth/AuthShell';
 import { EmailCodeForm } from '@/components/organizer/auth/EmailCodeForm';
@@ -30,16 +30,13 @@ export default async function VendorClaimPage({ params }: { params: Promise<{ sl
 
   const here = `/vendors/${listing.slug}/claim`;
   const user = await getSessionUser();
-  let alreadyClaimed = false;
-  if (user?.emailVerified) {
-    const result = await claimListing(user, listing);
-    if (result.ok) redirect('/vendor/profile');
-    alreadyClaimed = true;
-  }
+  // Opening a link only previews the details. The owner submits the request from the editor.
+  if (user?.emailVerified && !listing.claimedVendorId) redirect(`/vendor/profile?claim=${listing.slug}`);
+  if (user?.emailVerified && (await getVendorForUser(user.id))?.id === listing.claimedVendorId) redirect('/vendor/profile');
 
   const place = placeLabel(listing.city, listing.state);
 
-  if (alreadyClaimed) {
+  if (user?.emailVerified && listing.claimedVendorId) {
     return (
       <AuthShell
         title="Someone already claimed this page"
