@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { VENDOR_POINTS_PER_PART, getDirectoryVendorPoints } from '@/lib/directoryVendors';
+import { vendorMapProfiles } from '@/lib/vendorMap';
 import { vendorSearchOptions } from '@/lib/vendorSearchParams';
 
 export const runtime = 'nodejs';
@@ -17,10 +18,14 @@ export async function GET(request: NextRequest) {
   try {
     const opts = vendorSearchOptions(params);
     const filtered = Boolean(opts.q?.trim() || opts.codes?.length || opts.organic);
-    const points = await getDirectoryVendorPoints({ ...opts, part });
+    const [directory, owners] = await Promise.all([
+      getDirectoryVendorPoints({ ...opts, part }),
+      part === 0 ? vendorMapProfiles({ ...opts, bbox: undefined }) : [],
+    ]);
+    const points = [...owners.map(({ point }) => point), ...directory];
     return NextResponse.json(
-      { points, more: !filtered && points.length === VENDOR_POINTS_PER_PART },
-      { headers: { 'Cache-Control': `public, max-age=3600, s-maxage=${filtered ? 3600 : 86400}` } },
+      { points, more: !filtered && directory.length === VENDOR_POINTS_PER_PART },
+      { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300' } },
     );
   } catch (error) {
     console.error('Vendor points failed:', error);

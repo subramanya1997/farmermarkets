@@ -1397,7 +1397,7 @@ export async function startVendor(user: SessionUser, input: unknown): Promise<Ve
   // An invite may have left a draft (a description, a website): keep it.
   const draft = readVendorDraft(vendor?.proposed);
   const { slug, ...details } = start.claim ?? { slug: null };
-  const profile = { ...draft, ...details, name: start.name, products: start.products };
+  const profile = { ...draft, ...details, location: start.location, name: start.name, products: start.products };
   const sent = await submitVendorProfile(user, profile, slug);
   if (!sent.ok) return sent;
 

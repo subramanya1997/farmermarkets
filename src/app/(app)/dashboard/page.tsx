@@ -416,6 +416,7 @@ async function MarketRow({ summary, setup, direct, days }: {
               <QuickUpdate slug={market.slug} name={market.name} maxLength={MAX_UPDATE_LENGTH} />
             ) : null}
             <Link href={`${base}#hours`} className={ACTION}><Pencil aria-hidden="true" /> Edit hours</Link>
+            <Link href={`${base}#place`} className={ACTION}><MapPin aria-hidden="true" /> Map pin</Link>
             <Link href={`${base}#photos`} className={ACTION}>
               <Images aria-hidden="true" /> {photos.live + photos.waiting ? 'Photos' : 'Add photos'}
             </Link>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { searchDirectoryVendors } from '@/lib/directoryVendors';
+import { vendorMapProfiles } from '@/lib/vendorMap';
+import { NEAR_VENDOR_KM, searchDirectoryVendors } from '@/lib/directoryVendors';
 import { vendorSearchOptions } from '@/lib/vendorSearchParams';
 
 export const runtime = 'nodejs';
@@ -13,8 +14,20 @@ export const runtime = 'nodejs';
  */
 export async function GET(request: NextRequest) {
   try {
-    const result = await searchDirectoryVendors(vendorSearchOptions(request.nextUrl.searchParams));
-    return NextResponse.json(result, { headers: { 'Cache-Control': 'public, max-age=300, s-maxage=3600' } });
+    const options = vendorSearchOptions(request.nextUrl.searchParams);
+    const [result, owners] = await Promise.all([
+      searchDirectoryVendors(options),
+      options.bbox && !options.offset ? vendorMapProfiles(options) : [],
+    ]);
+    if (owners.length) {
+      const cards = owners.map(({ card }) => card);
+      result.total += cards.length;
+      result.near += cards.filter((card) => card.distanceKm !== null && card.distanceKm <= NEAR_VENDOR_KM).length;
+      result.vendors = [...cards, ...result.vendors]
+        .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
+        .slice(0, options.limit ?? 48);
+    }
+    return NextResponse.json(result, { headers: { 'Cache-Control': options.bbox ? 'public, max-age=60, s-maxage=300' : 'public, max-age=300, s-maxage=3600' } });
   } catch (error) {
     console.error('Vendor search failed:', error);
     return NextResponse.json({ error: 'Search failed' }, { status: 500 });

@@ -14,6 +14,7 @@ import { AboutFields, LinkFields, type DetailForm } from './ProfileDetails';
 import { Field, FieldErrorsContext, TextInput } from './fields';
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 import { StickyBar, focusFirstInvalid, toErrorMap, type Notice } from './StickyBar';
+import { VendorLocation, type LocationDraft } from './VendorLocation';
 import { VendorPhotos } from './VendorPhotos';
 
 type Product = (typeof PRODUCT_CODES)[number];
@@ -25,11 +26,13 @@ interface ProfileForm extends DetailForm {
   phone: string;
   email: string;
   photos: VendorPhoto[];
+  location?: LocationDraft;
 }
 
 function toForm(profile: VendorProfile): ProfileForm {
   return {
     name: profile.name ?? '',
+    location: profile.location,
     products: [...profile.products],
     items: [...profile.items],
     description: profile.description ?? '',
@@ -61,7 +64,7 @@ function fingerprint(form: ProfileForm): string {
 }
 
 function autofill(form: ProfileForm, match: ListingMatch, useName: boolean): ProfileForm {
-  const filled = fillVendorDraft(form, match.profile);
+  const filled = fillVendorDraft({ ...form, location: undefined }, match.profile);
   return {
     ...form,
     name: useName ? match.profile.name : filled.name,
@@ -90,7 +93,7 @@ export function ProfileEditor({ initial, match, existing, linked, hasLive, canSe
   const formRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState<ProfileForm>(() => match ? autofill(toForm(initial), match, false) : toForm(initial));
   const [listing, setListing] = useState<SelectedListing | undefined>(() =>
-    match ? { slug: match.slug, name: match.profile.name, place: match.place } : existing ?? undefined);
+    match ? { slug: match.slug, name: match.profile.name, place: match.place, center: match.center, zip: match.zip } : existing ?? undefined);
   const before = useRef(match ? { original: toForm(initial), filled: form } : null);
   const [baseline, setBaseline] = useState(() => fingerprint(toForm(initial)));
   const [sentOnce, setSentOnce] = useState(false);
@@ -104,7 +107,7 @@ export function ProfileEditor({ initial, match, existing, linked, hasLive, canSe
   function pick(item: ListingMatch) {
     const filled = autofill(form, item, true);
     before.current = { original: form, filled };
-    setListing({ slug: item.slug, name: item.profile.name, place: item.place });
+    setListing({ slug: item.slug, name: item.profile.name, place: item.place, center: item.center, zip: item.zip });
     setForm(filled);
     setNotice(null);
   }
@@ -199,6 +202,8 @@ export function ProfileEditor({ initial, match, existing, linked, hasLive, canSe
           />
           <AboutFields form={form} update={update<keyof DetailForm>} />
         </FormSection>
+
+        <VendorLocation value={form.location} hint={listing} onChange={(value) => update('location', value)} />
 
         <FormSection id="photos" title="Photos" description="Up to 7 photos. Use the arrows to choose the cover.">
           <VendorPhotos

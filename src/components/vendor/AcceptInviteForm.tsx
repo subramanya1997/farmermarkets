@@ -41,16 +41,16 @@ export function AcceptInviteForm({
     if (existingName === null) {
       if (name.trim().length < 2) return setError('Enter your business name.');
       if (products.length === 0) return setError('Pick at least one thing you sell.');
-      const issues = startFieldIssues({ name, products, claim: business.claim, markets: [] });
+      const issues = startFieldIssues({ name, products, location: business.location, claim: business.claim, markets: [] });
       if (issues.length) {
         setErrors(toErrorMap(issues));
         focusFirstInvalid(fields.current);
-        return setError('Check the details from your listing.');
+        return setError('Check the highlighted details.');
       }
     }
     startTransition(async () => {
       try {
-        const result = await acceptRosterInviteAction(token, { name: name.trim(), products, claim: business.claim });
+        const result = await acceptRosterInviteAction(token, { name: name.trim(), products, location: business.location, claim: business.claim });
         if (!result.ok) {
           setError(result.fieldErrors?.[0]?.message ?? result.error);
           return;

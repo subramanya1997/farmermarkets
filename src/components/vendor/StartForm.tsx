@@ -46,9 +46,9 @@ export function StartForm({
   const [sending, startSending] = useTransition();
 
   const slugs = (list: StartMarket[]) => list.map((market) => market.slug).join(',');
-  const touched = !!listing || name.trim() !== initial.name.trim() || products.join(',') !== initial.products.join(',') || slugs(markets) !== slugs(initialMarkets);
+  const touched = !!listing || JSON.stringify(initial.location) !== JSON.stringify(business.location) || name.trim() !== initial.name.trim() || products.join(',') !== initial.products.join(',') || slugs(markets) !== slugs(initialMarkets);
 
-  const payload = { name: name.trim(), products, claim: business.claim, markets: markets.map((market) => market.slug) };
+  const payload = { name: name.trim(), products, location: business.location, claim: business.claim, markets: markets.map((market) => market.slug) };
   const errors = Object.keys(submitted).length ? toErrorMap(startFieldIssues(payload)) : submitted;
 
   function fail(list: { path: string; message: string }[], text: string) {
@@ -62,7 +62,7 @@ export function StartForm({
     const issues = startFieldIssues(payload);
     if (issues.length) {
       const basics = issues.some(({ path }) => path === 'name' || path === 'products');
-      fail(issues, basics ? 'Add your business name and what you sell.' : 'Check the details from your listing.');
+      fail(issues, basics ? 'Add your business name and what you sell.' : 'Check the highlighted details.');
       return;
     }
     setSubmitted({});

@@ -29,8 +29,9 @@ export default async function VendorProfilePage({ searchParams }: { searchParams
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
-      <nav aria-label="Profile sections" className="flex gap-5 text-sm">
+      <nav aria-label="Profile sections" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <a href="#about" className={LINK}>About</a>
+        <a href="#location" className={LINK}>Location</a>
         <a href="#photos" className={LINK}>Photos</a>
         <a href="#contact" className={LINK}>Contact</a>
       </nav>

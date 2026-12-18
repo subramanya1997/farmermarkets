@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { AddressPin } from '@/components/AddressPin';
+import { lookupAddress } from '@/lib/addressPin';
 import { WEEKDAYS, type ListingEdits, type ListingSection } from '@/lib/listingEdits';
 import type { MarketQuestion } from '@/lib/marketOnboarding';
 import { Button } from '@/components/ui/button';
@@ -9,8 +11,9 @@ import { WEEKDAY_LONG, WEEKDAY_SHORT } from './labels';
 
 type Hours = NonNullable<ListingEdits['schedules']>[number];
 
-export function MarketQuestions({ slug, questions, edits, setSection, dirty, sending, openEditor }: {
+export function MarketQuestions({ slug, place, questions, edits, setSection, dirty, sending, openEditor }: {
   slug: string;
+  place?: { city?: string; state?: string };
   questions: MarketQuestion[];
   edits: ListingEdits;
   setSection: <S extends ListingSection>(section: S, value: ListingEdits[S]) => void;
@@ -46,6 +49,16 @@ export function MarketQuestions({ slug, questions, edits, setSection, dirty, sen
             )}
           </Field>
         ) : null}
+        {!edits.location?.suppress_map && edits.location?.address?.trim() && (
+          <div className="space-y-1">
+            {!questions.includes('address') && <p className="text-sm wrap-anywhere">{edits.location.address}</p>}
+            <AddressPin
+              address={lookupAddress(edits.location.address, place?.city, place?.state, edits.location.zip_code)}
+              pin={edits.location.coordinates}
+              onChange={(coordinates) => setSection('location', { ...edits.location, coordinates })}
+            />
+          </div>
+        )}
         {questions.includes('hours') ? (
           <div className="space-y-3">
             <FieldGroup legend="When are you open each week?" path="schedules.0.weekdays">

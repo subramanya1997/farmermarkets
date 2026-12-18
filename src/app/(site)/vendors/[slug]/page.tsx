@@ -6,6 +6,7 @@ import { getNearbyMarkets, type NearbyMarket } from '@/lib/nearby';
 import { DirectoryVendorView, directorySummary } from './DirectoryVendorView';
 import { Globe, Mail, MapPin, Phone } from 'lucide-react';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
+import { LazyPlacesMap } from '@/components/LazyPlacesMap';
 import { MarketPhotos } from '@/components/MarketPhotos';
 import { TrackedExternalLink } from '@/components/TrackedExternalLink';
 import { VendorConfirmedBadge, vendorSellsLine, vendorSellsList } from '@/components/VendorBits';
@@ -255,7 +256,30 @@ export default async function VendorPage({ params }: VendorPageProps) {
                   </div>
                 )}
 
-                <section aria-labelledby="vendor-markets-heading" className={about.length || photos.length ? 'mt-8 sm:mt-10' : undefined}>
+                {profile.location && (
+                  <section className={about.length || photos.length ? 'mt-8 sm:mt-10' : undefined} aria-labelledby="vendor-location-heading">
+                    <h2 id="vendor-location-heading" className="mb-3 text-lg font-semibold tracking-tight sm:text-xl">Visit {name}</h2>
+                    <div className="overflow-hidden rounded-2xl border">
+                      <LazyPlacesMap
+                        places={[{ slug: vendor.slug, name, ...profile.location.coordinates }]}
+                        region={profile.location.locality}
+                        activeSlug={vendor.slug}
+                        linkPlaces={false}
+                        still
+                        className="h-64 w-full"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                        <span className="min-w-0 break-words">{profile.location.address}, {profile.location.locality}</span>
+                        <a href={`https://www.google.com/maps/dir/?api=1&destination=${profile.location.coordinates.lat},${profile.location.coordinates.lon}`}
+                           target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 font-medium text-green-700 underline dark:text-green-400">
+                          <MapPin aria-hidden className="size-4" />Directions
+                        </a>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                <section aria-labelledby="vendor-markets-heading" className={profile.location || about.length || photos.length ? 'mt-8 sm:mt-10' : undefined}>
                   <h2 id="vendor-markets-heading" className="mb-3 text-lg font-semibold tracking-tight sm:text-xl">
                     Find them at
                   </h2>

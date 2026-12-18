@@ -34,6 +34,7 @@ export interface DirectoryVendor {
   city: string | null;
   state: string | null;
   country: string | null;
+  zip: string | null;
   lat: number | null;
   lon: number | null;
   website: string | null;
@@ -76,6 +77,7 @@ function toVendor(row: typeof directoryVendors.$inferSelect): DirectoryVendor {
     city: row.city,
     state: row.state,
     country: row.country,
+    zip: row.zip,
     lat: row.lat,
     lon: row.lon,
     website: row.website,

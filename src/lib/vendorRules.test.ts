@@ -271,3 +271,23 @@ test('a signup can edit suggested fields, but cannot supply ownership, photo or 
     assert.equal(vendorStartSchema.safeParse({ ...start, claim: { ...claim, ...extra } }).success, false);
   }
 });
+
+test('a directory ZIP can center the picker without ever becoming a public location', () => {
+  const match = listingMatch({ name: 'Corner Farm', slug: 'corner', city: 'Davis', state: 'CA', zip: '95616',
+    lat: 38.54, lon: -121.74, website: null, description: null, productCodes: [], products: [], socialProfiles: [] });
+  assert.deepEqual(match.center, { lat: 38.54, lon: -121.74 });
+  assert.equal(match.profile.location, undefined);
+  assert.equal(fillVendorDraft(profile, match.profile).location, undefined);
+});
+
+test('a public vendor location requires an address and valid pin and appears in review', () => {
+  const location = { address: '350 Fifth Avenue', locality: 'New York, NY 10118', coordinates: { lat: 40.748, lon: -73.985 } };
+  const located = { ...profile, location };
+  assert.equal(parseVendorProfile(located).ok, true);
+  assert.equal(vendorStartSchema.safeParse({ name: profile.name, products: profile.products, markets: [], location }).success, true);
+  assert.deepEqual(vendorFieldsThatDiffer(profile, located), ['location']);
+  assert.deepEqual(vendorFieldsThatDiffer(located, profile), ['location']);
+  for (const change of [{ address: '' }, { locality: '' }, { coordinates: undefined }, { coordinates: { lat: 92, lon: 0 } }, { coordinates: { lat: 10, lon: 190 } }]) {
+    assert.equal(parseVendorProfile({ ...profile, location: { ...location, ...change } }).ok, false);
+  }
+});

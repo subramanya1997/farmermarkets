@@ -8,6 +8,7 @@
  * components can use it.
  */
 import { z } from 'zod';
+import { pinSchema } from './addressPin.ts';
 import {
   PRODUCT_CODES,
   WEEKDAYS,
@@ -68,6 +69,12 @@ export const vendorProfileSchema = z
     /** Shown publicly on the vendor's own page. The sign-in email never is. */
     phone: optionalPhone,
     email: optionalEmail,
+    /** Only a customer-facing location the owner has chosen to publish. */
+    location: z.object({
+      address: z.string().trim().min(3, 'Enter a street address').max(200),
+      locality: z.string().trim().min(2, 'Enter a city and state or province').max(150),
+      coordinates: pinSchema,
+    }).strict().optional(),
     /** The first photo is the cover. */
     photos: z.array(vendorPhotoSchema).max(MAX_VENDOR_PHOTOS),
   })
@@ -138,6 +145,7 @@ export const vendorStartSchema = z
   .object({
     name: z.string().trim().min(2, 'Enter your business name').max(120),
     products: z.array(z.enum(PRODUCT_CODES)).min(1, 'Pick at least one').max(PRODUCT_CODES.length),
+    location: vendorProfileSchema.shape.location,
     /** Only editable directory fields, never private contacts, photo paths or ownership ids. */
     claim: vendorProfileSchema.pick({ description: true, website: true, items: true, social_profiles: true })
       .extend({ slug: z.string().regex(/^[a-z0-9-]{1,80}$/) }).optional(),
@@ -150,7 +158,7 @@ export type VendorStart = z.infer<typeof vendorStartSchema>;
 
 /** Which profile fields differ, for the admin's before and after. */
 export const VENDOR_PROFILE_FIELDS = [
-  'name', 'products', 'items', 'description', 'website', 'social_profiles', 'phone', 'email', 'photos',
+  'name', 'products', 'items', 'description', 'website', 'social_profiles', 'phone', 'email', 'location', 'photos',
 ] as const satisfies readonly (keyof VendorProfile)[];
 
 export const VENDOR_FIELD_LABELS: Record<keyof VendorProfile, string> = {
@@ -162,6 +170,7 @@ export const VENDOR_FIELD_LABELS: Record<keyof VendorProfile, string> = {
   social_profiles: 'Social profiles',
   phone: 'Public phone',
   email: 'Public email',
+  location: 'Public location',
   photos: 'Photos',
 };
 

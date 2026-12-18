@@ -1,8 +1,8 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import { AddressPin } from '@/components/AddressPin';
+import { lookupAddress } from '@/lib/addressPin';
 import { useId } from 'react';
-import { ArrowUpRight } from 'lucide-react';
 import type { ListingEdits } from '@/lib/listingEdits';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -16,12 +16,6 @@ import { Field, FieldError, GREEN_CHECK, SectionCard, TextArea, TextInput, useFi
  */
 
 type Identity = NonNullable<ListingEdits['identity']>;
-/** MapLibre touches `window` on import, so the picker loads in the browser only. */
-const PinPickerMap = dynamic(() => import('../PinPickerMap'), {
-  ssr: false,
-  loading: () => <div className="h-full w-full animate-pulse bg-[#f6f6f2] dark:bg-zinc-900" />,
-});
-
 type Location = NonNullable<ListingEdits['location']>;
 
 export function IdentitySection({
@@ -76,10 +70,6 @@ export function LocationSection({
   const location: Location = value ?? {};
   const set = (patch: Partial<Location>) => onChange({ ...location, ...patch });
 
-  const coords = location.coordinates;
-  const pinValid =
-    coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lon) && Math.abs(coords.lat) <= 90 && Math.abs(coords.lon) <= 180;
-  const mapsUrl = pinValid ? `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lon}` : null;
   const pinError = useFieldError('location.coordinates');
   const mapId = useId();
 
@@ -120,6 +110,14 @@ export function LocationSection({
         </Field>
       </div>
 
+      <AddressPin
+        address={lookupAddress(location.address ?? '', city, state, location.zip_code)}
+        pin={location.coordinates}
+        hidden={location.suppress_map}
+        onChange={(coordinates) => set({ coordinates })}
+      />
+      <FieldError message={pinError} />
+
       <Field
         label="Location note"
         optional
@@ -137,28 +135,6 @@ export function LocationSection({
           />
         )}
       </Field>
-
-      <fieldset className="flex min-w-0 flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium text-zinc-900 dark:text-zinc-100">Map pin</legend>
-        <p className="-mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          {pinValid ? 'Tap the map or drag the pin to the stalls.' : 'Zoom in and tap the map to place the pin.'}
-        </p>
-        <div className="h-72 overflow-hidden rounded-lg border border-zinc-200 sm:h-80 dark:border-zinc-800">
-          <PinPickerMap pin={pinValid ? coords : undefined} onChange={(coordinates) => set({ coordinates })} />
-        </div>
-        <FieldError message={pinError} />
-        {mapsUrl ? (
-          <a
-            href={mapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-10 w-fit items-center gap-1 text-sm font-medium text-green-800 underline-offset-4 hover:underline dark:text-green-400"
-          >
-            Open in Google Maps
-            <ArrowUpRight aria-hidden="true" className="size-3.5" />
-          </a>
-        ) : null}
-      </fieldset>
 
       <div className="flex items-start gap-3">
         <Checkbox

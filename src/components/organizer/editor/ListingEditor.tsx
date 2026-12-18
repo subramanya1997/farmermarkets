@@ -28,7 +28,7 @@ import { IdentitySection, LocationSection } from './sections/NameAndLocation';
 type TabId = 'place' | 'hours' | 'about' | 'payments' | 'vendors' | 'photos';
 type Tab = { id: TabId; label: string; sections: ListingSection[] };
 
-const PLACE_TAB: Tab = { id: 'place', label: 'Basics', sections: ['identity', 'location'] };
+const PLACE_TAB: Tab = { id: 'place', label: 'Name & map', sections: ['identity', 'location'] };
 const HOURS_TAB: Tab = { id: 'hours', label: 'Hours', sections: ['schedules', 'season', 'status'] };
 const ABOUT_TAB: Tab = { id: 'about', label: 'About', sections: ['about', 'contact'] };
 const PAYMENTS_TAB: Tab = { id: 'payments', label: 'Shopping', sections: ['payments', 'products', 'amenities'] };
@@ -335,7 +335,7 @@ export function ListingEditor({
           and the photo tab saves on its own. */}
       <div>
         {quick && questions ? (
-          <MarketQuestions slug={slug} questions={questions} edits={edits} dirty={dirty} sending={sending} setSection={setSection} openEditor={openEditor} />
+          <MarketQuestions slug={slug} place={place} questions={questions} edits={edits} dirty={dirty} sending={sending} setSection={setSection} openEditor={openEditor} />
         ) : (
           <Tabs value={tab} onValueChange={(value) => pickTab(value as TabId)}>
             {/* Underline tabs, left aligned. The strip scrolls sideways when it
@@ -377,7 +377,6 @@ export function ListingEditor({
             {errorList.length > 0 ? <ErrorSummary errors={errorList} onJump={goToSection} /> : null}
 
             <TabsContent value="place" className="mt-4 flex flex-col gap-4">
-              <IdentitySection value={edits.identity} onChange={(value) => setSection('identity', value)} />
               <LocationSection
                 value={edits.location}
                 onChange={(value) => setSection('location', value)}
@@ -385,6 +384,7 @@ export function ListingEditor({
                 state={place?.state}
                 cityNote={config.cityNote}
               />
+              <IdentitySection value={edits.identity} onChange={(value) => setSection('identity', value)} />
             </TabsContent>
 
             <TabsContent value="hours" className="mt-4 flex flex-col gap-4">

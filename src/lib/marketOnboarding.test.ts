@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { addressMatches, canadianAddress, lookupAddress, startingPin } from './addressPin.ts';
 import { marketQuestions, websiteWithProtocol } from './marketOnboarding.ts';
 import { mergeListingEdits, parseListingEdits, type ListingEdits } from './listingEdits.ts';
 
@@ -46,4 +47,33 @@ test('accept a bare domain and preserve validation for invalid links', () => {
     const contact = { ...complete.contact, websites: [websiteWithProtocol(input)] };
     assert.equal(parseListingEdits({ contact }, { admin: true }).ok, false);
   }
+});
+
+test('map lookup combines street and locality once, with Canadian postal codes routed separately', () => {
+  assert.equal(lookupAddress('350 Fifth Avenue', 'New York', 'NY', '10118'), '350 Fifth Avenue, New York, NY 10118');
+  assert.equal(lookupAddress('350 Fifth Avenue, New York, NY 10118, USA', 'New York', 'NY', '10118'), '350 Fifth Avenue, New York, NY 10118');
+  assert.equal(lookupAddress('', 'New York', 'NY', '10118'), '');
+  assert.ok(canadianAddress('111 Wellington St, Ottawa, ON K1A 0A9'));
+  assert.ok(canadianAddress('111 Wellington St, Ottawa, Ontario'));
+  assert.ok(!canadianAddress('350 Fifth Avenue, New York, NY 10118'));
+});
+
+test('street matches preserve longitude and latitude order and ignore area centers and invalid points', () => {
+  const match = { matchedAddress: '350 5TH AVE, NEW YORK, NY, 10118', coordinates: { x: -73.985, y: 40.748 } };
+  const us = addressMatches({ result: { addressMatches: [match, { ...match, coordinates: { x: 0, y: 0 } }] } }, false);
+  assert.deepEqual(us, [{ label: match.matchedAddress, pin: { lat: 40.748, lon: -73.985 } }]);
+  const street = { title: '111 Wellington Street, Ottawa', type: 'model.Street', geometry: { type: 'Point', coordinates: [-75.699, 45.423] } };
+  const ca = addressMatches([street, { ...street, type: 'model.Geoname' }, { ...street, title: 'Wellington Street' }], true);
+  assert.deepEqual(ca, [{ label: street.title, pin: { lat: 45.423, lon: -75.699 } }]);
+  assert.deepEqual(addressMatches(null, true), []);
+  assert.deepEqual(addressMatches({}, false), []);
+});
+
+test('address lookup seeds the editable pin directly without guessing between locations', () => {
+  const first = { label: 'MAIN ST, CA, 95066', pin: { lat: 37.05, lon: -122.03 } };
+  const other = { label: 'MAIN ST, CA, 95006', pin: { lat: 37.12, lon: -122.12 } };
+  assert.deepEqual(startingPin('Main St, CA 95006', [first]), first.pin);
+  assert.deepEqual(startingPin('Main St, CA 95006', [first, other]), other.pin);
+  assert.equal(startingPin('Main St, CA', [first, other]), undefined);
+  assert.equal(startingPin('Unknown address', []), undefined);
 });

@@ -9,11 +9,12 @@ import { fillVendorDraft, type ListingMatch } from '@/lib/vendorAutofill';
 import { vendorStartSchema, type VendorProfile } from '@/lib/vendorProfile';
 import { websiteWithProtocol } from '@/lib/marketOnboarding';
 import { AboutFields, LinkFields, type DetailForm, type DetailProps } from './ProfileDetails';
+import { VendorLocation, type LocationDraft, type LocationHint } from './VendorLocation';
 import { LINK } from './bits';
 
 type Product = (typeof PRODUCT_CODES)[number];
 
-export type SelectedListing = { slug: string; name: string; place: string };
+export type SelectedListing = LocationHint & { slug: string; name: string };
 
 /** The same details use top-level field paths in Profile and nested paths on signup. */
 export function startFieldIssues(input: unknown) {
@@ -27,6 +28,7 @@ export function startFieldIssues(input: unknown) {
 
 export function useBusinessFields(initial: VendorProfile) {
   const [details, setDetails] = useState<DetailForm>();
+  const [location, setLocation] = useState<LocationDraft | undefined>(initial.location);
   const [name, setName] = useState(initial.name);
   const [products, setProducts] = useState(initial.products);
   const [selection, setSelection] = useState<{ match: ListingMatch; name: string; products: Product[] }>();
@@ -52,8 +54,9 @@ export function useBusinessFields(initial: VendorProfile) {
   }
   const match = selection?.match;
   return {
+    location, onLocation: setLocation,
     name, products, onName: setName, onProducts: setProducts, onPick: pick, onUndo: undo,
-    listing: match && { slug: match.slug, name: match.profile.name, place: match.place },
+    listing: match && { slug: match.slug, name: match.profile.name, place: match.place, center: match.center, zip: match.zip },
     details: details && { form: details, update },
     claim: match && details ? {
       slug: match.slug,
@@ -75,7 +78,11 @@ export function BusinessFields({
   onUndo,
   details,
   requested,
+  location,
+  onLocation,
 }: {
+  location?: LocationDraft;
+  onLocation?: (location?: LocationDraft) => void;
   listing?: SelectedListing;
   onPick?: (match: ListingMatch) => void;
   onUndo?: () => void;
@@ -147,6 +154,7 @@ export function BusinessFields({
           </button>
         </div>
       )}
+      {onLocation && <VendorLocation value={location} hint={listing} onChange={onLocation} />}
     </>
   );
 }

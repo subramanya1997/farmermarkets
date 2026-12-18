@@ -58,6 +58,11 @@ export function FieldValue({ field, profile, knownPhotoUrls }: { field: Field; p
       return profile.name ? <span className="break-words">{profile.name}</span> : <Muted>None</Muted>;
     case 'description':
       return profile.description ? <p className="break-words whitespace-pre-line">{profile.description}</p> : <Muted>None</Muted>;
+    case 'location': {
+      if (!profile.location) return <Muted>None</Muted>;
+      const { address, locality, coordinates } = profile.location;
+      return <span>{address}, {locality} <ExternalA href={`https://www.google.com/maps/search/?api=1&query=${coordinates.lat},${coordinates.lon}`}>View pin</ExternalA></span>;
+    }
     case 'phone':
       return profile.phone ? <span>{profile.phone}</span> : <Muted>None</Muted>;
     case 'email':

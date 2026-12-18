@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import { MARKET_GREEN, loadMapStyle, mapPerfOptions, prefersDarkMap } from '@/components/mapStyle';
 
@@ -18,19 +18,22 @@ const US_CENTER: [number, number] = [-98.5, 39.8];
 const round = (value: number) => Math.round(value * 1e6) / 1e6;
 
 /**
- * Pick a market's pin on the map: click anywhere to drop it, or drag it. The
+ * Pick a pin on the map: click anywhere to drop it, or drag it. The
  * map uses the site's one style, so the pin sits where visitors will see it.
  */
-export default function PinPickerMap({ pin, onChange }: { pin: Pin | undefined; onChange: (next: Pin) => void }) {
+export default function PinPickerMap({ pin, center, onChange }: { pin: Pin | undefined; center?: Pin; onChange: (next: Pin) => void }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onChangeRef = useRef(onChange);
   const pinRef = useRef(pin);
+  const centerRef = useRef(center);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     onChangeRef.current = onChange;
     pinRef.current = pin;
+    centerRef.current = center;
   });
 
   useEffect(() => {
@@ -41,7 +44,7 @@ export default function PinPickerMap({ pin, onChange }: { pin: Pin | undefined; 
 
     loadMapStyle(prefersDarkMap()).then((style) => {
       if (cancelled) return;
-      const start = pinRef.current;
+      const start = pinRef.current ?? centerRef.current;
       map = new maplibregl.Map({
         container,
         style,
@@ -52,7 +55,7 @@ export default function PinPickerMap({ pin, onChange }: { pin: Pin | undefined; 
         cooperativeGestures: true,
         ...mapPerfOptions(),
         center: start ? [start.lon, start.lat] : US_CENTER,
-        zoom: start ? 16 : 3.2,
+        zoom: pinRef.current ? 16 : start ? 11 : 3.2,
       });
       mapRef.current = map;
       map.addControl(new maplibregl.AttributionControl({ compact: true }));
@@ -64,12 +67,14 @@ export default function PinPickerMap({ pin, onChange }: { pin: Pin | undefined; 
       map.touchZoomRotate.disableRotation();
       map.getCanvas().style.cursor = 'crosshair';
 
-      if (start) placeMarker(map, [start.lon, start.lat]);
+      if (pinRef.current) placeMarker(map, [pinRef.current.lon, pinRef.current.lat]);
       map.on('click', (event) => {
         if (!map) return;
         placeMarker(map, event.lngLat);
-        onChangeRef.current({ lat: round(event.lngLat.lat), lon: round(event.lngLat.lng) });
+        onChangeRef.current({ lat: round(event.lngLat.lat), lon: round(event.lngLat.wrap().lng) });
       });
+    }).catch(() => {
+      if (!cancelled) setUnavailable(true);
     });
 
     function placeMarker(target: maplibregl.Map, at: maplibregl.LngLatLike) {
@@ -81,7 +86,7 @@ export default function PinPickerMap({ pin, onChange }: { pin: Pin | undefined; 
       const marker = new maplibregl.Marker({ color: MARKET_GREEN, draggable: true }).setLngLat(at).addTo(target);
       marker.on('dragend', () => {
         const spot = marker.getLngLat();
-        onChangeRef.current({ lat: round(spot.lat), lon: round(spot.lng) });
+        onChangeRef.current({ lat: round(spot.lat), lon: round(spot.wrap().lng) });
       });
       markerRef.current = marker;
     }
@@ -100,7 +105,13 @@ export default function PinPickerMap({ pin, onChange }: { pin: Pin | undefined; 
   const lon = pin?.lon;
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || lat === undefined || lon === undefined) return;
+    if (!map) return;
+    if (lat === undefined || lon === undefined) {
+      markerRef.current?.remove();
+      markerRef.current = null;
+      if (center) map.jumpTo({ center: [center.lon, center.lat], zoom: 11 });
+      return;
+    }
     const marker = markerRef.current;
     const at = marker?.getLngLat();
     if (at && Math.abs(at.lat - lat) < 1e-7 && Math.abs(at.lng - lon) < 1e-7) return;
@@ -110,14 +121,15 @@ export default function PinPickerMap({ pin, onChange }: { pin: Pin | undefined; 
       const created = new maplibregl.Marker({ color: MARKET_GREEN, draggable: true }).setLngLat([lon, lat]).addTo(map);
       created.on('dragend', () => {
         const spot = created.getLngLat();
-        onChangeRef.current({ lat: round(spot.lat), lon: round(spot.lng) });
+        onChangeRef.current({ lat: round(spot.lat), lon: round(spot.wrap().lng) });
       });
       markerRef.current = created;
     }
-    if (!map.getBounds().contains([lon, lat])) {
+    if (!marker || map.getZoom() < 15 || !map.getBounds().contains([lon, lat])) {
       map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 15) });
     }
-  }, [lat, lon]);
+  }, [lat, lon, center]);
 
-  return <div ref={containerRef} className="h-full w-full" role="application" aria-label="Map for choosing the market's pin" />;
+  if (unavailable) return <p className="p-4 text-sm">The map couldn’t load. You can still look up the address and check the pin in Google Maps.</p>;
+  return <div ref={containerRef} className="h-full w-full" role="application" aria-label="Map for choosing a location" />;
 }

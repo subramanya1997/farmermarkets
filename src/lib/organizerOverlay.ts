@@ -57,6 +57,7 @@ export interface OverlayableMarket {
     description?: string;
     [key: string]: unknown;
   };
+  google_maps_url?: string;
   suppress_map?: boolean;
   schema_version?: 2;
   visitor_note?: string;
@@ -182,6 +183,11 @@ export function applyListingEdits<T extends OverlayableMarket>(raw: T, edits: Li
       description: location_description,
       coordinates: coordinates ? { latitude: coordinates.lat, longitude: coordinates.lon } : raw.location?.coordinates,
     };
+    // A reviewed correction also takes precedence over directions to the old address.
+    const original = raw.location?.coordinates;
+    if (coordinates && (coordinates.lat !== original?.latitude || coordinates.lon !== original?.longitude)) {
+      next.google_maps_url = `https://www.google.com/maps/dir/?api=1&destination=${coordinates.lat},${coordinates.lon}`;
+    }
     if (suppress_map !== undefined) next.suppress_map = suppress_map;
   }
 

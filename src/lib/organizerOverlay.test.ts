@@ -181,3 +181,10 @@ test('changing only the street address keeps the saved map pin', () => {
   assert.equal(updated.location?.address, '1 Main St');
   assert.deepEqual(updated.location?.coordinates, { latitude: pin.lat, longitude: pin.lon });
 });
+
+test('an approved move changes directions as well as the market marker', () => {
+  const raw = { ...baseRecord(), google_maps_url: 'https://maps.example/old', location: { coordinates: { latitude: 40, longitude: -89 } } };
+  const moved = applyListingEdits(raw, { location: { coordinates: { lat: 40.5, lon: -89.6 } } }, meta);
+  assert.equal(moved.google_maps_url, 'https://www.google.com/maps/dir/?api=1&destination=40.5,-89.6');
+  assert.equal(applyListingEdits(raw, { location: { address: 'Main Street' } }, meta).google_maps_url, raw.google_maps_url);
+});

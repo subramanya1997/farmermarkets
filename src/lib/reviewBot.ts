@@ -251,6 +251,7 @@ function profileJson(profile: VendorProfile) {
     social_profiles: profile.social_profiles,
     phone: profile.phone ?? null,
     public_email: profile.email ?? null,
+    location: profile.location ?? null,
     photo_urls: profile.photos.map((photo) => photo.url),
   };
 }

@@ -126,7 +126,7 @@ export function SetupChecklist({ slug, marketName, applyUrl, setup, address, hou
                       <Check aria-hidden="true" /> Looks right
                     </Button>
                     <Link href={base + '#hours'} className={LINK}>Hours</Link>
-                    <Link href={base + '#place'} className={LINK}>Address</Link>
+                    <Link href={base + '#place'} className={LINK}>Address and map pin</Link>
                   </div>
                 </>
               ) : !setup.accepting ? (

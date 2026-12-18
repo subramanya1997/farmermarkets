@@ -1,13 +1,22 @@
+import { pinSchema, type Pin } from './addressPin.ts';
 import type { DirectoryVendor } from './directoryVendors';
 import { placeLabel } from './directoryVendorRules.ts';
 import { readVendorDraft, vendorProfileSchema, type VendorProfile } from './vendorProfile.ts';
 
-type ListingData = Pick<DirectoryVendor, 'slug' | 'name' | 'city' | 'state' | 'website' | 'description' | 'productCodes' | 'products' | 'socialProfiles'>;
+type ListingData = Pick<DirectoryVendor, 'slug' | 'name' | 'city' | 'state' | 'website' | 'description' | 'productCodes' | 'products' | 'socialProfiles'> & Partial<Pick<DirectoryVendor, 'lat' | 'lon' | 'zip'>>;
 
 export interface ListingMatch {
   slug: string;
   place: string;
+  zip?: string | null;
+  center?: Pin;
   profile: VendorProfile;
+}
+
+/** A directory point can be a ZIP centroid. Use it only for framing the picker. */
+export function listingArea(row: Pick<ListingData, 'city' | 'state' | 'zip' | 'lat' | 'lon'>) {
+  const point = pinSchema.safeParse({ lat: row.lat, lon: row.lon });
+  return { place: placeLabel(row.city, row.state), zip: row.zip, center: point.success ? point.data : undefined };
 }
 
 /** Allow only public, editable fields. A directory photo is not an account upload. */
@@ -20,7 +29,7 @@ export function listingMatch(listing: ListingData): ListingMatch {
   const items = listing.products.map((p) => typeof p?.name === 'string' ? p.name.trim().slice(0, 60) : '').filter(Boolean);
   return {
     slug: listing.slug,
-    place: placeLabel(listing.city, listing.state),
+    ...listingArea(listing),
     profile: readVendorDraft({
       name: listing.name.trim().slice(0, 120),
       description: listing.description?.trim().slice(0, 1200),
