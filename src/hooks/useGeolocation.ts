@@ -1,7 +1,7 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
-import { countryName, geoHintFromCookieString, regionName } from '@/lib/geoHint';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { geoHintFromCookieString, placeFromHint } from '@/lib/geoHint';
 
 export interface UserLocation {
   lat: number;
@@ -15,6 +15,12 @@ interface GeolocationState {
   location: UserLocation | null;
   loading: boolean;
   error: Error | null;
+  /**
+   * The page was drawn for no place in particular and the browser has not
+   * said yet whether it knows one: not loading, and not an answer either.
+   * Only for the first moment of a visit.
+   */
+  unchecked?: true;
 }
 
 const CACHE_KEY = 'user_location';
@@ -36,15 +42,7 @@ function validLocation(value: unknown): value is UserLocation {
  */
 function knownLocation(): UserLocation | null {
   const hint = geoHintFromCookieString(document.cookie);
-  if (hint) {
-    return {
-      lat: hint.lat,
-      lon: hint.lon,
-      city: hint.city,
-      state: regionName(hint),
-      country: countryName(hint.country),
-    };
-  }
+  if (hint) return placeFromHint(hint);
 
   try {
     const cached = localStorage.getItem(CACHE_KEY);
@@ -92,17 +90,32 @@ function publish(next: GeolocationState) {
   for (const listener of listeners) listener();
 }
 
-function snapshot(): GeolocationState {
+/**
+ * `served` is the state a page was rendered with, when it was rendered for a
+ * place. The visit starts from it, so what the browser draws first is what
+ * the server drew.
+ */
+function snapshot(served?: GeolocationState): GeolocationState {
   if (!state) {
-    const known = knownLocation();
-    state = known ? { location: known, loading: false, error: null } : SERVER_STATE;
+    if (served?.location) {
+      state = served;
+    } else {
+      const known = knownLocation();
+      state = known ? { location: known, loading: false, error: null } : SERVER_STATE;
+    }
   }
   return state;
 }
 
-function subscribe(listener: () => void): () => void {
+/**
+ * `served` as for `snapshot`. React subscribes before it first reads the
+ * browser's state on a page it is hydrating, so the place a page was rendered
+ * for has to be taken up here, or a reader whose cookies are off would be
+ * looked up again and shown another list in the meantime.
+ */
+function subscribe(listener: () => void, served?: GeolocationState): () => void {
   listeners.add(listener);
-  if (!lookupStarted && snapshot().loading) {
+  if (!lookupStarted && snapshot(served).loading) {
     lookupStarted = true;
     lookUpLocation()
       .then((location) => {
@@ -134,7 +147,21 @@ function subscribe(listener: () => void): () => void {
  * last hour; otherwise `loading` until the lookup answers.
  *
  * Server rendering and hydration see `loading`, then the browser's answer.
+ * A page that was itself rendered for a place (or knowingly for none) passes
+ * it as `served`: the server and the first paint in the browser then agree on
+ * it, and a place it names is where the visit starts.
  */
-export function useGeolocation(): GeolocationState {
-  return useSyncExternalStore(subscribe, snapshot, () => SERVER_STATE);
+export function useGeolocation(served?: { location: UserLocation | null }): GeolocationState {
+  const servedLocation = served ? served.location : undefined;
+  const servedState = useMemo<GeolocationState>(
+    () =>
+      servedLocation === undefined
+        ? SERVER_STATE
+        : servedLocation
+        ? { location: servedLocation, loading: false, error: null }
+        : { location: null, loading: false, error: null, unchecked: true },
+    [servedLocation]
+  );
+  const subscribeServed = useCallback((listener: () => void) => subscribe(listener, servedState), [servedState]);
+  return useSyncExternalStore(subscribeServed, () => snapshot(servedState), () => servedState);
 }

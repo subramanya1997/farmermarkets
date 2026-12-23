@@ -31,6 +31,9 @@ export const INDEX_NAME = 'Farmers Markets Directory';
  */
 export const PRERENDERED_PAGE_COUNT = 20;
 
+/** One collator for the whole sort: `localeCompare` sets one up per comparison. */
+const nameOrder = new Intl.Collator('en', { sensitivity: 'base' });
+
 /**
  * Deterministic ordering for the whole index: market name ascending (case- and
  * locale-insensitive), with the record id as a tie-break so two markets that
@@ -38,7 +41,7 @@ export const PRERENDERED_PAGE_COUNT = 20;
  * "page 7" mean the same thing to a crawler tomorrow as it does today.
  */
 function compareMarkets(left: FarmerMarket, right: FarmerMarket): number {
-  const byName = left.name.localeCompare(right.name, 'en', { sensitivity: 'base' });
+  const byName = nameOrder.compare(left.name, right.name);
   if (byName !== 0) return byName;
   return left.id.localeCompare(right.id);
 }

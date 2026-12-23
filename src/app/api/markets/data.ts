@@ -944,7 +944,18 @@ async function buildExplorerRecords(): Promise<ExplorerRecords> {
   if ((await loadMarketsData()).length === 0) throw new Error('The market dataset could not be read');
   const markets = await loadListedMarkets();
   const added = addedMarkets;
-  const ordered = [...markets].sort((a, b) => (b.richness ?? 0) - (a.richness ?? 0));
+  // A market the source lists twice comes through as two rows with one id.
+  // The explorer keys its cards by id and shows each market once, so the
+  // list holds one row for it, the richer, and every count made from this
+  // list is the count the explorer shows.
+  const listed = new Set<string>();
+  const ordered = [...markets]
+    .sort((a, b) => (b.richness ?? 0) - (a.richness ?? 0))
+    .filter((market) => {
+      if (listed.has(market.id)) return false;
+      listed.add(market.id);
+      return true;
+    });
   const records = (await withListLayers(ordered)).map(slimMarket) as FarmerMarket[];
   const complete = await listSourcesLoaded(added);
   const totalPages = Math.ceil(records.length / MAX_LIMIT);

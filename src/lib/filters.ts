@@ -61,6 +61,9 @@ export interface FilterCategory {
 /**
  * Extract unique filter options from market data.
  *
+ * `now` decides what the Today filter means: a date read on the reader's own
+ * clock, or the weekday itself.
+ *
  * `keepEmpty` keeps options that match none of `markets`. The explorer sets it
  * while it only holds the first screen: 36 cards say nothing about which
  * filters the other nine thousand markets can answer, and the row of chips
@@ -68,7 +71,7 @@ export interface FilterCategory {
  */
 export function extractFilterOptions(
   markets: FarmerMarket[],
-  now: Date = new Date(),
+  now: Date | Weekday = new Date(),
   { keepEmpty = false }: { keepEmpty?: boolean } = {}
 ): FilterCategory[] {
   const categories: FilterCategory[] = [];
@@ -77,7 +80,9 @@ export function extractFilterOptions(
   // When: read from the parsed schedule against the reader's own clock.
   // Records with no parseable weekday never match, so "Today" never promises
   // a market whose days are unknown.
-  const today = weekdayOf(now);
+  // The server answers for readers in other time zones, so it is handed the
+  // reader's weekday instead of reading its own clock.
+  const today = typeof now === 'string' ? now : weekdayOf(now);
   const whenFilters: FilterOption[] = [
     {
       id: 'today',

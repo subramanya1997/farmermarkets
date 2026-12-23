@@ -6,7 +6,10 @@ import {
   encodeGeoHint,
   geoHintFromCookieString,
   geoHintFromHeaders,
+  geoHintFromKey,
+  geoHintKey,
   parseGeoHint,
+  placeFromHint,
   regionName,
 } from './geoHint.ts';
 
@@ -83,4 +86,40 @@ test('spells out United States regions only', () => {
   assert.equal(regionName({ country: 'US' }), undefined);
   assert.equal(countryName('US'), 'United States');
   assert.equal(countryName(undefined), undefined);
+});
+
+test('a place key is one lowercase path segment and reads back to the same hint', () => {
+  for (const hint of [
+    { lat: 30.27, lon: -97.74, city: 'Austin', region: 'TX', country: 'US' },
+    { lat: -23.55, lon: -46.63, city: 'São Paulo', country: 'BR' },
+    { lat: 51.5, lon: -0.1 },
+  ]) {
+    const key = geoHintKey(hint);
+    assert.match(key, /^[0-9a-f]+$/);
+    assert.deepEqual(geoHintFromKey(key), hint);
+  }
+});
+
+test('a key is accepted only in the spelling the site writes', () => {
+  const hex = (text: string) => Buffer.from(text, 'utf8').toString('hex');
+  assert.equal(geoHintFromKey(''), null);
+  assert.equal(geoHintFromKey('pending'), null);
+  assert.equal(geoHintFromKey(hex('30.27|-97.74|Austin|TX|US').toUpperCase()), null);
+  // The same place written another way would be a second copy of the page.
+  assert.equal(geoHintFromKey(hex('30.270|-97.74|Austin|TX|US')), null);
+  assert.equal(geoHintFromKey(hex('30.271|-97.74|Austin|TX|US')), null);
+  assert.equal(geoHintFromKey(hex('0|0')), null);
+  assert.equal(geoHintFromKey(hex('91|10')), null);
+  assert.equal(geoHintFromKey('ff'), null);
+  assert.equal(geoHintFromKey(hex(`30.27|-97.74|${'x'.repeat(400)}`)), null);
+});
+
+test('a hint becomes the place the site prints', () => {
+  assert.deepEqual(placeFromHint({ lat: 30.27, lon: -97.74, city: 'Austin', region: 'TX', country: 'US' }), {
+    lat: 30.27,
+    lon: -97.74,
+    city: 'Austin',
+    state: 'Texas',
+    country: 'United States',
+  });
 });

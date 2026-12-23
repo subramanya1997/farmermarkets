@@ -27,7 +27,7 @@
 import 'server-only';
 import type { Metadata } from 'next';
 import { getMarkets, type FarmerMarket } from './data';
-import { getGeoIndex, type GeoState } from './geoIndex';
+import { getGeoIndex, type GeoIndex, type GeoState } from './geoIndex';
 import { cityPath } from './cityPage';
 import { statePath } from './statePage';
 import { newerInstant, toIsoInstant } from './dates';
@@ -1200,8 +1200,7 @@ const TOPIC_BUILDERS: Record<TopicSlug, () => Promise<TopicPageData>> = {
   sunday: () => getDayTopicPage('Sunday'),
 };
 
-/** The topic pages `/markets` advertises, with their live counts. */
-export async function getTopicSummaries(): Promise<TopicSummary[]> {
+async function buildTopicSummaries(): Promise<TopicSummary[]> {
   const pages = await Promise.all(NAV_TOPIC_SLUGS.map((slug) => TOPIC_BUILDERS[slug]()));
 
   return pages.map((page) => ({
@@ -1212,6 +1211,28 @@ export async function getTopicSummaries(): Promise<TopicSummary[]> {
     count: page.marketCount,
     blurb: page.description,
   }));
+}
+
+let summaries: { entries: TopicEntry[]; index: GeoIndex; value: Promise<TopicSummary[]> } | null = null;
+
+/**
+ * The topic pages `/markets` advertises, with their live counts.
+ *
+ * Building them means building every topic page, a pass over the whole dataset
+ * for each. The home page and `/markets` are rendered once per visitor place,
+ * so the answer is kept for as long as the data it was counted from: the same
+ * entries and the same geo index give the same summaries.
+ */
+export async function getTopicSummaries(): Promise<TopicSummary[]> {
+  const [entries, index] = await Promise.all([getTopicEntries(), getGeoIndex()]);
+  if (summaries?.entries !== entries || summaries.index !== index) {
+    const value = buildTopicSummaries().catch((error) => {
+      if (summaries?.value === value) summaries = null;
+      throw error;
+    });
+    summaries = { entries, index, value };
+  }
+  return summaries.value;
 }
 
 /* ------------------------------------------------------------------ *

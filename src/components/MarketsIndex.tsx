@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BrowseByState } from '@/components/BrowseByState';
 import { BrowseByTopic } from '@/components/BrowseByTopic';
@@ -8,12 +9,32 @@ import { photoSpan } from '@/lib/marketCard';
 import { INDEX_NAME, MARKETS_PER_PAGE, getMarketsPage, marketsPagePath } from '@/lib/marketsIndex';
 import { getStateHubSummaries } from '@/lib/statePage';
 import { getTopicSummaries } from '@/lib/topicPage';
+import { explorerInitial, type ExplorerView } from '@/lib/explorerInitial';
 import { absoluteUrl } from '@/lib/site';
 import { SITE_FRAME } from "@/lib/ui";
 import { jsonLdHtml } from "@/lib/jsonLd";
 
+const DESCRIPTION =
+  "Search farmers markets by town or name, then filter by market day, SNAP/EBT and card payment.";
+
+/** Page 1's metadata, the same on every copy of it: they are all `/markets`. */
+export const MARKETS_INDEX_METADATA: Metadata = {
+  title: INDEX_NAME,
+  description: DESCRIPTION,
+  openGraph: {
+    title: INDEX_NAME,
+    description: DESCRIPTION,
+    url: '/markets',
+  },
+  alternates: {
+    canonical: '/markets',
+  },
+};
+
 interface MarketsIndexProps {
   page: number;
+  /** How page 1's explorer is rendered (src/lib/explorerInitial.ts). Pages 2+ have none. */
+  view?: ExplorerView;
 }
 
 /**
@@ -25,16 +46,16 @@ interface MarketsIndexProps {
  * are plain link pages (48 market cards and pagination) for crawlers and no-JS
  * readers; they skip the topic and state blocks, which page 1 already carries.
  */
-export async function MarketsIndex({ page }: MarketsIndexProps) {
+export async function MarketsIndex({ page, view }: MarketsIndexProps) {
   const result = await getMarketsPage(page);
   if (!result) {
     notFound();
   }
 
   const isFirst = result.page === 1;
-  const [states, topics] = isFirst
-    ? await Promise.all([getStateHubSummaries(), getTopicSummaries()])
-    : [[], []];
+  const [states, topics, initial] = isFirst
+    ? await Promise.all([getStateHubSummaries(), getTopicSummaries(), view ? explorerInitial(view) : undefined])
+    : [[], [], undefined];
   const firstIndex = (result.page - 1) * MARKETS_PER_PAGE + 1;
   const lastIndex = firstIndex + result.markets.length - 1;
 
@@ -74,9 +95,9 @@ export async function MarketsIndex({ page }: MarketsIndexProps) {
                 </p>
               </div>
             </section>
-            <MarketsExplorer />
+            <MarketsExplorer initial={initial} />
             <BrowseByTopic topics={topics} />
-            <BrowseByState states={states} />
+            <BrowseByState states={states} near={view?.kind === 'ranked' ? view.location?.state : undefined} />
           </>
         ) : (
           <section className="w-full py-8">

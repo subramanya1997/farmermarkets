@@ -3,9 +3,11 @@
  *
  * The explorer used to download every market (about 1.2 MB compressed, in ten
  * requests) before it could show the reader the markets near them. The server
- * holds the same records in memory, so it now picks that first page itself
- * and sends 36 cards; the browser fetches the whole dataset only when a
- * search, filter, sort, map or page change needs it.
+ * holds the same records in memory, so it now picks that first page itself:
+ * rendered into the page where the reader's place is known when the page is
+ * requested (`src/lib/explorerInitial.ts`), and from `/api/explore` when the
+ * browser finds it out later. The browser fetches the whole dataset only
+ * when a search, filter, sort, map or page change needs it.
  *
  * Pure and shared: `Markets.tsx` uses the same ordering functions on the full
  * dataset, so nothing moves on screen when that arrives.
@@ -35,21 +37,65 @@ export interface FirstScreen {
   /** Markets within `NEAR_RADIUS_MILES` of the origin; 0 without one. */
   nearCount: number;
   /**
-   * The photos of the first `EAGER_PHOTO_CARDS` cards, as `next/image` will
-   * ask for them, so the page can start on them before the explorer's code
-   * has run. Added by the route; absent from the pure ranking.
+   * Every country with a listed market, for the country filter: the reader's
+   * own first, then by how near the closest market is. The same on every
+   * answer for one origin. Missing from answers cached before it was added.
    */
-  eagerPhotos?: { srcSet: string; sizes: string }[];
+  countries?: string[];
+}
+
+/** Where a first screen was ranked from, as the explorer prints it ("Near Austin, Texas"). */
+export interface ExplorerPlace {
+  lat: number;
+  lon: number;
+  city?: string;
+  state?: string;
+  country?: string;
+}
+
+/**
+ * A first screen the page itself arrived with: the server rendered the
+ * explorer for this place (null: for no place in particular), so the cards
+ * are in the HTML and the browser asks for nothing.
+ */
+export interface ExplorerInitial {
+  location: ExplorerPlace | null;
+  screen: FirstScreen;
+}
+
+/** `/api/explore` for a location; the bare path without one. */
+export function firstScreenUrl(location: { lat: number; lon: number } | null): string {
+  return location ? `/api/explore?lat=${location.lat}&lon=${location.lon}` : '/api/explore';
+}
+
+/**
+ * The countries in a list, nearest first: each ranked by its closest market
+ * to the reader, so the filter leads with where they are. With no location
+ * every distance is the same and the order is alphabetical.
+ */
+export function countriesNearestFirst(markets: (Pick<FarmerMarket, 'country'> & { distance?: number })[]): string[] {
+  const nearest = new Map<string, number>();
+  for (const market of markets) {
+    if (!market.country) continue;
+    const distance = market.distance ?? Infinity;
+    const known = nearest.get(market.country);
+    if (known === undefined || distance < known) nearest.set(market.country, distance);
+  }
+  return [...nearest.entries()]
+    .sort(([leftName, left], [rightName, right]) => (left !== right ? left - right : leftName.localeCompare(rightName, 'en')))
+    .map(([name]) => name);
 }
 
 export function firstScreen(records: FarmerMarket[], origin: BrowseOrigin | null | undefined): FirstScreen {
-  const ranked = recommendedOrder(withDistanceFrom(records, origin));
+  const located = withDistanceFrom(records, origin);
+  const ranked = recommendedOrder(located);
   return {
     markets: ranked.slice(0, EXPLORER_PAGE_SIZE),
     total: ranked.length,
     nearCount: origin
       ? ranked.filter((market) => (market.distance ?? Infinity) <= NEAR_RADIUS_MILES).length
       : 0,
+    countries: countriesNearestFirst(located),
   };
 }
 

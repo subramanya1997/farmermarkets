@@ -1,65 +1,35 @@
 import { after, NextRequest, NextResponse } from 'next/server';
-import { getImageProps } from 'next/image';
 import { explorerRefresh, getExplorerRecords } from '@/app/api/markets/data';
-import { EAGER_PHOTO_CARDS, firstScreen, roundCoordinate, type FirstScreen } from '@/lib/exploreFirstScreen';
-import { CARD_PHOTO_SIZES, marketCardData } from '@/lib/marketCard';
+import { explorerScreen, parseExplorerParams } from '@/lib/explorerQuery';
 
 export const runtime = 'nodejs';
 
 /**
  * GET /api/explore?lat=..&lon=..
+ * GET /api/explore?lat=..&lon=..&q=honey&f=snap,today&day=Saturday&sort=name&page=2
  *
- * Page one of the market explorer for a reader at that point: 36 cards in
- * the recommended order, the total, and how many markets are within reach.
- * Without coordinates, the richest listings first. The browser rounds the
- * coordinates to two decimals, so one town is one cache entry.
+ * One page of the market explorer for a reader at that point: 36 cards, the
+ * number of matches, and how many of them are within reach. With nothing but
+ * coordinates it is the opening view, in the recommended order; without
+ * coordinates, the richest listings first. The browser rounds the
+ * coordinates to two decimals and spells each view one way
+ * (`explorerScreenUrl`), so one town asking one thing is one cache entry.
+ *
+ * The explorer pages are normally rendered with the opening view already in
+ * them (src/lib/explorerInitial.ts). The browser asks here when it learns the
+ * reader's place only after the page has loaded, and for a search, filter,
+ * sort or page change made before it holds the whole dataset.
  */
-
-/**
- * The first cards' photos exactly as `MarketCardView` will request them
- * (same component code, same `sizes`), for the page to preload.
- */
-function eagerPhotos(screen: FirstScreen): NonNullable<FirstScreen['eagerPhotos']> {
-  const photos: NonNullable<FirstScreen['eagerPhotos']> = [];
-  for (const market of screen.markets.slice(0, EAGER_PHOTO_CARDS)) {
-    const cover = marketCardData(market).cover;
-    if (!cover) continue;
-    const { props } = getImageProps({ src: cover.url, alt: '', fill: true, sizes: CARD_PHOTO_SIZES });
-    if (props.srcSet && props.sizes) photos.push({ srcSet: props.srcSet, sizes: props.sizes });
-  }
-  return photos;
-}
 
 export async function GET(request: NextRequest) {
-  const params = request.nextUrl.searchParams;
-  const latParam = params.get('lat');
-  const lonParam = params.get('lon');
-  const hasPoint = latParam !== null || lonParam !== null;
-  const lat = Number(latParam);
-  const lon = Number(lonParam);
-
-  if (
-    hasPoint &&
-    (latParam === null ||
-      lonParam === null ||
-      !Number.isFinite(lat) ||
-      !Number.isFinite(lon) ||
-      Math.abs(lat) > 90 ||
-      Math.abs(lon) > 180)
-  ) {
-    return NextResponse.json(
-      { error: 'lat must be between -90 and 90 and lon must be between -180 and 180' },
-      { status: 400 }
-    );
-  }
+  const asked = parseExplorerParams(request.nextUrl.searchParams);
+  if (!asked.ok) return NextResponse.json({ error: asked.error }, { status: 400 });
 
   try {
     const { records, complete } = await getExplorerRecords();
     const refresh = explorerRefresh();
     if (refresh) after(() => refresh);
-    const origin = hasPoint ? { lat: roundCoordinate(lat), lon: roundCoordinate(lon) } : null;
-    const screen = firstScreen(records, origin);
-    return NextResponse.json({ ...screen, eagerPhotos: eagerPhotos(screen) }, {
+    return NextResponse.json(explorerScreen(records, asked.origin, asked.query), {
       // A list built while the database was not answering lacks organizer
       // edits and photos: fine for this reader, never to be kept for the next.
       headers: {
@@ -67,7 +37,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('Error building the explorer first screen:', error);
+    console.error('Error building an explorer screen:', error);
     return NextResponse.json({ error: 'Failed to load markets' }, { status: 500 });
   }
 }

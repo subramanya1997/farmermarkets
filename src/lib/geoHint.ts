@@ -98,6 +98,40 @@ export function parseGeoHint(value: string | null | undefined): GeoHint | null {
   };
 }
 
+/**
+ * The hint as one path segment: the cookie text, in hexadecimal.
+ *
+ * `src/proxy.ts` serves the explorer pages from a copy rendered for the
+ * reader's place (`/near/<key>`), so the first markets are in the HTML. The
+ * key has to survive as a URL path whatever the city is called, and lower
+ * case hexadecimal has nothing a path, a cache or the proxy's own lowercase
+ * rule can change.
+ */
+export function geoHintKey(hint: GeoHint): string {
+  return Array.from(new TextEncoder().encode(encodeGeoHint(hint)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** Longest key accepted: two coordinates, an 80 character city in any script, region and country. */
+const MAX_KEY_LENGTH = 720;
+
+/**
+ * The hint a key stands for, or null. Only the spelling `geoHintKey` writes
+ * is accepted, so one place is one page and never two.
+ */
+export function geoHintFromKey(key: string): GeoHint | null {
+  if (key.length > MAX_KEY_LENGTH || !/^(?:[0-9a-f]{2})+$/.test(key)) return null;
+  const bytes = new Uint8Array(key.length / 2);
+  for (let index = 0; index < bytes.length; index += 1) bytes[index] = parseInt(key.slice(index * 2, index * 2 + 2), 16);
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+  const hint = parseGeoHint(text);
+  return hint && geoHintKey(hint) === key ? hint : null;
+}
+
 /** The hint out of a `document.cookie` string. */
 export function geoHintFromCookieString(cookies: string | null | undefined): GeoHint | null {
   if (!cookies) return null;
@@ -145,4 +179,23 @@ export function countryName(code: string | undefined): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** A hint as the site shows and ranks by it: "Near Austin, Texas", distances from that point. */
+export interface HintedPlace {
+  lat: number;
+  lon: number;
+  city?: string;
+  state?: string;
+  country?: string;
+}
+
+export function placeFromHint(hint: GeoHint): HintedPlace {
+  return {
+    lat: hint.lat,
+    lon: hint.lon,
+    city: hint.city,
+    state: regionName(hint),
+    country: countryName(hint.country),
+  };
 }

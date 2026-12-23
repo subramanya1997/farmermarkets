@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXPLORER_PAGE_SIZE, firstScreen, roundCoordinate } from './exploreFirstScreen.ts';
+import { EXPLORER_PAGE_SIZE, countriesNearestFirst, firstScreen, roundCoordinate } from './exploreFirstScreen.ts';
 import { recommendedOrder, withDistanceFrom } from './marketSearch.ts';
 import type { FarmerMarket } from './api.ts';
 
@@ -80,4 +80,17 @@ test('firstScreen without an origin keeps the order it was given and counts nobo
 test('roundCoordinate keeps two decimals', () => {
   assert.equal(roundCoordinate(30.267153), 30.27);
   assert.equal(roundCoordinate(-97.743057), -97.74);
+});
+
+test('the country filter leads with the reader\'s own country and is alphabetical with no location', () => {
+  const records = [
+    market('toronto', 43.65, -79.38, { country: 'Canada' }),
+    market('austin', 30.25, -97.75, { country: 'United States' }),
+    market('leeds', 53.8, -1.55, { country: 'United Kingdom' }),
+    market('dallas', 32.78, -96.8, { country: 'United States' }),
+    market('unplaced'),
+  ];
+  assert.deepEqual(countriesNearestFirst(withDistanceFrom(records, AUSTIN)), ['United States', 'Canada', 'United Kingdom']);
+  assert.deepEqual(countriesNearestFirst(records), ['Canada', 'United Kingdom', 'United States']);
+  assert.deepEqual(firstScreen(records, AUSTIN).countries, ['United States', 'Canada', 'United Kingdom']);
 });

@@ -8,6 +8,7 @@ import { CityDirectory } from '@/components/CityDirectory';
 import { LazyPlacesMap } from '@/components/LazyPlacesMap';
 import { MarketCardView } from '@/components/MarketCardView';
 import { getAllStateParams, getStatePageData, type StatePageData, type StateWeekdayCount } from '@/lib/statePage';
+import { stateMapPointsUrl } from '@/lib/stateMapPoints';
 import { topicPath } from '@/lib/topicPage';
 import { absoluteUrl } from '@/lib/site';
 import { SITE_FRAME } from "@/lib/ui";
@@ -256,7 +257,7 @@ export default async function StateHubPage({ params }: StatePageProps) {
                     <h2 className="sr-only">Map of farmers markets in {data.regionFull}</h2>
                     <div className="h-72 sm:h-96 lg:h-[30rem]">
                       <LazyPlacesMap
-                        places={data.mapPoints}
+                        placesUrl={stateMapPointsUrl(data.state.slug)}
                         region={data.regionFull}
                         className="h-full w-full"
                       />
