@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { trackEvent } from "@/lib/analytics";
-import { displaySerif } from "@/lib/fonts";
+import { useDisplaySerif } from "@/hooks/useDisplaySerif";
 
 type Source = "home" | "blog_index" | "blog_post" | "city" | "market";
 type Variant = "slim" | "band" | "card" | "compact";
@@ -75,7 +75,7 @@ function GlyphField({ tone, sparse = false }: { tone: string; sparse?: boolean }
 }
 
 /** "Check your inbox", with the check drawing itself and produce floating out of it. */
-function SentMessage({ email, dark }: { email: string; dark: boolean }) {
+function SentMessage({ email, dark, serifClassName }: { email: string; dark: boolean; serifClassName: string }) {
   return (
     <div role="status" className="flex items-start gap-4">
       <div className="relative shrink-0">
@@ -103,7 +103,7 @@ function SentMessage({ email, dark }: { email: string; dark: boolean }) {
         ))}
       </div>
       <div className="nl-pop" style={{ "--nl-delay": "0.2s" } as CSSProperties}>
-        <p className={`${displaySerif.className} text-2xl font-semibold tracking-tight`}>Check your inbox</p>
+        <p className={`${serifClassName} text-2xl font-semibold tracking-tight`}>Check your inbox</p>
         <p className={`mt-1 text-sm leading-relaxed ${dark ? "text-green-50/80" : "text-zinc-600 dark:text-zinc-400"}`}>
           We sent a confirmation link to <span className="font-medium">{email}</span>. Click it and you are on the list.
         </p>
@@ -130,8 +130,27 @@ export function NewsletterSignup({
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState<boolean | null>(null);
+  // The box usually sits well down the page, so its heading's serif is
+  // fetched when the reader comes within a screen of it, not with the page.
+  const [near, setNear] = useState(false);
+  const serifClassName = useDisplaySerif(near);
   const rootRef = useRef<HTMLElement>(null);
   const dark = variant === "band";
+
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return setNear(true);
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setNear(true);
+        observer.disconnect();
+      },
+      { rootMargin: "100% 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   // Arm the entrance animation, then play it once the box scrolls into view.
   useEffect(() => {
@@ -267,7 +286,7 @@ export function NewsletterSignup({
     </form>
   );
 
-  const body = status === "sent" ? <SentMessage email={email.trim()} dark={dark} /> : null;
+  const body = status === "sent" ? <SentMessage email={email.trim()} dark={dark} serifClassName={serifClassName} /> : null;
   const rootProps = {
     ref: rootRef,
     "aria-label": "Newsletter signup",
@@ -282,13 +301,13 @@ export function NewsletterSignup({
       <section
         {...rootProps}
         id="newsletter"
-        className="relative isolate scroll-mt-24 overflow-hidden rounded-3xl bg-gradient-to-br from-green-950 via-green-900 to-emerald-800 px-6 py-12 text-white shadow-xl shadow-green-950/10 sm:px-12 sm:py-16"
+        className={`relative isolate scroll-mt-24 overflow-hidden rounded-3xl bg-gradient-to-br from-green-950 via-green-900 to-emerald-800 px-6 py-12 text-white shadow-xl shadow-green-950/10 sm:px-12 sm:py-16`}
       >
         <div aria-hidden="true" className="nl-glow absolute -left-1/4 -top-1/2 -z-10 h-[160%] w-[70%] rounded-full bg-lime-300/15 blur-3xl" />
         <GlyphField tone="text-white/[0.13]" />
         <div className="relative grid items-center gap-10 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
           <div>
-            <h2 {...reveal(0)} className={`nl-reveal ${displaySerif.className} text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl`}>
+            <h2 {...reveal(0)} className={`nl-reveal ${serifClassName} text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl`}>
               {heading}
             </h2>
             <p {...reveal(1)} className="nl-reveal mt-4 max-w-md text-lg leading-relaxed text-green-50/80">{blurb}</p>
@@ -331,7 +350,7 @@ export function NewsletterSignup({
     return (
       <section
         {...rootProps}
-        className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+        className={`overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900`}
       >
         <div className="relative h-20 overflow-hidden bg-gradient-to-br from-green-900 to-emerald-700">
           <GlyphField tone="text-white/[0.16]" sparse />
@@ -343,7 +362,7 @@ export function NewsletterSignup({
           </span>
           {body ?? (
             <>
-              <h2 {...reveal(0)} className={`nl-reveal ${displaySerif.className} text-xl font-semibold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50`}>
+              <h2 {...reveal(0)} className={`nl-reveal ${serifClassName} text-xl font-semibold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50`}>
                 {heading}
               </h2>
               <p {...reveal(1)} className="nl-reveal mt-1.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{blurb}</p>
@@ -371,7 +390,7 @@ export function NewsletterSignup({
               <Mail aria-hidden="true" className="h-6 w-6" />
             </span>
             <div className="min-w-0 flex-1">
-              <h2 {...reveal(1)} className={`nl-reveal ${displaySerif.className} text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl dark:text-zinc-50`}>
+              <h2 {...reveal(1)} className={`nl-reveal ${serifClassName} text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl dark:text-zinc-50`}>
                 {heading}
               </h2>
               <p {...reveal(2)} className="nl-reveal mt-2 max-w-xl leading-relaxed text-zinc-600 dark:text-zinc-400">{blurb}</p>

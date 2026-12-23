@@ -1,9 +1,5 @@
-import type { Metadata } from "next";
-import { MarketsIndex } from "@/components/MarketsIndex";
-import { INDEX_NAME } from "@/lib/marketsIndex";
-
-const DESCRIPTION =
-  "Search farmers markets by town or name, then filter by market day, SNAP/EBT and card payment.";
+import { MARKETS_INDEX_METADATA, MarketsIndex } from "@/components/MarketsIndex";
+import { DEFAULT_EXPLORER_VIEW } from "@/lib/explorerInitial";
 
 /**
  * Page 1 of the market index.
@@ -12,22 +8,14 @@ const DESCRIPTION =
  * revalidated daily like the rest of the site. Pages 2+ live at
  * `/markets/page/[n]` for exactly that reason: a `?page=` query would force
  * every request through dynamic rendering.
+ *
+ * A request the edge can place is served from the copy rendered for that
+ * place instead (`/near/[place]/markets`, see src/lib/explorerVariant.ts).
  */
 export const revalidate = 86400;
 
-export const metadata: Metadata = {
-  title: INDEX_NAME,
-  description: DESCRIPTION,
-  openGraph: {
-    title: INDEX_NAME,
-    description: DESCRIPTION,
-    url: '/markets',
-  },
-  alternates: {
-    canonical: '/markets',
-  },
-};
+export const metadata = MARKETS_INDEX_METADATA;
 
 export default async function MarketsPage() {
-  return <MarketsIndex page={1} />;
+  return <MarketsIndex page={1} view={DEFAULT_EXPLORER_VIEW} />;
 }

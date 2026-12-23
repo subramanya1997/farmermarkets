@@ -35,6 +35,13 @@ export function pickCover<P extends { url: string }>(photos: P[] | undefined): P
  * neighbours. `span` is the list's own breakpoint class, the one at which it
  * first has two columns.
  */
+/**
+ * `sizes` for a card photo: full width on a phone, then half and a third as
+ * the grid gains columns. One constant, because the explorer's first-screen
+ * endpoint preloads the same photo and must describe it identically.
+ */
+export const CARD_PHOTO_SIZES = '(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 100vw';
+
 export function photoSpan(market: Pick<FarmerMarket, 'cover_photo' | 'photos'>, span: string): string | undefined {
   return market.cover_photo?.url || pickCover(market.photos) ? span : undefined;
 }

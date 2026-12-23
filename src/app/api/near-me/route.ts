@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     const markets = await getMarketsNear(lat, lon);
     return NextResponse.json(
       { markets, radiusMiles: NEAR_ME_RADIUS_MILES },
-      { headers: { 'Cache-Control': 'public, max-age=300, s-maxage=3600' } }
+      { headers: { 'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400' } }
     );
   } catch (error) {
     console.error('Error finding markets near a point:', error);

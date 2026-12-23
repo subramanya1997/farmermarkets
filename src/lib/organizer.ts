@@ -1362,7 +1362,12 @@ export async function adminOrganizers() {
  * Shared plumbing
  * ------------------------------------------------------------------ */
 
-/** Refresh the pages that show this market: its page, its city and its state. */
+/**
+ * Refresh the pages that show this market: its page, its city, its state,
+ * and the explorer pages, whose first cards are rendered into the page for
+ * each place (`src/lib/explorerVariant.ts`) and would otherwise show the
+ * market as it was for the rest of the day.
+ */
 export async function revalidateMarket(slug: string) {
   revalidatePath(`/markets/${slug}`);
   const placement = await getCityForMarketSlug(slug).catch(() => null);
@@ -1370,6 +1375,10 @@ export async function revalidateMarket(slug: string) {
     revalidatePath(`/${placement.state.slug}/${placement.city.slug}`);
     revalidatePath(`/${placement.state.slug}`);
   }
+  revalidatePath('/');
+  revalidatePath('/markets');
+  revalidatePath('/near/[place]', 'page');
+  revalidatePath('/near/[place]/markets', 'page');
 }
 
 async function alertAdmins(input: {

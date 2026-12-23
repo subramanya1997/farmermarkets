@@ -19,7 +19,6 @@ import {
   STALL_FEATURES,
   STALL_WIDTHS,
   layoutOnMap,
-  layoutProblem,
   makeRow,
   nextRowName,
   placeRowsNear,
@@ -31,6 +30,7 @@ import {
   type StallLayout,
   type StallRow,
 } from '@/lib/stallRules';
+import { layoutProblem } from '@/lib/stallLayoutSchema';
 import { cn } from '@/lib/utils';
 import { CARD, FeatureIcons, GREEN_BUTTON, plural } from './bits';
 

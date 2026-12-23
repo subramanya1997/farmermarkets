@@ -34,11 +34,9 @@ import {
   marketDaysFrom,
   marketWeekdayCodes,
   readCheckIn,
-  readStallLayout,
   readVendorSaid,
   resolveDay,
   stallCount,
-  stallLayoutSchema,
   stallOfVendor,
   type AssignmentRecord,
   type AttendanceRecord,
@@ -49,6 +47,7 @@ import {
   type VendorSaid,
   type WeekdayCode,
 } from './stallRules';
+import { readStallLayout, stallLayoutSchema } from './stallLayoutSchema';
 import { deskVendor } from './vendors';
 import { marketAccess } from './marketAccess';
 import { inCurrentSeason } from './seasonsSql';

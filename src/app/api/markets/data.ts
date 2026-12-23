@@ -1,5 +1,6 @@
 // Server market data layer shared by API routes and server-rendered pages.
 
+import { createHash } from 'crypto';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { generateSlug, calculateDistance } from '@/lib/utils';
@@ -722,24 +723,28 @@ function loadMarketsData(): Promise<FarmerMarket[]> {
  * `forgetAddedMarkets` drops it after a write. No database means none.
  */
 const ADDED_TTL_MS = 60_000;
-let addedMarkets: { at: number; markets: Promise<FarmerMarket[]> } | null = null;
+let addedMarkets: { at: number; markets: Promise<FarmerMarket[]>; failed: boolean } | null = null;
 
 export function forgetAddedMarkets() {
   addedMarkets = null;
+  explorerRecords = null;
 }
 
 function loadAddedMarkets(): Promise<FarmerMarket[]> {
   if (!addedMarkets || Date.now() - addedMarkets.at > ADDED_TTL_MS) {
-    addedMarkets = {
+    const entry: NonNullable<typeof addedMarkets> = {
       at: Date.now(),
+      failed: false,
       markets: import('@/lib/botMarkets')
         .then(({ listedBotMarketRecords }) => listedBotMarketRecords())
         .then((records) => records.map(marketFromRaw))
         .catch((error) => {
           if (process.env.NODE_ENV !== 'test') console.error('Bot markets unavailable:', error);
+          entry.failed = true;
           return [];
         }),
     };
+    addedMarkets = entry;
   }
   return addedMarkets.markets;
 }
@@ -887,6 +892,150 @@ export function slimMarket(market: FarmerMarket): Partial<FarmerMarket> {
 
   return slim as Partial<FarmerMarket>;
 }
+
+/**
+ * The explorer's dataset: every listed market as a slim record with its
+ * organizer layer applied, richest first (the order `/api/markets` pages them
+ * in when no location is given), plus each 1,000 record page already
+ * serialized.
+ *
+ * Built once a minute at most. Before this, each of the explorer's ten page
+ * requests re-applied the layers and re-slimmed and re-serialized a thousand
+ * records; `/api/explore` ranks the same list for the first screen. The
+ * organizer layers under it are already a five minute read (`getListLayers`).
+ *
+ * Only the first request on a server waits for a build. After that a copy
+ * past its minute still answers, and its replacement is built behind the
+ * response (`explorerRefresh`, which a route hands to `after()`).
+ */
+export interface ExplorerRecords {
+  records: FarmerMarket[];
+  /** Serialized `/api/markets?fields=slim` responses, by page number. */
+  pages: string[];
+  /**
+   * False when the database could not be read while this copy was built, so
+   * organizer edits, photos or added markets are missing from it. Such a copy
+   * still answers (a plain list beats none), but it is rebuilt within seconds
+   * and nothing made from it may be cached by a browser or the CDN.
+   */
+  complete: boolean;
+}
+
+const EXPLORER_TTL_MS = 60_000;
+/** After a failed rebuild, how long the copy in hand keeps answering before the next try. */
+const EXPLORER_RETRY_MS = 10_000;
+let explorerRecords: { at: number; value: Promise<ExplorerRecords> } | null = null;
+let explorerRefreshing: Promise<void> | null = null;
+
+/** Did the database reads behind the list (organizer layers, added markets) work? */
+async function listSourcesLoaded(added: typeof addedMarkets): Promise<boolean> {
+  if (added?.failed) return false;
+  try {
+    const { listLayersLoaded } = await import('@/lib/marketOverrides');
+    return await listLayersLoaded();
+  } catch {
+    return false;
+  }
+}
+
+async function buildExplorerRecords(): Promise<ExplorerRecords> {
+  // A dataset file that could not be read comes back empty. That is a failed
+  // build, not a directory with no markets in it.
+  if ((await loadMarketsData()).length === 0) throw new Error('The market dataset could not be read');
+  const markets = await loadListedMarkets();
+  const added = addedMarkets;
+  // A market the source lists twice comes through as two rows with one id.
+  // The explorer keys its cards by id and shows each market once, so the
+  // list holds one row for it, the richer, and every count made from this
+  // list is the count the explorer shows.
+  const listed = new Set<string>();
+  const ordered = [...markets]
+    .sort((a, b) => (b.richness ?? 0) - (a.richness ?? 0))
+    .filter((market) => {
+      if (listed.has(market.id)) return false;
+      listed.add(market.id);
+      return true;
+    });
+  const records = (await withListLayers(ordered)).map(slimMarket) as FarmerMarket[];
+  const complete = await listSourcesLoaded(added);
+  const totalPages = Math.ceil(records.length / MAX_LIMIT);
+  const data = Array.from({ length: totalPages }, (_unused, index) =>
+    JSON.stringify(records.slice(index * MAX_LIMIT, (index + 1) * MAX_LIMIT))
+  );
+  // The same on every server holding the same records. The explorer loads the
+  // pages separately, some from a cache, and uses this to tell when it has
+  // been handed pages cut from two different lists.
+  const hash = createHash('sha1');
+  for (const page of data) hash.update(page);
+  const version = hash.digest('hex').slice(0, 12);
+  const pages = data.map(
+    (page, index) =>
+      `{"data":${page},"pagination":${JSON.stringify({ total: records.length, page: index + 1, limit: MAX_LIMIT, totalPages, version })}}`
+  );
+  return { records, pages, complete };
+}
+
+export function getExplorerRecords(): Promise<ExplorerRecords> {
+  const now = Date.now();
+  if (!explorerRecords) {
+    const entry = {
+      at: now,
+      value: buildExplorerRecords().then(
+        (value) => {
+          // Nothing better to answer with, but try again soon.
+          if (!value.complete && explorerRecords === entry) entry.at = Date.now() - EXPLORER_TTL_MS + EXPLORER_RETRY_MS;
+          return value;
+        },
+        (error) => {
+          // A failed first build is not kept: the next request tries again.
+          if (explorerRecords === entry) explorerRecords = null;
+          throw error;
+        }
+      ),
+    };
+    explorerRecords = entry;
+  } else if (now - explorerRecords.at > EXPLORER_TTL_MS && !explorerRefreshing) {
+    const stale = explorerRecords;
+    explorerRefreshing = Promise.all([buildExplorerRecords(), stale.value.catch(() => null)])
+      .then(
+        ([value, held]) => {
+          // `forgetAddedMarkets` may have cleared the copy meanwhile; its
+          // rebuild is the newer one.
+          if (explorerRecords !== stale) return;
+          if (value.complete) {
+            explorerRecords = { at: Date.now(), value: Promise.resolve(value) };
+            return;
+          }
+          // The database is not answering. A complete copy from a minute ago
+          // is the better answer; an incomplete one is replaced. Either way
+          // the next try is soon.
+          const at = Date.now() - EXPLORER_TTL_MS + EXPLORER_RETRY_MS;
+          if (held?.complete) stale.at = at;
+          else explorerRecords = { at, value: Promise.resolve(value) };
+        },
+        (error) => {
+          console.error('Could not refresh the explorer records:', error);
+          if (explorerRecords === stale) stale.at = Date.now() - EXPLORER_TTL_MS + EXPLORER_RETRY_MS;
+        }
+      )
+      .finally(() => {
+        explorerRefreshing = null;
+      });
+  }
+  return explorerRecords.value;
+}
+
+/**
+ * The rebuild `getExplorerRecords` started behind a stale answer, if one is
+ * running. A route passes it to `after()` so the platform keeps the function
+ * alive until the fresh copy is in place.
+ */
+export function explorerRefresh(): Promise<void> | null {
+  return explorerRefreshing;
+}
+
+/** The page size `getExplorerRecords` serializes: the explorer's own request size. */
+export const EXPLORER_DATASET_PAGE_SIZE = MAX_LIMIT;
 
 // Our API data service
 export const marketService = {

@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { ChevronDown, Search } from 'lucide-react';
+import { IntentLink } from '@/components/IntentLink';
 import { Input } from '@/components/ui/input';
 import type { StateCityLink } from '@/lib/statePage';
 import { trackEvent } from '@/lib/analytics';
@@ -79,7 +79,7 @@ function CityList({ cities, lettered, idPrefix }: { cities: StateCityLink[]; let
 function CityItem({ city }: { city: StateCityLink }) {
   return (
     <li className="break-inside-avoid">
-      <Link
+      <IntentLink
         href={city.href}
         className="flex items-baseline justify-between gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-green-50 hover:text-green-900 dark:hover:bg-green-900/20 dark:hover:text-green-300"
       >
@@ -89,7 +89,7 @@ function CityItem({ city }: { city: StateCityLink }) {
             {city.marketCount}
           </span>
         )}
-      </Link>
+      </IntentLink>
     </li>
   );
 }

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { CalendarHeart, Check, MessageCircleQuestion, SearchX, X } from "lucide-react";
 import { posthogRequestHeaders, trackEvent } from "@/lib/analytics";
 import { newsletterAskVariant } from "@/lib/experiments";
-import { displaySerif } from "@/lib/fonts";
+import { useDisplaySerif } from "@/hooks/useDisplaySerif";
 import { canShowPrompt, markPromptOutcome, markPromptShown } from "@/lib/promptBudget";
 import {
   CONTEXT_EVENT,
@@ -99,6 +99,8 @@ export function VisitorPrompts() {
   const [note, setNote] = useState("");
   const [need, setNeed] = useState<VisitorNeed | null>(null);
   const [subscribed, setSubscribed] = useState(false);
+  // Fetched when a prompt opens, not on every page that could show one.
+  const serifClassName = useDisplaySerif(active !== null);
 
   const activeRef = useRef<Active | null>(null);
   const pendingCheck = useRef<{ slug: string; name: string } | null>(null);
@@ -473,7 +475,7 @@ export function VisitorPrompts() {
         <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-green-50 dark:bg-green-900/30">{icon}</span>
         {eyebrow}
       </p>
-      <h2 className={`${displaySerif.className} mt-3 pr-6 text-xl font-semibold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50`}>
+      <h2 className={`${serifClassName} mt-3 pr-6 text-xl font-semibold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50`}>
         {title}
       </h2>
       <div className="mt-3">{body}</div>

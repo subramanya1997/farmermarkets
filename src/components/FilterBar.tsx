@@ -21,6 +21,8 @@ interface FilterBarProps {
   categories: FilterCategory[];
   activeFilters: Set<string>;
   onFilterChange: (filters: Set<string>) => void;
+  /** A chip was pressed and not yet let go: the filters a click would leave active. */
+  onFilterIntent?: (filters: Set<string>) => void;
   /** Countries in the data, nearest to the reader first. */
   countries: string[];
   selectedCountry: string;
@@ -41,10 +43,12 @@ function FilterChip({
   option,
   active,
   onToggle,
+  onIntent,
 }: {
   option: FilterOption;
   active: boolean;
   onToggle: () => void;
+  onIntent?: () => void;
 }) {
   const Icon = option.icon;
   return (
@@ -53,6 +57,7 @@ function FilterChip({
       variant="ghost"
       aria-pressed={active}
       onClick={onToggle}
+      onPointerDown={onIntent}
       className={`${chipBase} ${active ? chipActive : chipIdle}`}
     >
       <Icon aria-hidden className="h-4 w-4 text-green-700 dark:text-green-500" />
@@ -70,6 +75,7 @@ export function FilterBar({
   categories,
   activeFilters,
   onFilterChange,
+  onFilterIntent,
   countries,
   selectedCountry,
   onCountryChange,
@@ -82,13 +88,18 @@ export function FilterBar({
       0
     ) + (selectedCountry ? 1 : 0);
 
-  const toggleFilter = (filterId: string) => {
+  /** The active filters after a click on `filterId`. */
+  const toggled = (filterId: string) => {
     const next = new Set(activeFilters);
-    const enabled = !next.has(filterId);
-    if (enabled) next.add(filterId);
-    else next.delete(filterId);
+    if (next.has(filterId)) next.delete(filterId);
+    else next.add(filterId);
+    return next;
+  };
+
+  const toggleFilter = (filterId: string) => {
+    const next = toggled(filterId);
     onFilterChange(next);
-    trackEvent('Market Filter Changed', { filter: filterId, enabled });
+    trackEvent('Market Filter Changed', { filter: filterId, enabled: next.has(filterId) });
   };
 
   const clearAll = () => {
@@ -109,6 +120,7 @@ export function FilterBar({
               option={option}
               active={activeFilters.has(option.id)}
               onToggle={() => toggleFilter(option.id)}
+              onIntent={onFilterIntent && (() => onFilterIntent(toggled(option.id)))}
             />
           ))}
           <Button
@@ -185,6 +197,7 @@ export function FilterBar({
                       option={option}
                       active={activeFilters.has(option.id)}
                       onToggle={() => toggleFilter(option.id)}
+                      onIntent={onFilterIntent && (() => onFilterIntent(toggled(option.id)))}
                     />
                   ))}
                 </div>
