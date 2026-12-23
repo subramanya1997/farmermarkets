@@ -4,9 +4,10 @@
  * The explorer used to download every market (about 1.2 MB compressed, in ten
  * requests) before it could show the reader the markets near them. The server
  * holds the same records in memory, so it now picks that first page itself:
- * rendered into the page where the reader's place is known when the page is
- * requested (`src/lib/explorerInitial.ts`), and from `/api/explore` when the
- * browser finds it out later. The browser fetches the whole dataset only
+ * from `/api/explore` for the reader's own place, which the browser fetches
+ * beside the page (`src/lib/explorerVariant.ts`), and rendered into the page
+ * when nothing is known about where the reader is
+ * (`src/lib/explorerInitial.ts`). The browser fetches the whole dataset only
  * when a search, filter, sort, map or page change needs it.
  *
  * Pure and shared: `Markets.tsx` uses the same ordering functions on the full
@@ -63,10 +64,7 @@ export interface ExplorerInitial {
   screen: FirstScreen;
 }
 
-/** `/api/explore` for a location; the bare path without one. */
-export function firstScreenUrl(location: { lat: number; lon: number } | null): string {
-  return location ? `/api/explore?lat=${location.lat}&lon=${location.lon}` : '/api/explore';
-}
+export { firstScreenUrl } from './explorerVariant.ts';
 
 /**
  * The countries in a list, nearest first: each ranked by its closest market

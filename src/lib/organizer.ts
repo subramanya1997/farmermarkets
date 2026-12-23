@@ -17,6 +17,7 @@ import { dbSchema, getDb } from '@/db';
 import { getAuth } from './auth';
 import { marketService, type FarmerMarket } from '@/app/api/markets/data';
 import { getCityForMarketSlug } from './geoIndex';
+import { EXPLORER_PATHS, PENDING_PLACE, variantPath } from './explorerVariant';
 import {
   ADMIN_ONLY_SECTIONS,
   LISTING_SECTIONS,
@@ -1364,9 +1365,9 @@ export async function adminOrganizers() {
 
 /**
  * Refresh the pages that show this market: its page, its city, its state,
- * and the explorer pages, whose first cards are rendered into the page for
- * each place (`src/lib/explorerVariant.ts`) and would otherwise show the
- * market as it was for the rest of the day.
+ * and the explorer pages with their outline copies, which the proxy serves
+ * under the same two addresses (`src/lib/explorerVariant.ts`). The copies are
+ * named as they are stored, since they are only ever reached by a rewrite.
  */
 export async function revalidateMarket(slug: string) {
   revalidatePath(`/markets/${slug}`);
@@ -1377,8 +1378,7 @@ export async function revalidateMarket(slug: string) {
   }
   revalidatePath('/');
   revalidatePath('/markets');
-  revalidatePath('/near/[place]', 'page');
-  revalidatePath('/near/[place]/markets', 'page');
+  for (const path of EXPLORER_PATHS) revalidatePath(variantPath(path, PENDING_PLACE));
 }
 
 async function alertAdmins(input: {
