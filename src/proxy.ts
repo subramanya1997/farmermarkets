@@ -1,8 +1,8 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import { getSessionCookie } from 'better-auth/cookies';
 import { runtimeRedirectTarget } from '@/lib/redirectCache';
-import { GEO_HINT_COOKIE, encodeGeoHint, geoHintFromHeaders, geoHintKey, type GeoHint } from '@/lib/geoHint';
-import { EXPLORER_PATHS, PENDING_PLACE, isVariantPath, variantPath } from '@/lib/explorerVariant';
+import { GEO_HINT_COOKIE, encodeGeoHint, geoHintFromHeaders, type GeoHint } from '@/lib/geoHint';
+import { EXPLORER_PATHS, PENDING_PLACE, firstScreenUrl, isVariantPath, variantPath } from '@/lib/explorerVariant';
 
 /**
  * Organizer, vendor and admin areas: a visitor with no session cookie goes
@@ -66,19 +66,46 @@ function withGeoHint(request: NextRequest, hint: GeoHint | null, response: NextR
 
 /**
  * The copy of an explorer page this request is served from, if not the page
- * itself (src/lib/explorerVariant.ts): the one rendered for the reader's
- * place, so the first markets arrive in the HTML, or the bare outline when
- * the page opens on a search. The address the reader sees does not change.
+ * itself (src/lib/explorerVariant.ts): the bare outline, when the cards will
+ * be the reader's own because the page opens on a search, or because their
+ * place is known and a browser is asking. The address the reader sees does
+ * not change.
+ *
+ * The outline's cards arrive by script, so it goes only to a client that
+ * says it is a browser: one that sends `Sec-Fetch-Dest`, which a browser
+ * does on the document and on the router's own fetches alike. A crawler, or
+ * anything else that fetches the page without it, gets the page with the
+ * listings in its HTML. That page works in a browser too (the explorer puts
+ * the reader's own list in its place), so a wrong guess costs nothing.
+ *
+ * Both are built with the site. A request is never sent through a page that
+ * has to be rendered first: see the note on per-place copies in that file.
  */
 function explorerVariant(request: NextRequest, hint: GeoHint | null): URL | null {
   const { pathname, searchParams } = request.nextUrl;
   if (!EXPLORER_PATHS.has(pathname)) return null;
-  const place = searchParams.get('search') ? PENDING_PLACE : hint ? geoHintKey(hint) : null;
-  if (!place) return null;
+  const ownCards = Boolean(searchParams.get('search')) || (hint !== null && request.headers.has('sec-fetch-dest'));
+  if (!ownCards) return null;
   // A plain URL, for the reason given at the redirect below.
   const url = new URL(request.url);
-  url.pathname = variantPath(pathname, place);
+  url.pathname = variantPath(pathname, PENDING_PLACE);
   return url;
+}
+
+/**
+ * On an explorer page, have the browser fetch the reader's own first screen
+ * while the page is still arriving, so it is in hand by the time the explorer
+ * runs and asks for it. Only on the document itself: the router's background
+ * prefetch of the same path would otherwise fetch it again. A page that opens
+ * on a search does not use it.
+ */
+function withFirstScreenPreload(request: NextRequest, hint: GeoHint | null, response: NextResponse): NextResponse {
+  if (!hint || request.headers.get('sec-fetch-dest') !== 'document') return response;
+  const { pathname, searchParams } = request.nextUrl;
+  if (!EXPLORER_PATHS.has(pathname) || searchParams.get('search')) return response;
+  // `crossorigin` is what makes a preload match a plain `fetch()`.
+  response.headers.append('Link', `<${firstScreenUrl(hint)}>; rel=preload; as=fetch; crossorigin=anonymous`);
+  return response;
 }
 
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
@@ -112,7 +139,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     const hint = geoHintFromHeaders(request.headers);
     const variant = explorerVariant(request, hint);
     const response = variant ? NextResponse.rewrite(variant) : NextResponse.next();
-    return withGeoHint(request, hint, withSignedInHint(request, response));
+    return withFirstScreenPreload(request, hint, withGeoHint(request, hint, withSignedInHint(request, response)));
   }
 
   // A plain URL, not `nextUrl.clone()`: NextURL remembers that the request
@@ -124,9 +151,8 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
 }
 
 export const config = {
-  // The second entry is for the per-place copies: asked for by name with a
-  // suffix (`/near/<key>.rsc`), they would slip past the first, which leaves
-  // anything that looks like a file alone, and each made-up key would be
-  // rendered and kept.
+  // The second entry is for the copies under `/near`: asked for by name with
+  // a suffix (`/near/pending.rsc`), they would slip past the first, which
+  // leaves anything that looks like a file alone.
   matcher: ['/((?!_next/|api/|ingest/|.*\\.[^/]+$).*)', '/near/:path*'],
 };

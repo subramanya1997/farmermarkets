@@ -8,9 +8,10 @@ export const revalidate = 86400;
 export const metadata = HOME_METADATA;
 
 /**
- * The homepage as a reader with no known place gets it. A request the edge
- * can place is served from the copy rendered for that place instead
- * (`/near/[place]`, see src/lib/explorerVariant.ts).
+ * The homepage with the general listings in its HTML: what a crawler gets,
+ * and a reader with no known place. A browser whose reader the edge can
+ * place is served the outline copy instead (`/near/pending`, see
+ * src/lib/explorerVariant.ts).
  */
 export default function Home() {
   return <HomePage view={DEFAULT_EXPLORER_VIEW} />;

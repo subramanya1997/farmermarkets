@@ -98,6 +98,11 @@ export interface ExplorerScreenState {
   behind: 'place' | 'page' | 'list' | null;
   /** The request failed; the explorer falls back to the full dataset. */
   failed: boolean;
+  /**
+   * While pending: the server has been asked for this view. False while the
+   * explorer is still waiting to learn where the reader is.
+   */
+  asked: boolean;
 }
 
 /** What is on screen: an answer, and the view (place aside) and list it answers. */
@@ -186,9 +191,11 @@ export function useExplorerScreen(
 
   // Still this view's answer when the kept copies have moved on without it.
   const current = arrived ?? (url && shown?.url === url ? shown.data : null);
-  if (current) return { data: current, pending: false, behind: null, failed: false };
-  if (!query) return { data: shown?.data ?? null, pending: false, behind: null, failed: false };
-  if (result?.url === url && result.failed) return { data: shown?.data ?? null, pending: false, behind: null, failed: true };
+  if (current) return { data: current, pending: false, behind: null, failed: false, asked: false };
+  if (!query) return { data: shown?.data ?? null, pending: false, behind: null, failed: false, asked: false };
+  if (result?.url === url && result.failed) {
+    return { data: shown?.data ?? null, pending: false, behind: null, failed: true, asked: false };
+  }
   const behind = !shown ? null : shown.view === view ? 'place' : shown.list === list ? 'page' : 'list';
-  return { data: shown?.data ?? null, pending: true, behind, failed: false };
+  return { data: shown?.data ?? null, pending: true, behind, failed: false, asked: url !== null };
 }

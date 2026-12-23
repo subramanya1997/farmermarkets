@@ -9,8 +9,8 @@ import { DEFAULT_EXPLORER_VIEW } from "@/lib/explorerInitial";
  * `/markets/page/[n]` for exactly that reason: a `?page=` query would force
  * every request through dynamic rendering.
  *
- * A request the edge can place is served from the copy rendered for that
- * place instead (`/near/[place]/markets`, see src/lib/explorerVariant.ts).
+ * A browser whose reader the edge can place is served the outline copy
+ * instead (`/near/pending/markets`, see src/lib/explorerVariant.ts).
  */
 export const revalidate = 86400;
 

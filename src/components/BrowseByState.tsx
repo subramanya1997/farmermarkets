@@ -10,9 +10,10 @@ interface BrowseByStateProps {
   heading?: string;
   /**
    * The reader's own state or province, by name, when the page was rendered
-   * for a place. Its page is fetched as the list comes into view: it is the
-   * likeliest one to be opened, and the code it brings is the code every
-   * state page runs. The links themselves wait to be reached for
+   * for a place. Without it the browser works it out from the edge's hint.
+   * Either way that state's page is fetched as the list comes into view: it
+   * is the likeliest one to be opened, and the code it brings is the code
+   * every state page runs. The links themselves wait to be reached for
    * (`IntentLink`).
    */
   near?: string;
@@ -36,6 +37,7 @@ export function BrowseByState({ states, heading = 'Browse by state', near }: Bro
   if (states.length === 0) return null;
 
   const nearby = near ? states.find((state) => state.name === near) : undefined;
+  const hrefByState = Object.fromEntries(states.map((state) => [state.name, state.href]));
   const us = states.filter((state) => state.countryCode === 'US').sort(byName);
   const elsewhere = states.filter((state) => state.countryCode !== 'US').sort(byName);
 
@@ -43,7 +45,7 @@ export function BrowseByState({ states, heading = 'Browse by state', near }: Bro
     <section className="w-full border-t border-zinc-200 bg-zinc-50 py-10 dark:border-zinc-800 dark:bg-zinc-900/50 sm:py-12">
       <div className={SITE_FRAME}>
         <h2 className="mb-5 text-xl font-bold tracking-tight sm:text-2xl">{heading}</h2>
-        {nearby && <PrefetchWhenSeen href={nearby.href} />}
+        {nearby ? <PrefetchWhenSeen href={nearby.href} /> : <PrefetchWhenSeen hrefByState={hrefByState} />}
         <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
           {us.map((state) => (
             <li key={state.slug}>

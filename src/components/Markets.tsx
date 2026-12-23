@@ -21,7 +21,7 @@ import { FilterBar } from "@/components/FilterBar";
 import dynamic from "next/dynamic";
 import { preloadMapStyle } from "@/components/mapStyle";
 import { useGeolocation } from "@/hooks/useGeolocation";
-import { loadAllMarkets, useAllMarkets, yieldAllMarketsLoad } from "@/hooks/useAllMarkets";
+import { loadAllMarkets, relaxAllMarketsLoad, useAllMarkets, yieldAllMarketsLoad } from "@/hooks/useAllMarkets";
 import { preloadExplorerScreen, useExplorerScreen } from "@/hooks/useExplorerScreen";
 import { extractFilterOptions } from "@/lib/filters";
 import { withDistanceFrom } from "@/lib/marketSearch";
@@ -46,6 +46,14 @@ const BACKGROUND_LOAD_DELAY_MS = 2500;
 
 /** After a click that might have been a navigation, how long before the background load resumes. */
 const BACKGROUND_RESUME_DELAY_MS = 4000;
+
+/**
+ * How long the server may take over the first screen, a search, a filter, a
+ * sort or a page before the dataset is fetched beside it. A warm server
+ * answers in a few hundred milliseconds; one starting up cold has taken
+ * seven seconds.
+ */
+const SLOW_ANSWER_MS = 1000;
 
 /** Bring the dataset in behind what is on screen, still giving way to a navigation. */
 const prepareAllMarkets = () => loadAllMarkets({ background: true });
@@ -167,6 +175,31 @@ export function Markets({ initial }: { initial?: ExplorerInitial }) {
     if (waitingOnDataset || (allReady && needsAllMarkets)) loadAllMarkets();
     else if (needsAllMarkets && answered && !onConstrainedConnection()) prepareAllMarkets();
   }, [waitingOnDataset, allReady, needsAllMarkets, answered, query, view]);
+
+  // An answer this slow is probably a server starting up cold. Fetch the
+  // dataset beside it; whichever lands first is shown. Only when the reader
+  // is waiting: for a search, filter, sort or page, or with nothing on screen
+  // yet. A page that arrived with its cards is left alone, and so is a
+  // reader who asked to save data: they get the server's answer when it comes.
+  // The clock starts when the server is asked, not while the explorer is
+  // still finding out where the reader is.
+  const waitingOnServer = serverAnswers && screen.asked && (needsAllMarkets || screen.data === null);
+  const raced = useRef(false);
+  useEffect(() => {
+    if (!waitingOnServer || onConstrainedConnection()) return;
+    const timer = window.setTimeout(() => {
+      raced.current = true;
+      loadAllMarkets();
+    }, SLOW_ANSWER_MS);
+    return () => window.clearTimeout(timer);
+  }, [waitingOnServer, query]);
+  // The server won after all. The reader has their answer, so the download
+  // is once more something a followed link may cancel.
+  useEffect(() => {
+    if (!answered || !raced.current) return;
+    raced.current = false;
+    relaxAllMarketsLoad();
+  }, [answered]);
 
   // A press on a filter or a page button, before it is let go: ask the server
   // for the view the click will want.

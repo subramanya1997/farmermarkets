@@ -225,6 +225,15 @@ export function loadAllMarkets({ background = false }: { background?: boolean } 
 }
 
 /**
+ * Nobody is waiting on the download any more: what the reader asked for came
+ * from somewhere else first. It carries on, and `yieldAllMarketsLoad` may
+ * cancel it again. A later `loadAllMarkets()` puts a reader back in line.
+ */
+export function relaxAllMarketsLoad(): void {
+  if (run) run.demanded = false;
+}
+
+/**
  * Cancel a background download so a navigation gets the connection. Finished
  * pages stay in the browser's HTTP cache, so starting again later is cheap.
  * Does nothing once a reader is waiting on the data.

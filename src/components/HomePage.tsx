@@ -26,8 +26,8 @@ export const HOME_METADATA: Metadata = {
 /**
  * The homepage. `view` says how the explorer in it is rendered: for a place,
  * for no place in particular, or as an outline the browser fills in
- * (src/lib/explorerInitial.ts). The page at `/` and the per-place copies
- * under `/near/` all render this.
+ * (src/lib/explorerInitial.ts). The page at `/` and its outline copy under
+ * `/near/` both render this.
  */
 export async function HomePage({ view }: { view: ExplorerView }) {
   let homeData;

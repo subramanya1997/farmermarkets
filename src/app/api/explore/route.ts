@@ -15,10 +15,10 @@ export const runtime = 'nodejs';
  * coordinates to two decimals and spells each view one way
  * (`explorerScreenUrl`), so one town asking one thing is one cache entry.
  *
- * The explorer pages are normally rendered with the opening view already in
- * them (src/lib/explorerInitial.ts). The browser asks here when it learns the
- * reader's place only after the page has loaded, and for a search, filter,
- * sort or page change made before it holds the whole dataset.
+ * The browser asks here for the opening view of a reader whose place is
+ * known, usually through a preload the proxy sets beside the page
+ * (src/lib/explorerVariant.ts), and for a search, filter, sort or page
+ * change made before it holds the whole dataset.
  */
 
 export async function GET(request: NextRequest) {
