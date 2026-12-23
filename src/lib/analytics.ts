@@ -1,7 +1,8 @@
 "use client";
 
 import { track as trackVercelEvent } from "@vercel/analytics/react";
-import posthog from 'posthog-js';
+import { currentPageProperties } from './pageContext';
+import { posthogClient, whenPosthogStarts } from './posthogClient';
 import { createGoogleAnalyticsQueue } from './googleAnalyticsQueue';
 import { recordSignal } from './visitSignals';
 import { POSTHOG_DISTINCT_ID_HEADER, POSTHOG_SESSION_ID_HEADER } from './posthogConfig';
@@ -46,9 +47,21 @@ export function trackEvent(name: string, properties: AnalyticsProperties = {}) {
   const compacted = compactProperties(properties);
   googleEvents.track(googleEventName(name), compacted);
   trackVercelEvent(name, compacted);
-  // PostHog is initialized in `instrumentation-client.ts`, and only when a
-  // project token is configured.
-  if (posthog.__loaded) posthog.capture(name, compacted);
+  // PostHog starts in `instrumentation-client.ts`, a moment after the page
+  // and only when a project token is configured. An event from before then
+  // is sent once it has, stamped with when and where it happened.
+  const posthog = posthogClient();
+  if (posthog) {
+    posthog.capture(name, compacted);
+  } else {
+    const at = new Date();
+    const page = {
+      $current_url: window.location.href,
+      $pathname: window.location.pathname,
+      ...currentPageProperties(window.location.pathname),
+    };
+    whenPosthogStarts((started) => started.capture(name, { ...page, ...compacted }, { timestamp: at }));
+  }
   // Visitor prompts decide when to appear from these same events.
   recordSignal(name, compacted);
 }
@@ -58,7 +71,8 @@ export function trackEvent(name: string, properties: AnalyticsProperties = {}) {
  * visitor's PostHog session. Empty when PostHog is not running.
  */
 export function posthogRequestHeaders(): Record<string, string> {
-  if (typeof window === "undefined" || !posthog.__loaded) return {};
+  const posthog = typeof window === "undefined" ? null : posthogClient();
+  if (!posthog) return {};
   const sessionId = posthog.get_session_id();
   return {
     [POSTHOG_DISTINCT_ID_HEADER]: posthog.get_distinct_id(),

@@ -1,4 +1,4 @@
-import { marketService, slimMarket, withListLayers } from './data';
+import { EXPLORER_DATASET_PAGE_SIZE, explorerRefresh, getExplorerRecords, marketService, slimMarket, withListLayers } from './data';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { getPostHogServer } from '@/lib/posthogServer';
 
@@ -96,6 +96,35 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    // The explorer's dataset download: no query, slim fields, full pages.
+    // Served from one serialized copy (see `getExplorerRecords`) and safe to
+    // cache, since every reader gets the same answer.
+    const isDatasetPage =
+      slim &&
+      limit === EXPLORER_DATASET_PAGE_SIZE &&
+      !search &&
+      !country &&
+      !state &&
+      coordinates.userLat === undefined;
+    if (isDatasetPage) {
+      const { pages, complete } = await getExplorerRecords();
+      const refresh = explorerRefresh();
+      if (refresh) after(() => refresh);
+      const body = pages[page - 1];
+      if (body) {
+        recordRequestMetrics(startedAt, '200');
+        return new NextResponse(body, {
+          headers: {
+            'Content-Type': 'application/json',
+            // Short at the edge: the explorer stitches ten of these together,
+            // and they should all be cut from the same list (it checks, see
+            // `pagination.version` and src/hooks/useAllMarkets.ts).
+            'Cache-Control': complete ? 'public, max-age=300, s-maxage=300, stale-while-revalidate=300' : 'no-store',
+          },
+        });
+      }
+    }
+
     // Get markets with all the filters applied through the service
     const result = await marketService.getMarkets({
       page,

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Megaphone } from 'lucide-react';
-import { currentMarketUpdates } from '@/lib/marketUpdateRules';
+import { currentMarketUpdates } from '@/lib/marketUpdateTiming';
 
 export interface MarketShopperUpdatesProps {
   updates: { id: string; body: string; startsAt: string; endsAt: string }[];

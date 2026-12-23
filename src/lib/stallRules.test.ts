@@ -11,14 +11,12 @@ import {
   expectedOn,
   flatStalls,
   layoutOnMap,
-  layoutProblem,
   makeRow,
   marketDaysBefore,
   marketDaysFrom,
   marketWeekdayCodes,
   nextRowName,
   placeRowsNear,
-  readStallLayout,
   renameRow,
   resizeRow,
   resolveDay,
@@ -29,6 +27,7 @@ import {
   type StallLayout,
   type StallRow,
 } from './stallRules.ts';
+import { layoutProblem, readStallLayout } from './stallLayoutSchema.ts';
 
 // 2026-12-12 and 2026-12-19 are Saturdays, 2026-12-13 is a Sunday.
 const SAT = '2026-12-12';

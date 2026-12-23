@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
         .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
         .slice(0, options.limit ?? 48);
     }
-    return NextResponse.json(result, { headers: { 'Cache-Control': options.bbox ? 'public, max-age=60, s-maxage=300' : 'public, max-age=300, s-maxage=3600' } });
+    return NextResponse.json(result, { headers: { 'Cache-Control': options.bbox ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600' : 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400' } });
   } catch (error) {
     console.error('Vendor search failed:', error);
     return NextResponse.json({ error: 'Search failed' }, { status: 500 });

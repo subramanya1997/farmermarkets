@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const points = [...owners.map(({ point }) => point), ...directory];
     return NextResponse.json(
       { points, more: !filtered && directory.length === VENDOR_POINTS_PER_PART },
-      { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300' } },
+      { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400' } },
     );
   } catch (error) {
     console.error('Vendor points failed:', error);

@@ -1,32 +1,33 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import { useSyncExternalStore } from 'react';
+import { Markets } from '@/components/Markets';
+import { MarketsSkeleton } from '@/components/MarketsSkeleton';
+import { EXPLORE_BOOTSTRAP_SCRIPT } from '@/lib/exploreBootstrap';
+
+const subscribe = () => () => {};
 
 /**
  * The interactive search / filter / map view.
  *
- * `ssr: false` is the point: nothing about this view is server-rendered, so
- * `/markets` still ships a small, fully crawlable HTML document and the
- * explorer's JavaScript and data hydrate on the client. The explorer mounts
- * immediately — search and the map are the primary way readers use the page,
- * so there is no click-to-load gate in front of it anymore.
+ * Nothing about the explorer itself is server-rendered: it reads the address
+ * bar, a cookie and local storage, so the server sends its outline, which
+ * holds the space, and the explorer takes over in the browser. `/markets`
+ * still ships a small, fully crawlable HTML document. There is no
+ * click-to-load gate in front of it: search and the map are the primary way
+ * readers use the page.
+ *
+ * Its code is imported directly, not through `next/dynamic`, so the browser
+ * fetches it with the page's other scripts instead of discovering it after
+ * they have run. The inline script starts the first screen's request sooner
+ * still (src/lib/exploreBootstrap.ts).
  */
-const InteractiveMarkets = dynamic(
-  () => import('@/components/Markets').then((module) => ({ default: module.Markets })),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex items-center justify-center py-16">
-        <div className="h-10 w-10 animate-spin rounded-full border-b-2 border-green-600" />
-      </div>
-    ),
-  }
-);
-
 export function MarketsExplorer() {
+  const inBrowser = useSyncExternalStore(subscribe, () => true, () => false);
   return (
     <section className="w-full border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-      <InteractiveMarkets />
+      <script dangerouslySetInnerHTML={{ __html: EXPLORE_BOOTSTRAP_SCRIPT }} />
+      {inBrowser ? <Markets /> : <MarketsSkeleton />}
     </section>
   );
 }

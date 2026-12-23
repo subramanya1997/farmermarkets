@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import posthog from "posthog-js";
+import { whenPosthogStarts } from "@/lib/posthogClient";
 import { Button } from "@/components/ui/button";
 
 // Last-resort boundary: it replaces the root layout, so it carries its own
@@ -14,7 +14,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    if (posthog.__loaded) posthog.captureException(error);
+    whenPosthogStarts((posthog) => posthog.captureException(error));
   }, [error]);
 
   return (

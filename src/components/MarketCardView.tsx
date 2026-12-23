@@ -5,7 +5,7 @@ import { GoogleMapsIcon } from '@/components/GoogleMapsIcon';
 import { SocialIcon } from '@/components/SocialIconLinks';
 import { TrackedExternalLink } from '@/components/TrackedExternalLink';
 import { WeekStrip } from '@/components/WeekStrip';
-import type { MarketCardData } from '@/lib/marketCard';
+import { CARD_PHOTO_SIZES, type MarketCardData } from '@/lib/marketCard';
 
 interface MarketCardViewProps {
   card: MarketCardData;
@@ -15,6 +15,11 @@ interface MarketCardViewProps {
   active?: boolean;
   /** Extra classes for the card itself, such as a grid span. */
   className?: string;
+  /**
+   * Fetch the photo at once and ahead of other images: for the first cards of
+   * a list, whose photo is the largest thing on the opening screen.
+   */
+  eagerPhoto?: boolean;
 }
 
 /**
@@ -30,7 +35,7 @@ interface MarketCardViewProps {
  * The whole card is clickable through a stretched link on the title, which
  * keeps the market name as the anchor text a crawler follows.
  */
-export function MarketCardView({ card, onDetailClick, active = false, className = '' }: MarketCardViewProps) {
+export function MarketCardView({ card, onDetailClick, active = false, className = '', eagerPhoto = false }: MarketCardViewProps) {
   const { name, cover, kind, place, placeHref, distance, days, hours, dates, instagram, directions, website } = card;
   const hasShortcuts = Boolean(instagram || website || directions);
   const hasPlace = Boolean(place) || distance !== undefined;
@@ -120,7 +125,8 @@ export function MarketCardView({ card, onDetailClick, active = false, className 
               src={cover.url}
               alt=""
               fill
-              sizes="(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 100vw"
+              sizes={CARD_PHOTO_SIZES}
+              {...(eagerPhoto ? { loading: 'eager' as const, fetchPriority: 'high' as const } : {})}
               className="object-cover object-[50%_30%] transition-transform duration-300 group-hover:scale-[1.02]"
             />
           </div>

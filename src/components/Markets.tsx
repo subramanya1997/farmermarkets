@@ -21,23 +21,36 @@ import { FilterBar } from "@/components/FilterBar";
 import dynamic from "next/dynamic";
 import { preloadMapStyle } from "@/components/mapStyle";
 import { useGeolocation } from "@/hooks/useGeolocation";
-import { useAllMarkets } from "@/hooks/useAllMarkets";
-import { calculateDistance } from "@/lib/utils";
+import { loadAllMarkets, useAllMarkets, yieldAllMarketsLoad } from "@/hooks/useAllMarkets";
+import { useFirstScreen } from "@/hooks/useFirstScreen";
 import { extractFilterOptions, applyFilters } from "@/lib/filters";
-import { searchMarkets, listingSortKey, distanceSortKey } from "@/lib/marketSearch";
+import { searchMarkets, distanceSortKey, recommendedOrder, withDistanceFrom } from "@/lib/marketSearch";
+import { EAGER_PHOTO_CARDS, EXPLORER_PAGE_SIZE, NEAR_RADIUS_MILES } from "@/lib/exploreFirstScreen";
+import { MarketCardSkeletons, RESULTS_GRID } from "@/components/MarketsSkeleton";
 import { trackEvent } from "@/lib/analytics";
 import { settledMarketSearchEvent } from '@/lib/searchAnalytics';
 import { SITE_FRAME } from "@/lib/ui";
 
-/**
- * Must stay a multiple of 12: the results grid renders 2, 3, or 4 columns
- * depending on viewport, and 12 is the smallest count they all divide, so a
- * full page never ends on a ragged row (30 left a 2-card row at 4 columns).
- */
-const ITEMS_PER_PAGE = 36;
+/** Shared with the server, which ranks page one itself (`exploreFirstScreen.ts`). */
+const ITEMS_PER_PAGE = EXPLORER_PAGE_SIZE;
 
-/** "Near Austin, TX · 236 markets within 50 mi": the radius the header counts. */
-const NEAR_RADIUS_MILES = 50;
+/**
+ * How long the first screen sits before the full dataset starts loading
+ * behind it, so its own photos get the connection first.
+ */
+const BACKGROUND_LOAD_DELAY_MS = 2500;
+
+/** After a click that might have been a navigation, how long before the background load resumes. */
+const BACKGROUND_RESUME_DELAY_MS = 4000;
+
+/** True on connections where an unrequested megabyte is not a favour. */
+function onConstrainedConnection(): boolean {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return Boolean(connection?.saveData) || /(^|-)2g$/.test(connection?.effectiveType ?? '');
+}
+
+/** The reader reached for search or a filter: start on the dataset now, still giving way to a navigation. */
+const prepareAllMarkets = () => loadAllMarkets({ background: true });
 
 /** Cards shown beside the map, mirroring what the current view displays. */
 const MAP_LIST_SIZE = 20;
@@ -55,9 +68,16 @@ const MarketsMap = dynamic(() => import("@/components/MarketMap"), {
  * The interactive explorer: search, a short row of filters, results nearest
  * first, and a grid/map toggle. Pages supply their own heading; this renders
  * none.
+ *
+ * It opens on a first screen the server ranked for the reader (36 cards from
+ * `/api/explore`). Everything else it can do (search, filter, sort, the map,
+ * page two) runs over the whole dataset in the browser, which is fetched when
+ * the reader first reaches for one of those, or quietly once the first
+ * screen has settled.
  */
 export function Markets() {
-  const { markets, loading: marketsLoading, error: marketsError } = useAllMarkets();
+  const { markets, status: marketsStatus, error: marketsError } = useAllMarkets();
+  const allReady = marketsStatus === 'ready';
   const [view, setView] = useState('grid');
   // Fetch the map style alongside the map's code rather than after it.
   useEffect(() => {
@@ -90,33 +110,57 @@ export function Markets() {
     [location]
   );
   
+  // The plain opening view is the one the server's first screen answers.
+  const needsAllMarkets =
+    Boolean(searchTerm) ||
+    Boolean(selectedCountry) ||
+    activeFilters.size > 0 ||
+    sortOrder !== 'nearest' ||
+    view === 'map' ||
+    page > 1;
+  const firstScreen = useFirstScreen(location, locationLoading, !allReady);
+  const showingFirstScreen = !allReady && !needsAllMarkets && firstScreen.data !== null;
+
+  // Fetch the dataset as soon as the view needs it, or the first screen failed.
+  // Asked again on every change to the view: that does nothing while a copy is
+  // loading or fresh, and after a failed load it is the reader's next search
+  // or filter that tries again.
+  useEffect(() => {
+    if (needsAllMarkets || firstScreen.failed) loadAllMarkets();
+  }, [needsAllMarkets, firstScreen.failed, searchTerm, selectedCountry, activeFilters, sortOrder, view, page]);
+
+  // Otherwise fetch it behind the first screen, and let go of the connection
+  // the moment the reader follows a link instead.
+  useEffect(() => {
+    if (!showingFirstScreen || onConstrainedConnection()) return;
+    let timer = window.setTimeout(prepareAllMarkets, BACKGROUND_LOAD_DELAY_MS);
+    const yieldToNavigation = (event: MouseEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest('a[href]')) return;
+      yieldAllMarketsLoad();
+      // A link that opened elsewhere leaves this page up: pick the load back up.
+      window.clearTimeout(timer);
+      timer = window.setTimeout(prepareAllMarkets, BACKGROUND_RESUME_DELAY_MS);
+    };
+    document.addEventListener('click', yieldToNavigation, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('click', yieldToNavigation, true);
+    };
+  }, [showingFirstScreen]);
+
   const marketsInSelectedCountry = useMemo(() => (
     selectedCountry ? markets.filter((market) => market.country === selectedCountry) : markets
   ), [markets, selectedCountry]);
 
-  // Product and payment counts should describe the country currently being viewed.
+  // Product and payment counts should describe the country currently being
+  // viewed. Until the dataset is here, every filter is offered.
   const filterCategories = useMemo(
-    () => extractFilterOptions(marketsInSelectedCountry),
-    [marketsInSelectedCountry]
+    () => extractFilterOptions(marketsInSelectedCountry, new Date(), { keepEmpty: !allReady }),
+    [marketsInSelectedCountry, allReady]
   );
 
   // Add distance to markets and sort by proximity
-  const marketsWithDistance = useMemo(() => {
-    if (!location) return markets;
-    
-    return markets.map(market => {
-      if (market.location?.lat && market.location?.lon) {
-        const distance = calculateDistance(
-          location.lat,
-          location.lon,
-          market.location.lat,
-          market.location.lon
-        );
-        return { ...market, distance };
-      }
-      return { ...market, distance: Infinity };
-    }).sort((a, b) => (a.distance || Infinity) - (b.distance || Infinity));
-  }, [markets, location]);
+  const marketsWithDistance = useMemo(() => withDistanceFrom(markets, location), [markets, location]);
 
   const countries = useMemo(() => {
     // Rank countries by how close their nearest market is to the reader, so
@@ -170,7 +214,7 @@ export function Markets() {
     } else if (!searchTerm) {
       // Recommended browse order: the reader's area first, and inside it the
       // listings that tell a visitor the most (hours, website, social pages).
-      filtered = [...filtered].sort((left, right) => listingSortKey(left) - listingSortKey(right));
+      filtered = recommendedOrder(filtered);
     }
     // With a search term under the recommended order, the relevance order already
     // folds distance and verification in, so it stands as-is.
@@ -178,23 +222,27 @@ export function Markets() {
     return filtered;
   }, [marketsWithDistance, searchTerm, selectedCountry, activeFilters, filterCategories, sortOrder]);
 
-  const totalPages = Math.ceil(filteredMarkets.length / ITEMS_PER_PAGE);
+  // Waiting on the dataset with nothing to show in its place.
+  const marketsLoading = !allReady && !showingFirstScreen && marketsStatus !== 'error';
+  const resultCount = showingFirstScreen ? firstScreen.data!.total : filteredMarkets.length;
+  const totalPages = Math.ceil(resultCount / ITEMS_PER_PAGE);
 
   // Markets within reach of the reader, for the one-line results header.
-  const nearCount = useMemo(
+  const nearInDataset = useMemo(
     () =>
       location
         ? filteredMarkets.filter((market) => (market.distance ?? Infinity) <= NEAR_RADIUS_MILES).length
         : 0,
     [filteredMarkets, location]
   );
+  const nearCount = showingFirstScreen ? firstScreen.data!.nearCount : nearInDataset;
   const place = location ? [location.city, location.state].filter(Boolean).join(', ') : '';
 
   useEffect(() => {
     const event = settledMarketSearchEvent({
       query: searchTerm,
       country: selectedCountry,
-      resultCount: filteredMarkets.length,
+      resultCount,
       loading: marketsLoading,
       error: marketsError,
     });
@@ -209,7 +257,7 @@ export function Markets() {
     }, 1200);
 
     return () => window.clearTimeout(timer);
-  }, [searchTerm, selectedCountry, filteredMarkets.length, marketsLoading, marketsError]);
+  }, [searchTerm, selectedCountry, resultCount, marketsLoading, marketsError]);
 
   useEffect(() => {
     if (locationLoading) return;
@@ -242,7 +290,7 @@ export function Markets() {
   const toggleView = () => {
     const nextView = view === 'grid' ? 'map' : 'grid';
     setView(nextView);
-    trackEvent('Market View Changed', { view: nextView, result_count: filteredMarkets.length });
+    trackEvent('Market View Changed', { view: nextView, result_count: resultCount });
   };
 
   const changePage = (nextPage: number) => {
@@ -250,20 +298,24 @@ export function Markets() {
     trackEvent('Market Results Page Changed', {
       page: nextPage,
       country: selectedCountry || 'All countries',
-      result_count: filteredMarkets.length
+      result_count: resultCount
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Memoize the current page items calculation to prevent unnecessary recalculation
   const currentMarkets = useMemo(() => {
+    if (showingFirstScreen) return firstScreen.data!.markets;
     const startIndex = (page - 1) * ITEMS_PER_PAGE;
     const endIndex = startIndex + ITEMS_PER_PAGE;
     return filteredMarkets.slice(startIndex, endIndex);
-  }, [filteredMarkets, page]);
+  }, [filteredMarkets, page, showingFirstScreen, firstScreen.data]);
 
   return (
     <div className="min-h-[calc(100vh-4rem)]">
+      {/* Search, sort, view and filters all run over the whole dataset, so a
+          touch or a tab into any of them starts fetching it. */}
+      <div className="contents" onPointerDownCapture={prepareAllMarkets} onFocusCapture={prepareAllMarkets}>
       {/* Google-style Search Bar */}
       <section className="sticky top-16 z-10 w-full py-4 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800">
         <div className={SITE_FRAME}>
@@ -411,25 +463,26 @@ export function Markets() {
         selectedCountry={selectedCountry}
         onCountryChange={handleCountryChange}
       />
+      </div>
 
       {/* Markets Grid/Map Section */}
       <section className="w-full py-8">
         <div className={SITE_FRAME}>
           <p className="mb-5 flex flex-wrap items-center gap-x-1.5 text-sm text-zinc-600 dark:text-zinc-400" aria-live="polite">
-            {marketsLoading && markets.length === 0 ? (
+            {marketsLoading ? (
               'Loading markets...'
             ) : searchTerm ? (
               <>
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                  {filteredMarkets.length.toLocaleString()}
+                  {resultCount.toLocaleString()}
                 </span>
-                {filteredMarkets.length === 1 ? 'result' : 'results'} for &ldquo;{searchTerm.trim()}&rdquo;
+                {resultCount === 1 ? 'result' : 'results'} for &ldquo;{searchTerm.trim()}&rdquo;
               </>
             ) : selectedCountry ? (
               <>
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">{selectedCountry}</span>
                 <span aria-hidden="true">&middot;</span>
-                {filteredMarkets.length.toLocaleString()} {filteredMarkets.length === 1 ? 'market' : 'markets'}
+                {resultCount.toLocaleString()} {resultCount === 1 ? 'market' : 'markets'}
               </>
             ) : place && nearCount > 0 && sortOrder === 'nearest' ? (
               <>
@@ -441,28 +494,31 @@ export function Markets() {
             ) : (
               <>
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                  {filteredMarkets.length.toLocaleString()}
+                  {resultCount.toLocaleString()}
                 </span>
-                {filteredMarkets.length === 1 ? 'market' : 'markets'}
+                {resultCount === 1 ? 'market' : 'markets'}
               </>
             )}
-            {marketsError && markets.length > 0 ? <span>(some data could not be loaded)</span> : null}
           </p>
           {view === 'grid' ? (
             <>
               {/* A photo card takes two columns (photo beside text) so it stays as tall
                   as its neighbours; dense packing fills the gaps it leaves. */}
-              <div className="grid grid-flow-row-dense grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-                {currentMarkets.map((market) => (
-                  <MarketCard key={market.id} market={market} className={photoSpan(market, 'sm:col-span-2')} />
-                ))}
+              <div className={RESULTS_GRID}>
+                {marketsLoading ? (
+                  <MarketCardSkeletons />
+                ) : (
+                  currentMarkets.map((market, index) => (
+                    <MarketCard
+                      key={market.id}
+                      market={market}
+                      className={photoSpan(market, 'sm:col-span-2')}
+                      eagerPhoto={index < EAGER_PHOTO_CARDS}
+                    />
+                  ))
+                )}
               </div>
-              {filteredMarkets.length === 0 && marketsLoading && (
-                <div className="flex items-center justify-center py-12">
-                  <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-green-600" />
-                </div>
-              )}
-              {filteredMarkets.length === 0 && !marketsLoading && (
+              {resultCount === 0 && !marketsLoading && (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
                   <Store className="w-12 h-12 text-zinc-400 mb-4" />
                   <h3 className="text-lg font-semibold mb-2">
@@ -470,9 +526,14 @@ export function Markets() {
                   </h3>
                   <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-[500px]">
                     {marketsError
-                      ? 'Reload the page, or browse by state below.'
+                      ? 'Check your connection and try again, or browse by state below.'
                       : 'Try a different search, or clear a filter.'}
                   </p>
+                  {marketsError && (
+                    <Button variant="outline" className="mt-4 rounded-full" onClick={() => loadAllMarkets()}>
+                      Try again
+                    </Button>
+                  )}
                 </div>
               )}
             </>
@@ -481,7 +542,11 @@ export function Markets() {
               {/* What the map shows, as cards: closest first, desktop only. */}
               <div className="hidden w-1/2 flex-col lg:flex">
                 <p className="mb-2 text-xs text-zinc-500 dark:text-zinc-400">
-                  {mapVisibleMarkets.length === 0
+                  {marketsLoading
+                    ? 'Loading markets...'
+                    : marketsError
+                    ? 'Could not load markets. Switch back to the list to try again.'
+                    : mapVisibleMarkets.length === 0
                     ? 'No markets in this map view. Pan or zoom out to find some.'
                     : `Closest ${Math.min(mapVisibleMarkets.length, MAP_LIST_SIZE)} of ${mapVisibleMarkets.length.toLocaleString()} markets in view`}
                 </p>
@@ -510,7 +575,7 @@ export function Markets() {
       </section>
 
       {/* Pagination Section (grid only: the map paginates by panning) */}
-      {view === 'grid' && filteredMarkets.length > 0 && (
+      {view === 'grid' && resultCount > 0 && !marketsLoading && (
         <section className="w-full py-4 sm:py-6">
           <div className={SITE_FRAME}>
             <div className="flex items-center justify-between">

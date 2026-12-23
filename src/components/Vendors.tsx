@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { productCodeIcon } from '@/components/ProductIcon';
 import { PRODUCT_LABELS } from '@/components/organizer/editor/labels';
 import { VendorCard } from '@/components/VendorCard';
+import { VENDOR_RESULTS_GRID, VendorCardSkeletons } from '@/components/VendorsSkeleton';
 import { preloadMapStyle } from '@/components/mapStyle';
 import type { VendorMapView } from '@/components/VendorMap';
 import { useGeolocation } from '@/hooks/useGeolocation';
@@ -384,12 +385,13 @@ export function Vendors() {
 
           {view === 'grid' ? (
             <>
-              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+              <ul className={VENDOR_RESULTS_GRID}>
                 {items.map((vendor) => (
                   <li key={vendor.slug}>
                     <VendorCard vendor={vendor} />
                   </li>
                 ))}
+                {loading && items.length === 0 && <VendorCardSkeletons />}
               </ul>
               {items.length === 0 && !loading && (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
@@ -413,11 +415,6 @@ export function Vendors() {
                   <p className="text-sm text-zinc-600 dark:text-zinc-400">
                     Showing {items.length.toLocaleString()} of {total.toLocaleString()}
                   </p>
-                </div>
-              )}
-              {loading && items.length === 0 && (
-                <div className="flex items-center justify-center py-12">
-                  <div className="h-10 w-10 animate-spin rounded-full border-b-2 border-green-600" />
                 </div>
               )}
             </>

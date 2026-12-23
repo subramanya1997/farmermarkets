@@ -153,7 +153,10 @@ export function NearMeMarkets() {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400" aria-live="polite">
+        {/* Two lines tall on a phone from the start: the sentence that names
+            the reader's town wraps there, and nothing below should move when
+            it replaces the short one. */}
+        <p className="flex min-h-10 w-full items-center gap-1.5 text-sm text-zinc-600 sm:min-h-0 sm:w-auto dark:text-zinc-400" aria-live="polite">
           <MapPin aria-hidden className="h-4 w-4 shrink-0 text-green-700 dark:text-green-500" />
           {origin?.source === 'device'
             ? 'Showing markets near your exact location.'
@@ -212,13 +215,24 @@ export function NearMeMarkets() {
         </div>
       )}
 
+      {/* The outline of what is coming, at its size and in its place: the row
+          of tabs here and a first page of markets below, so nothing on the
+          page moves when the list arrives. */}
+      {waiting && !markets && (
+        <div aria-hidden className="mt-4 flex flex-wrap gap-1.5">
+          {['w-24', 'w-28', 'w-32', 'w-28'].map((width, index) => (
+            <div key={index} className={`h-[34px] animate-pulse rounded-full bg-zinc-100 dark:bg-zinc-800 ${width}`} />
+          ))}
+        </div>
+      )}
+
       <div className="mt-4">
         {waiting && !markets && (
           <ul aria-hidden className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
-            {[0, 1, 2, 3].map((row) => (
+            {Array.from({ length: PAGE_SIZE }, (_, row) => (
               <li key={row} className="px-4 py-3 sm:px-5">
-                <div className="h-4 w-2/5 animate-pulse rounded bg-zinc-100 dark:bg-zinc-800" />
-                <div className="mt-2 h-3 w-1/4 animate-pulse rounded bg-zinc-100 dark:bg-zinc-800" />
+                <div className="h-6 w-2/5 animate-pulse rounded bg-zinc-100 dark:bg-zinc-800" />
+                <div className="mt-1.5 h-[22px] w-1/4 animate-pulse rounded-full bg-zinc-100 dark:bg-zinc-800" />
               </li>
             ))}
           </ul>

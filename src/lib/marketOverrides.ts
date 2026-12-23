@@ -128,7 +128,23 @@ export type CoverPhoto = Pick<PublishedPhoto, 'url' | 'width' | 'height' | 'alt'
 
 /** How long one read of the organizer layers serves list requests at runtime. */
 const LIST_LAYERS_TTL_MS = 5 * 60 * 1000;
-let listLayers: { at: number; value: Promise<Map<string, PublishedLayer>> } | null = null;
+let listLayers: { at: number; value: Promise<{ layers: Map<string, PublishedLayer>; ok: boolean }> } | null = null;
+
+function readListLayers(): Promise<{ layers: Map<string, PublishedLayer>; ok: boolean }> {
+  const now = Date.now();
+  if (!listLayers || now - listLayers.at > LIST_LAYERS_TTL_MS) {
+    const value = queryAllLayers().then(
+      (layers) => ({ layers, ok: true }),
+      (error) => {
+        console.error('Could not load organizer layers for lists:', error);
+        listLayers = null;
+        return { layers: new Map<string, PublishedLayer>(), ok: false };
+      }
+    );
+    listLayers = { at: now, value };
+  }
+  return listLayers.value;
+}
 
 /**
  * The organizer layers for market lists (the explorer's API pages). The
@@ -139,16 +155,17 @@ let listLayers: { at: number; value: Promise<Map<string, PublishedLayer>> } | nu
  */
 export async function getListLayers(): Promise<Map<string, PublishedLayer>> {
   if (isBuildPhase()) return getPublishedLayers();
-  const now = Date.now();
-  if (!listLayers || now - listLayers.at > LIST_LAYERS_TTL_MS) {
-    const value = queryAllLayers().catch((error) => {
-      console.error('Could not load organizer layers for lists:', error);
-      listLayers = null;
-      return new Map<string, PublishedLayer>();
-    });
-    listLayers = { at: now, value };
-  }
-  return listLayers.value;
+  return (await readListLayers()).layers;
+}
+
+/**
+ * Whether the read `getListLayers` answers from worked. False means lists are
+ * showing plain records for now, so whatever is built from them should not be
+ * kept or cached as if it were the published view.
+ */
+export async function listLayersLoaded(): Promise<boolean> {
+  if (isBuildPhase()) return true;
+  return (await readListLayers()).ok;
 }
 
 export async function getPublishedLayer(marketId: string): Promise<PublishedLayer | undefined> {

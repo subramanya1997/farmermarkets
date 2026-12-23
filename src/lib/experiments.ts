@@ -1,6 +1,6 @@
 "use client";
 
-import posthog from "posthog-js";
+import { whenPosthogStarts } from "./posthogClient";
 
 /**
  * Newsletter ask experiment (`newsletter_ask_v1`), started Nov 2026 after a
@@ -55,6 +55,6 @@ export function newsletterAskVariant(): NewsletterAskVariant {
   }
 
   cached = variant;
-  if (posthog.__loaded) posthog.register({ [PROPERTY]: variant });
+  whenPosthogStarts((posthog) => posthog.register({ [PROPERTY]: variant }));
   return variant;
 }

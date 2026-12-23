@@ -20,6 +20,7 @@
 
 import type { FarmerMarket } from '@/lib/api';
 import { effectiveDistance } from './marketRichness.ts';
+import { calculateDistance } from './utils.ts';
 
 /** Query text → lowercase tokens; punctuation splits, empty tokens drop. */
 export function tokenizeQuery(query: string): string[] {
@@ -183,4 +184,48 @@ export function distanceSortKey(market: Pick<FarmerMarket, 'distance' | 'unverif
   const distance =
     market.distance !== undefined && Number.isFinite(market.distance) ? market.distance : 25000;
   return distance + (market.unverified ? 100000 : 0);
+}
+
+/** A point to measure from: the reader's approximate location. */
+export interface BrowseOrigin {
+  lat: number;
+  lon: number;
+}
+
+/**
+ * Each market with its distance from `origin` in miles, nearest first. A
+ * record with no coordinates gets `Infinity`. Without an origin the list is
+ * returned as it came, with no distances.
+ *
+ * The server's first screen (`firstScreen` in `exploreFirstScreen.ts`) and the
+ * explorer in the browser both rank through this and `recommendedOrder`, so
+ * the cards the server sends are the ones the browser would have picked.
+ */
+export function withDistanceFrom<M extends Pick<FarmerMarket, 'location'>>(
+  markets: M[],
+  origin: BrowseOrigin | null | undefined
+): (M & { distance?: number })[] {
+  if (!origin) return markets;
+  return markets
+    .map((market) => ({
+      ...market,
+      distance:
+        market.location?.lat && market.location?.lon
+          ? calculateDistance(origin.lat, origin.lon, market.location.lat, market.location.lon)
+          : Infinity,
+    }))
+    .sort((left, right) => {
+      const difference = (left.distance || Infinity) - (right.distance || Infinity);
+      return Number.isNaN(difference) ? 0 : difference;
+    });
+}
+
+/**
+ * The recommended browse order (no query): `listingSortKey`, lowest first.
+ * Stable, so records with equal keys keep the order they came in.
+ */
+export function recommendedOrder<M extends Pick<FarmerMarket, 'distance' | 'verified' | 'unverified' | 'richness'>>(
+  markets: M[]
+): M[] {
+  return [...markets].sort((left, right) => listingSortKey(left) - listingSortKey(right));
 }
