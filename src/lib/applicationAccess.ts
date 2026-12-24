@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
-import { canReview, type SessionUser } from './organizer';
+import { canReview, organizerPreviewMarket, type SessionUser } from './organizer';
 import { marketAccess } from './marketAccess';
 import { roleCan } from './marketRoles';
 
@@ -19,9 +19,12 @@ export const organizerIntake = cache(async (marketId: string): Promise<boolean> 
   return !!prior;
 });
 
-/** Directory admins only broker applications for listings with no organizer. */
+/** The directory queue only brokers unclaimed markets. An explicit admin
+ * preview grants organizer tools for the selected market on /dashboard. */
 export async function canReviewApplications(user: SessionUser, marketId: string): Promise<boolean> {
   const access = await marketAccess(user, marketId);
   if (roleCan(access.role, 'manage')) return true;
-  return !access.role && canReview(user) && !(await organizerIntake(marketId));
+  // Queue decisions for unclaimed markets also run outside a browser request.
+  if (!access.role && canReview(user) && !(await organizerIntake(marketId))) return true;
+  return access.admin && (await organizerPreviewMarket(user))?.id === marketId;
 }

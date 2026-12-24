@@ -72,7 +72,7 @@
     "test:review-bot": "bun test src/app/api/bot/review/review.test.ts",
     "test:photos": "node --test --experimental-strip-types src/lib/photoConvert.test.ts",
     "test:vendors": "node --test --experimental-strip-types src/lib/directoryVendorRules.test.ts src/lib/vendorRules.test.ts src/lib/offeringRules.test.ts src/lib/reachRules.test.ts src/lib/jsonLd.test.ts src/lib/marketUpdateRules.test.ts src/lib/complianceRules.test.ts src/lib/vendorSearch.test.ts src/lib/vendorDashboard.test.ts",
-    "test:seasons:db": "bun test scripts/season-intake.db.test.mjs && bun test scripts/season-review.ui.test.mjs && bun test scripts/vendor-market-alerts.db.test.mjs",
+    "test:seasons:db": "bun test scripts/season-intake.db.test.mjs && bun test scripts/season-review.ui.test.mjs && bun test scripts/vendor-market-alerts.db.test.mjs && bun test scripts/organizer-preview.db.test.mjs",
     "test:seasons": "node --test --experimental-strip-types src/lib/seasonRules.test.ts src/lib/seasonIntake.test.ts src/lib/seasonOfferings.test.ts src/lib/seasonReviewRules.test.ts src/components/organizer/season/offerDates.test.ts src/components/vendor/seasonRequest.test.ts src/lib/applicationReuse.test.ts",
     "test:stalls": "node --test --experimental-strip-types src/lib/stallRules.test.ts",
     "test:messages": "node --test --experimental-strip-types src/lib/messageRules.test.ts",

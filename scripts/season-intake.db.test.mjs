@@ -22,10 +22,12 @@ const stranger = person('other');
 const platform = person('platform');
 const helper = person('helper');
 const isPlatform = user => user.id === platform.id;
+let preview = null;
 mock.module('server-only', () => ({}));
 mock.module('next/cache', () => ({ revalidatePath() {}, revalidateTag() {} }));
 mock.module('../src/db/index.ts', () => ({ getDb: () => db, dbSchema: schema }));
 mock.module('../src/lib/organizer.ts', () => ({
+  organizerPreviewMarket: async () => preview,
   canManageMarket: async (user, id) => isPlatform(user) || (user.id === manager.id && id === market.id), canReview: isPlatform,
   getMarketsByIds: async ids => ids.includes(market.id) ? [market] : [],
   getPublishedMarket: async () => market, isAdmin: isPlatform, managedMarketIds: async () => [market.id],
@@ -143,6 +145,15 @@ test('private season → publish → save/resume → sign → review → republi
       expect(await vendors.documentForDownload(user, file.id)).toBeNull();
       expect(await compliance.versionForDownload(user, file.id, earlier.id)).toBeNull();
     }
+    // Preview can review the submitted copy, including its attachments, without
+    // changing who receives the application or disclosing prior document versions.
+    preview = market;
+    expect(await reviews.seasonReviewFor(platform, market.id, sent.applicationId)).not.toBeNull();
+    expect((await vendors.documentForDownload(platform, file.id)).pathname).toBe('/current');
+    expect(await compliance.versionForDownload(platform, file.id, earlier.id)).toBeNull();
+    expect(await vendors.documentForDownload(helper, file.id)).toBeNull();
+    preview = null;
+    expect(await vendors.documentForDownload(platform, file.id)).toBeNull();
     // Losing the last reviewer must not route private applications to platform staff.
     await db.delete(schema.marketManagers).where(eq(schema.marketManagers.userId, manager.id));
     expect(await vendors.marketVendorDesk(platform, market, id)).toBeNull();

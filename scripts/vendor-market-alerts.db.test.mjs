@@ -20,6 +20,7 @@ mock.module('../src/lib/compliance.ts', () => ({ runPaperworkReminders: async ({
 mock.module('next/cache', () => ({ revalidatePath() {}, revalidateTag() {} }));
 mock.module('../src/db/index.ts', () => ({ getDb: () => db, dbSchema: schema }));
 mock.module('../src/lib/organizer.ts', () => ({
+  organizerPreviewMarket: async () => null,
   canManageMarket: async () => false, canReview: () => false, isAdmin: () => false,
   getPublishedMarket: async () => null, managedMarketIds: async () => [], managersFor: async () => [], revalidateMarket: async () => {},
   getMarketsByIds: async ids => markets.filter(m => ids.includes(m.id)),

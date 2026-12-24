@@ -4,7 +4,7 @@
  *
  * Privacy is enforced here, not in the pages. A vendor's sales are read in
  * exactly two ways: by vendor id taken from the signed-in account (never
- * from the request), or by market id after `canManageMarket` says the
+ * from the request), or by market id after the vendor desk confirms the
  * account manages that market. There is no public read and no read by
  * another vendor. `src/lib/marketSales.db.test.ts` checks this against a
  * real database.
@@ -15,7 +15,8 @@ import { inCurrentSeason } from './seasonsSql';
 import { approvedSeasonDates } from './seasonOffer';
 import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
-import { canManageMarket, type SessionUser } from './organizer';
+import type { SessionUser } from './organizer';
+import { canReviewApplications } from './applicationAccess';
 import { getVendorForUser, deskVendor, marketVendorDesk, type DeskApplication } from './vendors';
 import { readVendorDraft, readVendorProfile } from './vendorProfile';
 import { toCsv, attendanceLabel } from './vendorRules';
@@ -97,7 +98,7 @@ export async function salesSettingsFor(marketIds: readonly string[]): Promise<Ma
 }
 
 export async function saveSalesSettings(user: SessionUser, market: SalesMarket, input: unknown): Promise<SalesActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_YOURS;
+  if (!user.emailVerified || !(await canReviewApplications(user, market.id))) return NOT_YOURS;
   const parsed = salesSettingsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'We could not read those settings. Reload the page and try again.' };
   const values = { enabled: parsed.data.enabled, splits: parsed.data.splits, updatedBy: user.id, updatedAt: new Date() };
@@ -196,7 +197,7 @@ export async function saveSalesForVendor(
   input: unknown,
   today: DayRange = marketToday(market),
 ): Promise<SalesActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_YOURS;
+  if (!user.emailVerified || !(await canReviewApplications(user, market.id))) return NOT_YOURS;
   const parsed = parseSalesEntry(input, today);
   if (!parsed.ok) return { ok: false, error: parsed.errors[0]?.message ?? 'Check the form and try again.', fieldErrors: parsed.errors };
   if (!UUID.test(String(vendorId)) || !(await approvedAt(vendorId, market.id, parsed.entry.day))) return { ok: false, error: 'Sales can only be recorded for approved vendors on their market dates.' };
@@ -213,7 +214,7 @@ export async function saveSalesForVendor(
  * unless the account manages this market.
  */
 export async function marketSalesRows(user: SessionUser, market: SalesMarket, range: Pick<ReportRange, 'from' | 'to'>): Promise<SaleRow[] | null> {
-  if (!(await canManageMarket(user, market.id))) return null;
+  if (!user.emailVerified || !(await canReviewApplications(user, market.id))) return null;
   const rows = await getDb()
     .select({ report: vendorSalesReports, vendor: { name: vendors.name, profile: vendors.profile, proposed: vendors.proposed } })
     .from(vendorSalesReports)
@@ -267,7 +268,7 @@ export interface TokenDayView {
 
 /** One market day of the booth log, ready for the form. Null unless the account manages the market. */
 export async function tokenDay(user: SessionUser, market: SalesMarket, day: string, listed: readonly { vendorId: string; vendorName: string }[]): Promise<TokenDayView | null> {
-  if (!(await canManageMarket(user, market.id))) return null;
+  if (!user.emailVerified || !(await canReviewApplications(user, market.id))) return null;
   const all = await tokenRows(market.id);
   const ledger = tokenLedger(all.issues, all.redemptions);
   const known = new Map<string, { vendorId: string | null; vendorName: string }>();
@@ -291,7 +292,7 @@ export async function tokenDay(user: SessionUser, market: SalesMarket, day: stri
  * transaction.
  */
 export async function saveTokenDay(user: SessionUser, market: SalesMarket, input: unknown, today: DayRange = marketToday(market)): Promise<SalesActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_YOURS;
+  if (!user.emailVerified || !(await canReviewApplications(user, market.id))) return NOT_YOURS;
   const parsed = parseTokenDay(input, today);
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const { day, issues, redemptions } = parsed.value;
@@ -426,7 +427,7 @@ async function rosterFor(applications: readonly DeskApplication[]): Promise<Rost
  * rule: an organizer only sees vendors whose page has been approved.
  */
 export async function marketReports(user: SessionUser, market: SalesMarket & Parameters<typeof marketVendorDesk>[1], range: ReportRange): Promise<MarketReports | null> {
-  if (!(await canManageMarket(user, market.id))) return null;
+  if (!user.emailVerified || !(await canReviewApplications(user, market.id))) return null;
   const [desk, salesRows, settings, tokens] = await Promise.all([
     marketVendorDesk(user, market),
     marketSalesRows(user, market, range),
@@ -655,7 +656,7 @@ export async function marketExportZip(
 
 /** One vendor's entries at this market, newest first. Null unless the account manages the market. */
 export async function vendorSalesAtMarket(user: SessionUser, market: SalesMarket, vendorId: string): Promise<SalesReportRow[] | null> {
-  if (!(await canManageMarket(user, market.id))) return null;
+  if (!user.emailVerified || !(await canReviewApplications(user, market.id))) return null;
   if (!UUID.test(String(vendorId))) return [];
   return getDb()
     .select()

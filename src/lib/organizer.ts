@@ -244,7 +244,7 @@ export interface OrganizerMarketSummary {
   photos: { live: number; waiting: number };
   /** True while this account's claim is waiting: it can edit, but nothing goes live until the claim is approved. */
   awaitingClaim: boolean;
-  /** The account's role on the team; null for a claimant, and for an admin who is not on it. */
+  /** Dashboard role. Preview mirrors the owner's tools without changing team membership. */
   role: MarketRole | null;
 }
 
@@ -257,7 +257,7 @@ export async function organizerOverview(user: SessionUser): Promise<OrganizerMar
   if (ids.length === 0) return [];
   const db = getDb();
   const [roles, markets, changes, photos] = await Promise.all([
-    preview ? new Map<string, MarketRole>() : marketRolesFor(user.id),
+    preview ? new Map<string, MarketRole>([[preview.id, 'owner']]) : marketRolesFor(user.id),
     getMarketsByIds(ids),
     db
       .select({

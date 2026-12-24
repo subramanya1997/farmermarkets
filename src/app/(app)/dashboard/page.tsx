@@ -96,7 +96,7 @@ export default async function DashboardPage() {
   const teamIds = summaries.filter((summary) => !summary.awaitingClaim).map((summary) => summary.market.id);
   const marketSettings = marketSettingsMap(teamIds);
   const [setup, settings, days] = await Promise.all([
-    preview ? new Map<string, SetupState>() : marketSettings.then((flags) => setupChecklists(summaries, flags)),
+    marketSettings.then((flags) => setupChecklists(summaries, flags)),
     marketSettings,
     marketDaysFor(summaries),
   ]);

@@ -81,7 +81,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               { href: `/dashboard/markets/${market.slug}/reports`, label: 'Reports', icon: <ChartColumn /> },
               { href: `/dashboard/markets/${market.slug}/roster`, label: 'Import vendors', icon: <Upload /> },
             ]),
-        // Everyone on the team can see who else is on it. An admin previewing has no role.
+        // Team members and the admin preview can see the team.
         // On a phone the tab bar shows the first four tabs. Team is a tab only for a
         // helper, who has little else; owners and managers reach it under More, so
         // the fourth tab stays free for a daily tool.
@@ -131,8 +131,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           <p className="flex items-start gap-2">
             <Eye aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>
-              <span className="font-medium">Previewing as the organizer of {preview.name}.</span> This is what they see once their claim is
-              approved. Anything you send here goes to your review queue.
+              <span className="font-medium">Admin preview · {preview.name}</span>
+              <span className="block">Vendor decisions and messages are live. Listing edits go to review.</span>
             </span>
           </p>
           <form action={endOrganizerPreviewAction.bind(null, preview.slug)} className="shrink-0">

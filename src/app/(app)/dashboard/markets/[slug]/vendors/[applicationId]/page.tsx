@@ -333,7 +333,7 @@ function DocumentLine({ line, slug, canDecide }: { line: ChecklistLine; slug: st
               </div>
             </div>
             <a
-              href={`/api/vendor/documents/${submission.documentId}`}
+              href={`/dashboard/documents/${submission.documentId}`}
               className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full shrink-0 sm:h-9 sm:w-auto')}
               aria-label={`Open ${submission.documentLabel}`}
             >
