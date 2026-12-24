@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface MarketItem {
   slug: string;
@@ -10,6 +11,7 @@ interface MarketItem {
   card: ReactNode;
 }
 
+const ALL = '@all';
 const WAITING = '@waiting';
 
 /** Keep the selection when returning from a task, without fetching the cards again. */
@@ -19,30 +21,36 @@ export function MarketList({ markets }: { markets: MarketItem[] }) {
   const waiting = markets.filter((market) => market.waiting > 0);
   const selected = filter === WAITING && waiting.length > 0
     ? WAITING
-    : markets.find((market) => market.slug === filter)?.slug ?? '';
-  const visible = selected === WAITING ? waiting : markets.filter((market) => !selected || market.slug === selected);
+    : markets.find((market) => market.slug === filter)?.slug ?? ALL;
+  const allLabel = `All markets (${markets.length})`;
+  const waitingLabel = `Markets with pending applications (${waiting.length})`;
+  const visible = selected === WAITING ? waiting : markets.filter((market) => selected === ALL || market.slug === selected);
+
+  function selectMarket(value: string) {
+    const url = new URL(window.location.href);
+    if (value === ALL) url.searchParams.delete('market');
+    else url.searchParams.set('market', value);
+    window.history.replaceState(null, '', url);
+  }
 
   return (
     <>
-      {markets.length > 1 ? (
-        <select
-          aria-label="Show markets"
-          className="h-11 w-full max-w-full truncate rounded-lg border bg-white px-3 text-base sm:max-w-md sm:text-sm dark:bg-zinc-900"
-          value={selected}
-          onChange={(event) => {
-            const url = new URL(window.location.href);
-            if (event.target.value) url.searchParams.set('market', event.target.value);
-            else url.searchParams.delete('market');
-            window.history.replaceState(null, '', url);
-          }}
-        >
-          <option value="">All markets ({markets.length})</option>
-          {waiting.length ? <option value={WAITING}>With applications waiting ({waiting.length})</option> : null}
-          {markets.map(({ name, slug, waiting }) => (
-            <option key={slug} value={slug}>{name}{waiting ? ' · ' + waiting + ' waiting' : ''}</option>
-          ))}
-        </select>
-      ) : null}
+      {markets.length > 1 && (
+        <Select value={selected} onValueChange={selectMarket}>
+          <SelectTrigger aria-label="Show markets" className="w-full max-w-full sm:max-w-md">
+            <SelectValue>{selected === ALL ? allLabel : selected === WAITING ? waitingLabel : visible[0]?.name}</SelectValue>
+          </SelectTrigger>
+          <SelectContent position="popper" align="start" className="w-(--radix-select-trigger-width)">
+            <SelectItem value={ALL}>{allLabel}</SelectItem>
+            {waiting.length > 0 && <SelectItem value={WAITING}>{waitingLabel}</SelectItem>}
+            {markets.map(({ name, slug, waiting }) => (
+              <SelectItem key={slug} value={slug} className="break-words">
+                {name}{waiting ? ' · ' + waiting + ' waiting' : ''}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
       <ul className="space-y-4">
         {visible.map(({ slug, card }) => <li key={slug}>{card}</li>)}
       </ul>

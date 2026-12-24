@@ -29,7 +29,7 @@ export function DashboardShell({ children, ...nav }: DashboardNavProps & { child
             </Suspense>
           }
         />
-        <main className="flex-1 overflow-y-auto overscroll-contain">
+        <main className="market-controls flex-1 overflow-y-auto overscroll-contain">
           <div className="px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</div>
         </main>
         <DashboardTabBar {...nav} />

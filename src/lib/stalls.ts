@@ -16,22 +16,27 @@
  * transaction on the server.
  */
 import 'server-only';
-import { and, eq, gte, isNotNull, notInArray, or, sql } from 'drizzle-orm';
+import { marketToday, marketTimezone } from './marketClock';
+import { and, between, eq, gte, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
 import type { FarmerMarket } from '@/app/api/markets/data';
 import { PRODUCT_LABELS } from '@/components/organizer/editor/labels';
-import { canManageMarket, getMarketsByIds, revalidateMarket, type ActionResult, type SessionUser } from './organizer';
-import { addDays, isoDay, usToday, weekdayOf } from './offeringDays';
+import { canReviewApplications } from './applicationAccess';
+import { getMarketsByIds, revalidateMarket, type ActionResult, type SessionUser } from './organizer';
+import { addDays, isoDay, weekdayOf } from './offeringDays';
 import { marketWeekdays } from './seo';
 import {
   WEEKDAY_CODES,
+  activeAssignments,
+  allowedOn,
+  rosterDays,
+  hereToday,
   cleanPlan,
   dayChanges,
   defaultPlan,
   expectedOn,
   flatStalls,
   layoutOnMap,
-  marketDaysFrom,
   marketWeekdayCodes,
   readCheckIn,
   readVendorSaid,
@@ -50,12 +55,13 @@ import {
 import { readStallLayout, stallLayoutSchema } from './stallLayoutSchema';
 import { deskVendor } from './vendors';
 import { marketAccess } from './marketAccess';
+import { approvedSeasonDates, marketDay } from './seasonOffer';
 import { inCurrentSeason } from './seasonsSql';
 import { readDays, readVendorDraft, readVendorProfile } from './vendorProfile';
 import { resolveMarketId } from './vendorRules';
 import mergedMarkets from '../../data/overrides/merged-markets.json';
 
-const { vendors, vendorApplications, marketStallLayouts, stallAssignments, marketAttendance } = dbSchema;
+const { vendors, vendorApplications, marketSeasons, marketStallLayouts, stallAssignments, marketAttendance } = dbSchema;
 
 const MERGES: { id: string; into: string }[] = mergedMarkets.merges.map(({ id, into }) => ({ id: String(id), into: String(into) }));
 
@@ -114,6 +120,8 @@ interface ApprovedVendor {
   items: string[];
   cover?: { url: string; alt?: string };
   days: string[];
+  approvedDates: string[] | null;
+  lead: string | null;
 }
 
 /**
@@ -122,28 +130,41 @@ interface ApprovedVendor {
  */
 async function approvedVendors(marketId: string): Promise<ApprovedVendor[]> {
   const rows = await getDb()
-    .select({ days: vendorApplications.days, vendor: vendors })
+    .select({
+      business: vendorApplications.business,
+      days: vendorApplications.days,
+      decisions: vendorApplications.decisions,
+      lead: sql<string | null>`${vendorApplications.submission} #>> '{request,lead}'`,
+      vendor: vendors,
+    })
     .from(vendorApplications)
     .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
-    .where(and(eq(vendorApplications.marketId, marketId), eq(vendorApplications.status, 'approved'), inCurrentSeason()));
+    .where(and(eq(vendorApplications.marketId, marketId), eq(vendorApplications.status, 'approved'), inCurrentSeason(), isNull(vendors.suspendedAt)));
   const byId = new Map<string, ApprovedVendor & { anyDay: boolean }>();
-  for (const { days: stored, vendor } of rows) {
-    const days = readDays(stored);
+  for (const { days: stored, vendor, decisions, lead, business } of rows) {
+    const approvedDates = approvedSeasonDates(decisions);
+    const days = approvedDates === null ? readDays(stored) : [];
     const known = byId.get(vendor.id);
-    if (known) {
+    // An explicit season takes precedence over any old row with a null season.
+    if (known && known.approvedDates !== null) continue;
+    if (known && approvedDates === null) {
       known.anyDay ||= days.length === 0;
       known.days = [...new Set([...known.days, ...days])];
       continue;
     }
-    const profile = readVendorProfile(vendor.profile) ?? readVendorDraft(vendor.proposed);
+    const profile = readVendorProfile(vendor.profile) ?? business ?? readVendorDraft(vendor.proposed);
     const cover = profile.photos[0];
+    const isApproved = (name: string) => !decisions || decisions.products[name] === 'approved';
+    const products = productLabels(profile.products);
     byId.set(vendor.id, {
       id: vendor.id,
       slug: vendor.slug,
       name: profile.name || vendor.name || 'Unnamed vendor',
       live: vendor.profile !== null && vendor.suspendedAt === null,
-      products: productLabels(profile.products),
-      items: profile.items,
+      products: products.filter((name, i) => isApproved(name) || isApproved(profile.products[i])),
+      items: profile.items.filter(isApproved),
+      approvedDates,
+      lead,
       cover: cover ? { url: cover.url, alt: cover.alt } : undefined,
       days,
       anyDay: days.length === 0,
@@ -174,6 +195,8 @@ export interface StallDeskVendor {
   live: boolean;
   products: string[];
   days: string[];
+  approvedDates: string[] | null;
+  lead: string | null;
 }
 
 export interface StallDesk {
@@ -183,7 +206,7 @@ export interface StallDesk {
   attendance: AttendanceRecord[];
   /** Weekdays the market runs on; empty when nothing says. */
   weekdays: WeekdayCode[];
-  /** The earliest date it can be anywhere in the United States right now. */
+  timezone?: string;
   today: string;
   /** The market's pin, for placing rows on the map. */
   pin: { lat: number; lon: number } | null;
@@ -194,8 +217,8 @@ export interface StallDesk {
 /** Everything the stall screens need, or null when the account is not on the market's team. Helpers get check-in only. */
 export async function stallDesk(user: SessionUser, market: FarmerMarket): Promise<StallDesk | null> {
   const access = await marketAccess(user, market.id);
-  if (!access.can('market_day')) return null;
-  const today = usToday().from;
+  if (!access.role && !(await canReviewApplications(user, market.id))) return null;
+  const today = marketToday(market).from;
   const since = addDays(today, -ATTENDANCE_LOG_DAYS);
   const [layout, roster, assignments, attendance] = await Promise.all([
     getStallLayout(market.id),
@@ -207,11 +230,12 @@ export async function stallDesk(user: SessionUser, market: FarmerMarket): Promis
   const lon = market.location?.lon;
   return {
     layout,
-    vendors: roster.map(({ id, name, slug, live, products, days }) => ({ id, name, slug, live, products, days })),
-    assignments,
+    vendors: roster.map(({ id, name, slug, live, products, days, approvedDates, lead }) => ({ id, name, slug, live, products, days, approvedDates, lead })),
+    assignments: activeAssignments(assignments, roster),
     attendance,
     weekdays: weekdaysOfMarket(market, assignments, roster.map((vendor) => vendor.days)),
     today,
+    timezone: marketTimezone(market),
     pin: typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null,
     canEdit: access.can('manage'),
   };
@@ -219,7 +243,7 @@ export async function stallDesk(user: SessionUser, market: FarmerMarket): Promis
 
 /** Save the whole layout. Stalls that are gone take their assignments with them. */
 export async function saveStallLayout(user: SessionUser, market: FarmerMarket, input: unknown): Promise<ActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_ALLOWED;
+  if (!(await canReviewApplications(user, market.id))) return NOT_ALLOWED;
   const parsed = stallLayoutSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the layout and try again.' };
   const layout = parsed.data;
@@ -249,7 +273,7 @@ export type PlanScope = { weekday: string } | { day: string };
  * scope is replaced, so two taps in a row can never leave half a swap.
  */
 export async function saveStallPlan(user: SessionUser, market: FarmerMarket, scope: PlanScope, input: unknown): Promise<ActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_ALLOWED;
+  if (!(await canReviewApplications(user, market.id))) return NOT_ALLOWED;
   const weekday = 'weekday' in scope && (WEEKDAY_CODES as readonly string[]).includes(scope.weekday) ? scope.weekday : null;
   const day = 'day' in scope ? isoDay(scope.day) : null;
   if (!weekday && !day) return { ok: false, error: 'Pick a market day first.' };
@@ -258,7 +282,11 @@ export async function saveStallPlan(user: SessionUser, market: FarmerMarket, sco
   const db = getDb();
   const [layout, roster] = await Promise.all([getStallLayout(market.id), approvedVendors(market.id)]);
   const entries = Object.entries(input as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
-  const plan = cleanPlan(Object.fromEntries(entries.slice(0, 500)), new Set(flatStalls(layout).map((stall) => stall.id)), new Set(roster.map((vendor) => vendor.id)));
+  const allowed = new Set(roster.filter(vendor => allowedOn(vendor, day)).map(vendor => vendor.id));
+  if (entries.some(([, id]) => !allowed.has(id))) {
+    return { ok: false, error: 'A vendor is unavailable for this date or repeating plan. Reload the roster and try again.' };
+  }
+  const plan = cleanPlan(Object.fromEntries(entries.slice(0, 500)), new Set(flatStalls(layout).map((stall) => stall.id)), allowed);
   const stamp = { marketId: market.id, updatedBy: user.id, updatedAt: new Date() };
 
   if (weekday) {
@@ -280,14 +308,14 @@ export async function saveStallPlan(user: SessionUser, market: FarmerMarket, sco
   return { ok: true };
 }
 
-async function approvedAt(marketId: string, vendorId: string): Promise<boolean> {
+async function approvedAt(marketId: string, vendorId: string, day: string): Promise<boolean> {
   if (!/^[0-9a-f-]{36}$/i.test(vendorId)) return false;
   const rows = await getDb()
-    .select({ id: vendorApplications.id })
+    .select({ decisions: vendorApplications.decisions })
     .from(vendorApplications)
-    .where(and(eq(vendorApplications.marketId, marketId), eq(vendorApplications.vendorId, vendorId), eq(vendorApplications.status, 'approved'), inCurrentSeason()))
-    .limit(1);
-  return rows.length > 0;
+    .where(and(eq(vendorApplications.marketId, marketId), eq(vendorApplications.vendorId, vendorId), eq(vendorApplications.status, 'approved'), inCurrentSeason()));
+  const configured = rows.find(row => row.decisions !== null);
+  return rows.length > 0 && (!configured || allowedOn({ approvedDates: approvedSeasonDates(configured.decisions) }, day));
 }
 
 /** Check-in taps: here, not here, or undo (null), for one vendor or several at once. */
@@ -298,12 +326,12 @@ export async function setCheckIns(
   entries: readonly { vendorId: string; value: CheckIn | null; stallLabel?: string }[],
 ): Promise<ActionResult> {
   // Check-in is a market-day task, so helpers can do it too.
-  if (!(await marketAccess(user, market.id)).can('market_day')) return NOT_ALLOWED;
+  if (!(await marketAccess(user, market.id)).role && !(await canReviewApplications(user, market.id))) return NOT_ALLOWED;
   const day = isoDay(dayInput);
-  const today = usToday();
+  const today = marketToday(market);
   if (!day || day > today.to) return { ok: false, error: 'Check-in opens on the market day.' };
   if (day < addDays(today.from, -ATTENDANCE_LOG_DAYS)) return { ok: false, error: 'That day is too far back to change.' };
-  const allowed = new Set((await approvedVendors(market.id)).map((vendor) => vendor.id));
+  const allowed = new Set((await approvedVendors(market.id)).filter(vendor => allowedOn(vendor, day)).map((vendor) => vendor.id));
   const db = getDb();
   const now = new Date();
   const seen = new Set<string>();
@@ -312,7 +340,7 @@ export async function setCheckIns(
     const value = entry?.value === null ? null : readCheckIn(entry?.value);
     if (!entry || typeof entry.vendorId !== 'string' || seen.has(entry.vendorId)) continue;
     if (entry.value !== null && !value) continue;
-    if (!allowed.has(entry.vendorId)) return { ok: false, error: 'A vendor on this list is no longer approved here. Reload the page.' };
+    if (!allowed.has(entry.vendorId)) return { ok: false, error: 'A vendor on this list is not approved for that date. Reload the page.' };
     seen.add(entry.vendorId);
     const set = {
       checkIn: value,
@@ -363,37 +391,41 @@ export async function vendorMarketDays(user: SessionUser): Promise<VendorDaysDes
   if (!vendor) return { vendorName: '', markets: [] };
   const profile = readVendorProfile(vendor.profile) ?? readVendorDraft(vendor.proposed);
   const applications = await getDb()
-    .select({ marketId: vendorApplications.marketId, days: vendorApplications.days })
+    .select({ marketId: vendorApplications.marketId, days: vendorApplications.days, decisions: vendorApplications.decisions })
     .from(vendorApplications)
     .where(and(eq(vendorApplications.vendorId, vendor.id), eq(vendorApplications.status, 'approved'), inCurrentSeason()));
   if (applications.length === 0) return { vendorName: profile.name || vendor.name, markets: [] };
 
-  const today = usToday().from;
   const found = new Map((await getMarketsByIds([...new Set(applications.map((row) => resolveMarketId(row.marketId, MERGES)))])).map((market) => [market.id, market]));
   // Resolve each distinct market once, without a round trip per market in series on Home.
   const markets = await Promise.all([...found.values()].map(async (market): Promise<VendorMarketDays> => {
+    const today = marketToday(market).from;
     const [layout, assignments, attendance] = await Promise.all([
       getStallLayout(market.id),
       assignmentRecords(market.id, today),
       attendanceRecords(market.id, today, vendor.id),
     ]);
     // More than one approved application here (one a season, say): the days add up.
-    const mine = applications.filter((row) => resolveMarketId(row.marketId, MERGES) === market.id).map((row) => readDays(row.days));
+    const rows = applications.filter((row) => resolveMarketId(row.marketId, MERGES) === market.id);
+    const mine = rows.map(row => readDays(row.days));
+    const approvedDates = approvedSeasonDates(rows.find(row => row.decisions !== null)?.decisions ?? null);
     const days = mine.some((list) => list.length === 0) ? [] : [...new Set(mine.flat())];
     const weekdays = weekdaysOfMarket(market, assignments, [days]);
+    const usable = approvedDates ? assignments.filter(a => a.vendorId !== vendor.id || (a.day && approvedDates.includes(a.day))) : assignments;
+    const schedule = rosterDays([{ approvedDates }], today, weekdays, 4, VENDOR_DAYS_AHEAD).filter(day => allowedOn({ approvedDates }, day));
     const stalls = new Map(flatStalls(layout).map((stall) => [stall.id, stall]));
     return {
       market: { id: market.id, slug: market.slug, name: market.name, city: market.city || undefined, state: market.state || undefined },
       hasLayout: stalls.size > 0,
-      days: marketDaysFrom(today, weekdays, 4, VENDOR_DAYS_AHEAD).map((day): VendorMarketDay => {
+      days: schedule.map((day): VendorMarketDay => {
         const record = attendance.find((row) => row.day === day);
-        const stallId = stallOfVendor(resolveDay(assignments, day).plan, vendor.id);
+        const stallId = stallOfVendor(resolveDay(usable, day).plan, vendor.id);
         const stall = stallId ? stalls.get(stallId) : undefined;
         return {
           day,
           said: record?.vendorStatus ?? null,
           note: record?.vendorNote ?? null,
-          usual: expectedOn(days, day, null),
+          usual: approvedDates !== null || expectedOn(days, day, null),
           stall: stall ? stallSummary(stall) : null,
         };
       }),
@@ -422,12 +454,14 @@ export async function setVendorAttendance(
   const vendor = await deskVendor(user);
   if (!vendor) return { ok: false, error: 'Set up your vendor profile first.' };
   const day = isoDay(input.day);
-  const today = usToday();
+  const [market] = await getMarketsByIds([String(input.marketId)]);
+  if (!market) return { ok: false, error: 'This market is unavailable.' };
+  const today = marketToday(market);
   if (!day || day < today.from || day > addDays(today.to, VENDOR_DAYS_AHEAD)) return { ok: false, error: 'Pick one of the coming market days.' };
   const said = input.said === null ? null : readVendorSaid(input.said);
   if (input.said !== null && !said) return { ok: false, error: 'Pick coming or not coming.' };
   const marketId = String(input.marketId);
-  if (!(await approvedAt(marketId, vendor.id))) return { ok: false, error: 'This market has not approved you yet.' };
+  if (!(await approvedAt(marketId, vendor.id, day))) return { ok: false, error: 'This market has not approved you for that date.' };
   const note = said === 'not_coming' && typeof input.note === 'string' ? input.note.replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 200) || null : null;
   const set = { vendorStatus: said, vendorNote: note, vendorUpdatedAt: new Date() };
   await getDb()
@@ -440,6 +474,43 @@ export async function setVendorAttendance(
 /* ------------------------------------------------------------------ *
  * The public stall map
  * ------------------------------------------------------------------ */
+
+/** One indexed read of organizer check-ins, independent of the layout.
+ * Read the published season timezone first. Legacy listings without a zone
+ * only make a today claim while the entire US is on the same date. */
+export async function publicHereToday(market: FarmerMarket, now = new Date()) {
+  const { from, to } = marketToday(market, now);
+  const rows = await getDb().select({
+    slug: vendors.slug,
+    name: sql<string | null>`${vendors.profile}->>'name'`,
+    day: marketAttendance.day,
+    checkIn: marketAttendance.checkIn,
+    timezone: sql<string | null>`${marketSeasons.publishedForm} #>> '{offer,timezone}'`,
+    decisions: vendorApplications.decisions,
+  })
+    .from(marketAttendance)
+    .innerJoin(vendors, eq(vendors.id, marketAttendance.vendorId))
+    .innerJoin(vendorApplications, and(
+      eq(vendorApplications.vendorId, vendors.id),
+      eq(vendorApplications.marketId, marketAttendance.marketId),
+    ))
+    .leftJoin(marketSeasons, and(eq(marketSeasons.marketId, marketAttendance.marketId), eq(marketSeasons.status, 'current')))
+    .where(and(
+      eq(marketAttendance.marketId, market.id),
+      between(marketAttendance.day, from, to),
+      eq(marketAttendance.checkIn, 'present'),
+      isNotNull(marketAttendance.checkedBy),
+      gte(marketAttendance.checkedAt, vendorApplications.createdAt),
+      isNotNull(vendors.profile),
+      isNull(vendors.suspendedAt),
+      eq(vendorApplications.status, 'approved'),
+      or(isNull(vendorApplications.seasonId), eq(vendorApplications.seasonId, marketSeasons.id)),
+    ));
+  const zone = rows[0]?.timezone ?? marketTimezone(market);
+  if (!zone && from !== to) return [];
+  const today = zone ? marketDay(zone, now) : from;
+  return hereToday(rows.map(({ decisions, ...row }) => ({ ...row, approvedDates: approvedSeasonDates(decisions) })), today);
+}
 
 export interface PublicStallVendor {
   slug: string;
@@ -460,11 +531,12 @@ export interface PublicStallDay {
 }
 
 export interface PublicStallMap {
+  timezone?: string;
   market: { slug: string; name: string };
   rows: StallLayout['rows'];
   onMap: boolean;
   vendors: Record<string, PublicStallVendor>;
-  /** The next market days, soonest first. The browser picks the first that is not over where the shopper is. */
+  /** The next market days, soonest first. The browser picks the first that is not over at the market. */
   days: PublicStallDay[];
 }
 
@@ -472,7 +544,7 @@ export interface PublicStallMap {
 export async function publicStallMap(market: FarmerMarket): Promise<PublicStallMap | null> {
   const layout = await getStallLayout(market.id);
   if (stallCount(layout) === 0) return null;
-  const today = usToday().from;
+  const today = marketToday(market).from;
   const [roster, assignments, attendance] = await Promise.all([
     approvedVendors(market.id),
     assignmentRecords(market.id, today),
@@ -482,8 +554,9 @@ export async function publicStallMap(market: FarmerMarket): Promise<PublicStallM
   const listed = roster.filter((vendor) => vendor.live);
   const slugOf = new Map(listed.map((vendor) => [vendor.id, vendor.slug]));
   const weekdays = weekdaysOfMarket(market, assignments, roster.map((vendor) => vendor.days));
-  const days = marketDaysFrom(today, weekdays, 3, 21).map((day): PublicStallDay => {
-    const { plan } = resolveDay(assignments, day);
+  const active = activeAssignments(assignments, roster);
+  const days = rosterDays(roster, today, weekdays, 3, 21).map((day): PublicStallDay => {
+    const { plan } = resolveDay(active, day);
     const records = new Map(attendance.filter((row) => row.day === day).map((row) => [row.vendorId, row]));
     const publicPlan: StallPlan = {};
     const placed = new Set<string>();
@@ -496,6 +569,7 @@ export async function publicStallMap(market: FarmerMarket): Promise<PublicStallM
     const away: string[] = [];
     const unplaced: string[] = [];
     for (const vendor of listed) {
+      if (!allowedOn(vendor, day)) continue;
       const record = records.get(vendor.id);
       const gone = record?.checkIn === 'absent' || (record?.vendorStatus === 'not_coming' && record.checkIn !== 'present');
       if (gone) {
@@ -508,9 +582,10 @@ export async function publicStallMap(market: FarmerMarket): Promise<PublicStallM
   });
   return {
     market: { slug: market.slug, name: market.name },
+    timezone: marketTimezone(market),
     rows: layout.rows,
     onMap: layoutOnMap(layout),
-    vendors: Object.fromEntries(listed.map(({ slug, name, products, items, cover }) => [slug, { slug, name, products, items, cover }])),
+    vendors: Object.fromEntries(listed.filter(vendor => days.some(({ day }) => allowedOn(vendor, day))).map(({ slug, name, products, items, cover }) => [slug, { slug, name, products, items, cover }])),
     days,
   };
 }

@@ -95,9 +95,9 @@ export function NameForm({ initialName }: { initialName: string }) {
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       {formError ? <FormAlert>{formError}</FormAlert> : null}
       {done ? <FormAlert tone="success">Saved.</FormAlert> : null}
-      <Field id={ids.name} label="Your name" error={error} hint="Our team sees it when they review your claims and updates.">
+      <Field id={ids.name} label="Your name" error={error}>
         <Input
-          {...fieldA11y(ids.name, error, 'hint')}
+          {...fieldA11y(ids.name, error)}
           name="name"
           value={name}
           maxLength={MAX_NAME}
@@ -110,9 +110,11 @@ export function NameForm({ initialName }: { initialName: string }) {
           }}
         />
       </Field>
-      <div>
-        <Submit pending={pending} label="Save name" pendingLabel="Saving" />
-      </div>
+      {(pending || name.trim() !== saved) && (
+        <div>
+          <Submit pending={pending} label="Save name" pendingLabel="Saving" />
+        </div>
+      )}
     </form>
   );
 }

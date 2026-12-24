@@ -33,7 +33,7 @@ export default async function AdminMarketsPage() {
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <Store aria-hidden="true" className="size-7 text-zinc-400" />
             <p className="font-medium">No market has edits or organizers yet</p>
-            <p className="max-w-md text-sm text-zinc-500 dark:text-zinc-400">Search for any market above to edit it. It shows up here once you publish.</p>
+            <p className="max-w-md text-sm text-zinc-500 dark:text-zinc-400">Search above to edit a market.</p>
           </div>
         ) : (
           <>

@@ -70,7 +70,7 @@ export default async function VendorLayout({ children }: { children: ReactNode }
       helpHref="/for-vendors"
       mobileLink={
         attention > 0
-          ? { href: attention === 1 ? actionHref(tasks[0]) : '/vendor/markets', label: `${attention} to finish`, icon: <FileText /> }
+          ? { href: attention === 1 ? actionHref(tasks[0]) : '/vendor/markets?tab=applications', label: `${attention} to finish`, icon: <FileText /> }
           : unread > 0
             ? { href: '/vendor/messages', label: `${unread} new`, icon: <Mail /> }
             : undefined
@@ -89,7 +89,7 @@ export default async function VendorLayout({ children }: { children: ReactNode }
             <Button
               type="submit"
               variant="outline"
-              className="h-11 w-full border-sky-300 bg-white hover:bg-sky-100 sm:h-9 sm:w-auto dark:border-sky-800 dark:bg-sky-950 dark:hover:bg-sky-900"
+              className="w-full border-sky-300 bg-white hover:bg-sky-100 sm:w-auto dark:border-sky-800 dark:bg-sky-950 dark:hover:bg-sky-900"
             >
               Exit preview
             </Button>

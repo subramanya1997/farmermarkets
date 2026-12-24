@@ -138,7 +138,7 @@ export function TeamManager({
 
       <section aria-labelledby="team-people" className="rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
         <h2 id="team-people" className="border-b border-zinc-200 px-4 py-3 text-sm font-semibold dark:border-zinc-800">
-          People ({members.length})
+          Team members ({members.length})
         </h2>
         <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {members.map((member) => (

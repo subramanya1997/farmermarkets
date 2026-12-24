@@ -270,6 +270,62 @@ export interface AssignmentRecord {
 /** Stall id to vendor id. */
 export type StallPlan = Record<string, string>;
 
+/** Legacy applicants follow weekdays. Exact approvals permit only the named dates,
+ * even when the vendor previously had a default stall or said they were coming. */
+export interface VendorSchedule {
+  approvedDates: readonly string[] | null;
+}
+
+export function allowedOn(vendor: VendorSchedule, day: string | null): boolean {
+  return vendor.approvedDates === null || (day !== null && vendor.approvedDates.includes(day));
+}
+
+/** Filter before resolving overrides, so an obsolete assignment cannot occupy a stall. */
+export function activeAssignments(records: AssignmentRecord[], roster: readonly (VendorSchedule & { id: string })[]): AssignmentRecord[] {
+  const byId = new Map(roster.map(v => [v.id, v]));
+  return records.filter(record => {
+    if (record.vendorId === null) return true;
+    const vendor = byId.get(record.vendorId);
+    return vendor && allowedOn(vendor, record.day);
+  });
+}
+
+/** Include special market dates even when they fall outside the listing's usual weekdays. */
+export function rosterDays(
+  roster: readonly VendorSchedule[], from: string, weekdays: readonly string[], count: number, horizon = 60, past = false,
+): string[] {
+  const dates = new Set<string>();
+  const boundary = addDays(from, past ? -horizon : horizon);
+  let legacy = roster.length === 0;
+  for (const vendor of roster) {
+    if (vendor.approvedDates === null) legacy = true;
+    else for (const day of vendor.approvedDates) {
+      if (past ? day < from && day >= boundary : day >= from && day < boundary) dates.add(day);
+    }
+  }
+  if (legacy || !dates.size) {
+    const regular = past ? marketDaysBefore(from, weekdays, count, horizon) : marketDaysFrom(from, weekdays, count, horizon);
+    for (const day of regular) dates.add(day);
+  }
+  const sorted = [...dates].sort();
+  return past ? sorted.slice(-count) : sorted.slice(0, count);
+}
+
+export type CheckedInVendor = { slug: string; name: string };
+
+/** Explicit allowlist for the public check-in feed. Neither a booking nor a self-report counts. */
+export function hereToday(
+  rows: readonly (VendorSchedule & { name: string | null; slug: string; day: string; checkIn: string | null })[],
+  today: string,
+): CheckedInVendor[] {
+  const people = new Map<string, CheckedInVendor>();
+  for (const row of rows) {
+    if (row.day !== today || row.checkIn !== 'present' || !allowedOn(row, today) || !row.name?.trim()) continue;
+    people.set(row.slug, { name: row.name.trim(), slug: row.slug });
+  }
+  return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** The repeating plan for one weekday. */
 export function defaultPlan(records: readonly AssignmentRecord[], weekday: string): StallPlan {
   const plan: StallPlan = {};

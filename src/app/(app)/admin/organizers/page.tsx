@@ -29,16 +29,9 @@ export default async function AdminOrganizersPage() {
       market: claim.market ? { slug: claim.market.slug, name: claim.market.name } : null,
     })),
   }));
-  const managing = accounts.filter((account) => account.manages.length > 0).length;
-
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="sr-only">Organizers</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          {accounts.length} {accounts.length === 1 ? 'account' : 'accounts'}, {managing} managing at least one market. Newest first.
-        </p>
-      </div>
+      <h1 className="sr-only">Organizers</h1>
       <OrganizersTable rows={rows} />
     </div>
   );

@@ -99,7 +99,7 @@ export function MarketSearch({ className, autoFocus = false }: { className?: str
           value={query}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Search by market name, city or state"
+          placeholder="Market name, city or state"
           className="h-11 bg-white pr-10 pl-9 text-base md:text-sm dark:bg-zinc-950"
         />
         {loading ? (

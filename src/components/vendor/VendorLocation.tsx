@@ -4,7 +4,7 @@ import { MapPin } from 'lucide-react';
 import { AddressPin } from '@/components/AddressPin';
 import { lookupAddress, type Pin } from '@/lib/addressPin';
 import { Field, TextInput, useFieldError } from './fields';
-import { LINK } from './bits';
+import { Button } from '@/components/ui/button';
 
 export type LocationDraft = { address: string; locality: string; coordinates?: Pin };
 export type LocationHint = { place: string; zip?: string | null; center?: Pin };
@@ -18,20 +18,20 @@ export function VendorLocation({ value, hint, onChange }: {
   const locality = [hint?.place, hint?.zip].filter(Boolean).join(' ');
   return (
     <section id="location" className="min-w-0 scroll-mt-16 space-y-3 border-y py-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-medium">
           <MapPin className="size-4" aria-hidden />Public location
           <span className="font-normal text-zinc-500">(optional)</span>
         </h2>
-        <button type="button" className={LINK + ' min-h-11 text-sm'}
+        <Button type="button" variant="outline"
           onClick={() => onChange(value ? undefined : { address: '', locality })}>
           {value ? 'Remove location' : 'Add map pin'}
-        </button>
+        </Button>
       </div>
       {value ? (
         <>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Only add a place shoppers can visit. The address and pin will be public after review.
+            Only add a place shoppers can visit. The address and pin appear on your page if you publish a public profile.
           </p>
           <Field label="Street address" path="location.address">
             {(control) => <TextInput {...control} autoComplete="off" maxLength={200} value={value.address}

@@ -52,6 +52,7 @@ import { prerenderSampleSize, sampleEvenly } from "@/lib/prerenderSample";
 import { jsonLdHtml } from "@/lib/jsonLd";
 import { runtimeRedirectFor } from "@/lib/marketRedirects";
 import { marketHasStallMap } from "@/lib/stallsLayer";
+import { HereToday } from "@/components/stalls/HereToday";
 import { MarketStallMap } from "@/components/stalls/MarketStallMap";
 
 export const revalidate = 86400;
@@ -521,6 +522,7 @@ export default async function MarketDetailPage({
                       answered, then one contact row. */}
                   <MarketFacts market={market} analyticsProperties={analyticsProperties} omitTerms={coveredTerms} hasPlanCard={Boolean(planView)} />
                   <MarketOffers offers={offers} />
+                  {market.vendor_profiles?.length ? <HereToday key={market.slug} slug={market.slug} /> : null}
                   <MarketHighlights market={market} analyticsProperties={analyticsProperties} />
                   {hasStallMap && <MarketStallMap slug={market.slug} marketName={displayName(market.name)} />}
                   <NearbyVendors vendors={nearbyVendors} marketName={displayName(market.name)} />
@@ -569,7 +571,7 @@ export default async function MarketDetailPage({
                       rel="nofollow"
                       className="underline underline-offset-2 hover:text-green-700 dark:hover:text-green-500"
                     >
-                      Apply to be listed as a vendor
+                      Apply as a vendor
                     </Link>
                     .
                   </p>

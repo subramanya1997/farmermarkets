@@ -7,6 +7,7 @@ import { marketVendorDesk } from '@/lib/vendors';
 import { tokenDay } from '@/lib/marketSales';
 import { addDays, formatMarketDay, isoDay, usToday } from '@/lib/offeringDays';
 import { MAX_DAYS_BACK, reportableDay } from '@/lib/salesRules';
+import { Button } from '@/components/ui/button';
 import { TokenDayForm } from '@/components/reports/TokenDayForm';
 import { saveTokenDayAction } from '../actions';
 
@@ -40,7 +41,7 @@ export default async function TokenDayPage({ params, searchParams }: { params: P
       </Link>
       <header className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-tight break-words">{formatMarketDay(day)} at the booth</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">{market.name}. A record for your funders: no money moves through this site.</p>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">{market.name} · Records only. No payments are processed.</p>
       </header>
 
       <form method="get" className="flex flex-wrap items-end gap-3">
@@ -53,12 +54,12 @@ export default async function TokenDayPage({ params, searchParams }: { params: P
             min={addDays(today.to, -MAX_DAYS_BACK)}
             max={today.to}
             required
-            className="h-12 rounded-md border border-zinc-300 bg-white px-3 text-base dark:border-zinc-700 dark:bg-zinc-900"
+            className="market-control border border-zinc-300 bg-white px-3 text-base dark:border-zinc-700 dark:bg-zinc-900"
           />
         </label>
-        <button type="submit" className="h-12 rounded-md border border-zinc-300 bg-white px-5 text-base font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+        <Button type="submit" variant="outline">
           Open day
-        </button>
+        </Button>
       </form>
 
       <TokenDayForm

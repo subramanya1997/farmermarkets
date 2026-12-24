@@ -8,8 +8,8 @@
  * the `current` one.
  *
  * - An organizer starts next season with one tap: it copies this season's
- *   form and categories, moves the dates on a year and opens as `upcoming`,
- *   so applications for it can come in while this season is still selling.
+ *   form and categories, moves the dates on a year and saves privately as `upcoming`,
+ *   so the organizer can review the copy before inviting vendors.
  * - "Make it the current season" is the changeover: the public vendor list
  *   becomes the vendors approved for the new season. Anyone still waiting or
  *   wait-listed moves along with it, so nobody is dropped without an answer.
@@ -24,11 +24,12 @@
  * driver has no interactive transactions.
  */
 import 'server-only';
+import { marketTimezone, marketToday } from './marketClock';
 import { revalidatePath } from 'next/cache';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
 import type { FarmerMarket } from '@/app/api/markets/data';
-import { canManageMarket, getMarketsByIds, isAdmin, revalidateMarket, type SessionUser } from './organizer';
+import { getMarketsByIds, isAdmin, revalidateMarket, type SessionUser } from './organizer';
 import { sendOrganizerEmail } from './organizerEmails';
 import { notify } from './notify';
 import {
@@ -39,9 +40,13 @@ import {
   seasonQuestionsSchema,
   waitlistOrder,
 } from './seasonRules';
-import { ensureCurrentSeason, seasonOf, seasonToday, seasonView, seasonsFor, type SeasonRow, type SeasonView } from './seasonsData';
+import { ensureCurrentSeason, seasonOf, seasonToday, seasonView, seasonsFor, waitlistRows, type SeasonRow, type SeasonView } from './seasonsData';
+import { offerSchema, publishProblem } from './seasonIntake';
+import type { PublishedForm } from './seasonOffer';
+import { readQuestions, readCategories } from './seasonRules';
 import { seasonOpenEmail, waitlistedEmail } from './seasonEmails';
-import { applicationVisibleToOrganizer } from './vendorRules';
+import { canReviewApplications } from './applicationAccess';
+import { inLiveSeason } from './seasonsSql';
 import { getChecklist, getVendorForUser, submitApplication, type VendorActionResult } from './vendors';
 
 const { user: userTable, vendors, vendorApplications, vendorDocuments, vendorDocumentSubmissions, marketSeasons } = dbSchema;
@@ -59,18 +64,19 @@ function fieldErrors(error: { issues: { path: PropertyKey[]; message: string }[]
 
 /**
  * The live season a settings form is saving to. `seasonId` is the upcoming
- * season's id, or anything else for the current one (written if the market
+ * season's id, or null for the current one (written if the market
  * has not saved one yet). A season that has ended cannot be edited.
  */
 async function editableSeason(user: SessionUser, market: FarmerMarket, seasonId: string | null | undefined): Promise<SeasonRow | null> {
   const db = getDb();
-  if (seasonId && UUID.test(seasonId)) {
+  if (seasonId !== null && seasonId !== undefined) {
+    if (!UUID.test(seasonId)) return null;
     const [row] = await db
       .select()
       .from(marketSeasons)
       .where(and(eq(marketSeasons.id, seasonId), eq(marketSeasons.marketId, market.id)))
       .limit(1);
-    if (row) return row.status === 'past' ? null : row;
+    return !row || row.status === 'past' ? null : row;
   }
   return ensureCurrentSeason(market.id, user.id);
 }
@@ -79,29 +85,70 @@ function refresh(market: FarmerMarket) {
   revalidatePath(`/dashboard/markets/${market.slug}`, 'layout');
 }
 
-export async function saveSeasonDetails(user: SessionUser, market: FarmerMarket, seasonId: string | null, input: unknown): Promise<VendorActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_MANAGER;
+const CONFLICT = { ok: false as const, error: 'The season changed in another tab. Reload and review the latest settings.' };
+
+async function writeSettings(market: FarmerMarket, row: SeasonRow, version: number | undefined,
+  changes: Partial<typeof marketSeasons.$inferInsert>, message: string): Promise<VendorActionResult> {
+  if (version !== row.formVersion) return CONFLICT;
+  const [updated] = await getDb().update(marketSeasons)
+    .set({ ...changes, formVersion: version + 1, updatedAt: new Date() })
+    .where(and(eq(marketSeasons.id, row.id), eq(marketSeasons.status, row.status), eq(marketSeasons.formVersion, version)))
+    .returning({ id: marketSeasons.id });
+  if (!updated) return CONFLICT;
+  refresh(market);
+  return { ok: true, message };
+}
+
+export async function saveOffer(user: SessionUser, market: FarmerMarket, seasonId: string | null, version: number,
+  mode: 'save' | 'publish' | 'pause' | 'resume', input: unknown): Promise<VendorActionResult> {
+  if (!(await canReviewApplications(user, market.id))) return NOT_MANAGER;
+  const row = await editableSeason(user, market, seasonId);
+  if (!row || version !== row.formVersion) return CONFLICT;
+  if (mode === 'pause' || mode === 'resume') {
+    if (!row.publishedForm) return { ok: false, error: 'Publish a form first.' };
+    return writeSettings(market, row, version, { paused: mode === 'pause' },
+      mode === 'pause' ? 'New applications paused.' : 'Registration now follows the published schedule.');
+  }
+  // Never trust a device clock, browser setting or posted time zone.
+  const result = offerSchema.safeParse({
+    ...(input && typeof input === 'object' ? input : {}),
+    timezone: marketTimezone(market) ?? '',
+  });
+  if (!result.success) return { ok: false, error: result.error.issues[0].message, fieldErrors: fieldErrors(result.error) };
+  const offer = result.data;
+  offer.dates.sort();
+  if (mode === 'save') return writeSettings(market, row, version, { offerDraft: offer }, 'Draft saved. The live application is unchanged.');
+  if (mode !== 'publish') return CONFLICT;
+  const problem = publishProblem(offer, row);
+  if (problem) return { ok: false, error: problem };
+  const publishedForm: PublishedForm = {
+    revision: (row.publishedForm?.revision ?? 0) + 1,
+    publishedAt: new Date().toISOString(), publishedBy: user.id, offer,
+    name: row.name, startsOn: row.startsOn, endsOn: row.endsOn,
+    applicationsOpenOn: row.applicationsOpenOn, applicationsCloseOn: row.applicationsCloseOn,
+    questions: readQuestions(row.questions), categories: readCategories(row.categories),
+  };
+  return writeSettings(market, row, version, { offerDraft: offer, publishedForm, legacy: false },
+    row.paused ? 'Published. Applications remain paused.' : 'Published. Registration follows your application dates.');
+}
+
+export async function saveSeasonDetails(user: SessionUser, market: FarmerMarket, seasonId: string | null, input: unknown, version?: number): Promise<VendorActionResult> {
+  if (!(await canReviewApplications(user, market.id))) return NOT_MANAGER;
   const parsed = seasonDetailsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'Some fields need a fix before you save.', fieldErrors: fieldErrors(parsed.error) };
   const season = await editableSeason(user, market, seasonId);
   if (!season) return { ok: false, error: 'That season has ended and can no longer be changed.' };
-  await getDb()
-    .update(marketSeasons)
-    .set({
-      name: parsed.data.name,
-      startsOn: parsed.data.starts_on,
-      endsOn: parsed.data.ends_on,
-      applicationsOpenOn: parsed.data.applications_open_on,
-      applicationsCloseOn: parsed.data.applications_close_on,
-      updatedAt: new Date(),
-    })
-    .where(eq(marketSeasons.id, season.id));
-  refresh(market);
-  return { ok: true, message: 'Season saved.' };
+  return writeSettings(market, season, version, {
+    name: parsed.data.name,
+    startsOn: parsed.data.starts_on,
+    endsOn: parsed.data.ends_on,
+    applicationsOpenOn: parsed.data.applications_open_on,
+    applicationsCloseOn: parsed.data.applications_close_on,
+  }, season.legacy ? 'Season saved.' : 'Season draft saved. Publish to share changes.');
 }
 
-export async function saveSeasonQuestions(user: SessionUser, market: FarmerMarket, seasonId: string | null, input: unknown): Promise<VendorActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_MANAGER;
+export async function saveSeasonQuestions(user: SessionUser, market: FarmerMarket, seasonId: string | null, input: unknown, version?: number): Promise<VendorActionResult> {
+  if (!(await canReviewApplications(user, market.id))) return NOT_MANAGER;
   const parsed = seasonQuestionsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'Some questions need a fix before you save.', fieldErrors: fieldErrors(parsed.error) };
   const season = await editableSeason(user, market, seasonId);
@@ -110,13 +157,11 @@ export async function saveSeasonQuestions(user: SessionUser, market: FarmerMarke
   const questions = parsed.data.map((question) =>
     question.type === 'single' || question.type === 'multi' ? question : { ...question, options: undefined },
   );
-  await getDb().update(marketSeasons).set({ questions, updatedAt: new Date() }).where(eq(marketSeasons.id, season.id));
-  refresh(market);
-  return { ok: true, message: 'Form saved. New applications use it right away.' };
+  return writeSettings(market, season, version, { questions }, season.legacy ? 'Questions saved.' : 'Draft saved. Publish to share changes.');
 }
 
-export async function saveSeasonCategories(user: SessionUser, market: FarmerMarket, seasonId: string | null, input: unknown): Promise<VendorActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_MANAGER;
+export async function saveSeasonCategories(user: SessionUser, market: FarmerMarket, seasonId: string | null, input: unknown, version?: number): Promise<VendorActionResult> {
+  if (!(await canReviewApplications(user, market.id))) return NOT_MANAGER;
   const parsed = seasonCategoriesSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'Check the limits: each one is a whole number from 1 to 500.', fieldErrors: fieldErrors(parsed.error) };
   if (parsed.data.limited && parsed.data.allowed.length === 0) {
@@ -124,33 +169,35 @@ export async function saveSeasonCategories(user: SessionUser, market: FarmerMark
   }
   const season = await editableSeason(user, market, seasonId);
   if (!season) return { ok: false, error: 'That season has ended and can no longer be changed.' };
-  await getDb().update(marketSeasons).set({ categories: parsed.data, updatedAt: new Date() }).where(eq(marketSeasons.id, season.id));
-  refresh(market);
-  return { ok: true, message: 'Categories saved.' };
+  return writeSettings(market, season, version, { categories: parsed.data }, season.legacy ? 'Categories saved.' : 'Draft saved. Publish to share changes.');
 }
 
 /* ------------------------------------------------------------------ *
  * Organizer: next season
  * ------------------------------------------------------------------ */
 
-/** One tap: next season, with this season's form and categories, dates moved on a year, open for applications. */
+/** One tap: next season, with this season's form and categories, dates moved on a year, awaiting publication. */
 export async function startNextSeason(user: SessionUser, market: FarmerMarket): Promise<VendorActionResult & { seasonId?: string }> {
-  if (!(await canManageMarket(user, market.id))) return NOT_MANAGER;
+  if (!(await canReviewApplications(user, market.id))) return NOT_MANAGER;
   const current = await ensureCurrentSeason(market.id, user.id);
-  const today = seasonToday();
+  const today = marketToday(market).from;
+  const source = current.publishedForm ?? current;
+  const template = current.publishedForm?.offer ?? current.offerDraft;
   const [created] = await getDb()
     .insert(marketSeasons)
     .values({
       marketId: market.id,
-      name: nextSeasonName(current.name, today),
+      name: nextSeasonName(source.name, today),
       status: 'upcoming',
-      startsOn: plusOneYear(current.startsOn),
-      endsOn: plusOneYear(current.endsOn),
-      // Open from today; the organizer can set a closing day.
+      startsOn: plusOneYear(source.startsOn),
+      endsOn: plusOneYear(source.endsOn),
+      legacy: false,
+      // Review next year's schedule, sold-out days and legal agreement afresh.
+      offerDraft: template ? { ...template, agreement: '', dates: [], types: template.types.map(type => ({ ...type, soldOut: [] })) } : null,
       applicationsOpenOn: null,
       applicationsCloseOn: null,
-      questions: current.questions,
-      categories: current.categories,
+      questions: source.questions ?? readQuestions(null).filter(q => !['starter-products', 'starter-space'].includes(q.id)),
+      categories: source.categories,
       createdBy: user.id,
     })
     // The partial unique index allows one upcoming season per market.
@@ -158,7 +205,7 @@ export async function startNextSeason(user: SessionUser, market: FarmerMarket): 
     .returning();
   if (!created) return { ok: false, error: 'Next season is already set up. Reload the page to see it.' };
   refresh(market);
-  return { ok: true, seasonId: created.id, message: `${created.name} is set up with the same form and categories. Vendors can apply to it now.` };
+  return { ok: true, seasonId: created.id, message: `${created.name} is a private draft. Review dates and publish when ready.` };
 }
 
 /** Vendors approved this season who have not applied to the upcoming one. */
@@ -185,7 +232,7 @@ export async function returningVendorCount(current: SeasonView, upcoming: Season
 
 /** One tap, once per season: tell this season's vendors that next season is open. */
 export async function inviteReturningVendors(user: SessionUser, market: FarmerMarket): Promise<VendorActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_MANAGER;
+  if (!(await canReviewApplications(user, market.id))) return NOT_MANAGER;
   const seasons = await seasonsFor(market.id);
   const { current, upcoming } = seasons;
   if (!current.id || !upcoming?.id) return { ok: false, error: 'Start next season first.' };
@@ -200,7 +247,7 @@ export async function inviteReturningVendors(user: SessionUser, market: FarmerMa
     .returning({ id: marketSeasons.id });
   if (!claimed) return { ok: false, error: 'Your vendors were already invited back for this season.' };
   const people = await returningVendors(current.id, upcoming.id);
-  const content = seasonOpenEmail({ marketName: market.name, marketSlug: market.slug, seasonName: upcoming.name, closesOn: upcoming.applicationsCloseOn });
+  const content = seasonOpenEmail({ marketName: market.name, marketSlug: market.slug, seasonName: upcoming.name, seasonId: upcoming.id, closesOn: upcoming.applicationsCloseOn });
   let sent = 0;
   for (let index = 0; index < people.length; index += 10) {
     const results = await Promise.all(people.slice(index, index + 10).map((person) => sendOrganizerEmail(person.email, content)));
@@ -208,7 +255,7 @@ export async function inviteReturningVendors(user: SessionUser, market: FarmerMa
   }
   refresh(market);
   if (people.length === 0) return { ok: true, message: 'Everyone from this season has already applied again.' };
-  return { ok: true, message: `Emailed ${sent} ${sent === 1 ? 'vendor' : 'vendors'}. They can apply again with one tap.` };
+  return { ok: true, message: `Emailed ${sent} ${sent === 1 ? 'vendor' : 'vendors'}. They have a link to this season’s application.` };
 }
 
 export interface ChangeoverPreview {
@@ -234,7 +281,7 @@ export async function changeoverPreview(current: SeasonView, upcoming: SeasonVie
   return {
     joining: nextApproved.size,
     leaving: now.filter((row) => row.status === 'approved' && !nextApproved.has(row.vendorId)).length,
-    carried: now.filter((row) => (row.status === 'pending' || row.status === 'waitlisted') && !inNext.has(row.vendorId)).length,
+    carried: now.filter((row) => (row.status === 'pending' || row.status === 'waitlisted') && (Boolean(upcoming.offer || upcoming.privateDraft) || !inNext.has(row.vendorId))).length,
   };
 }
 
@@ -245,14 +292,15 @@ export async function changeoverPreview(current: SeasonView, upcoming: SeasonVie
  * place in line. One batch, which neon-http runs as a single transaction.
  */
 export async function makeSeasonCurrent(user: SessionUser, market: FarmerMarket, seasonId: string): Promise<VendorActionResult> {
-  if (!(await canManageMarket(user, market.id))) return NOT_MANAGER;
+  if (!(await canReviewApplications(user, market.id))) return NOT_MANAGER;
   const seasons = await seasonsFor(market.id);
   const upcoming = seasons.upcoming;
   if (!upcoming?.id || upcoming.id !== seasonId) return { ok: false, error: 'That season is already the current one. Reload the page.' };
   const db = getDb();
   const now = new Date();
+  if (upcoming.privateDraft) return { ok: false, error: 'Publish the new application before changing seasons.' };
   const oldId = seasons.current.id;
-  const endOld = db.update(marketSeasons).set({ status: 'past', updatedAt: now }).where(and(eq(marketSeasons.marketId, market.id), eq(marketSeasons.status, 'current')));
+  const endOld = db.update(marketSeasons).set({ status: 'past', updatedAt: now }).where(and(eq(marketSeasons.marketId, market.id), eq(marketSeasons.status, 'current'), oldId ? eq(marketSeasons.id, oldId) : undefined));
   const startNew = db.update(marketSeasons).set({ status: 'current', updatedAt: now }).where(and(eq(marketSeasons.id, upcoming.id), eq(marketSeasons.status, 'upcoming')));
   // Rows without a season were in the old (default) season too.
   const inOld = oldId
@@ -265,6 +313,8 @@ export async function makeSeasonCurrent(user: SessionUser, market: FarmerMarket,
     .where(
       and(
         undecided,
+        // Never transfer signatures or bypass the new season's application.
+        upcoming.offer ? sql`false` : isNull(vendorApplications.submission),
         sql`not exists (select 1 from ${vendorApplications} as other where other.vendor_id = ${vendorApplications.vendorId} and other.market_id = ${vendorApplications.marketId} and other.season_id = ${upcoming.id})`,
       ),
     );
@@ -278,41 +328,29 @@ export async function makeSeasonCurrent(user: SessionUser, market: FarmerMarket,
   refresh(market);
   await revalidateMarket(market.slug);
   revalidatePath('/vendors', 'layout');
-  return { ok: true, message: `${upcoming.name} is now the current season. Your market page shows its approved vendors.` };
+  return { ok: true, message: `${upcoming.name} is now the current season. Your market page shows approved vendors with public profiles.` };
 }
 
 /* ------------------------------------------------------------------ *
  * Organizer: the wait-list
  * ------------------------------------------------------------------ */
 
-async function loadForDecision(user: SessionUser, applicationId: string, expectedMarketId?: string) {
-  if (!UUID.test(applicationId)) return null;
+async function loadForDecision(user: SessionUser, applicationId: string, marketId: string) {
+  if (!UUID.test(applicationId) || !(await canReviewApplications(user, marketId))) return null;
   const [row] = await getDb()
     .select({ application: vendorApplications, vendor: vendors, email: userTable.email })
     .from(vendorApplications)
     .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
     .innerJoin(userTable, eq(userTable.id, vendors.userId))
-    .where(eq(vendorApplications.id, applicationId))
+    .where(and(eq(vendorApplications.id, applicationId), eq(vendorApplications.marketId, marketId), inLiveSeason()))
     .limit(1);
-  if (!row || (expectedMarketId && row.application.marketId !== expectedMarketId)) return null;
-  if (!(await canManageMarket(user, row.application.marketId))) return null;
-  const live = { hasLiveProfile: row.vendor.profile !== null, suspended: row.vendor.suspendedAt !== null };
-  if (!isAdmin(user) && !applicationVisibleToOrganizer(live, row.application.status)) return null;
+  if (!row || row.vendor.suspendedAt || (!row.vendor.profile && !row.application.business)) return null;
   return row;
 }
 
 /** Everyone on a season's wait-list, in line order. */
 async function waitlistOf(seasonId: string) {
-  const rows = await getDb()
-    .select({
-      id: vendorApplications.id,
-      waitlistPosition: vendorApplications.waitlistPosition,
-      decidedAt: vendorApplications.decidedAt,
-      createdAt: vendorApplications.createdAt,
-    })
-    .from(vendorApplications)
-    .where(and(eq(vendorApplications.seasonId, seasonId), eq(vendorApplications.status, 'waitlisted')));
-  return waitlistOrder(rows);
+  return waitlistOrder(await waitlistRows([seasonId]));
 }
 
 /**
@@ -349,7 +387,7 @@ export async function waitlistApplication(
       updatedAt: now,
     })
     // Only while it is still waiting, so two people deciding at once cannot both win.
-    .where(and(eq(vendorApplications.id, applicationId), eq(vendorApplications.status, 'pending')))
+    .where(and(eq(vendorApplications.id, applicationId), eq(vendorApplications.marketId, market.id), eq(vendorApplications.status, 'pending'), inLiveSeason()))
     .returning({ id: vendorApplications.id });
   if (!decided) return { ok: false, error: 'This application was already decided.' };
   const place = line.length + 1;
@@ -359,7 +397,7 @@ export async function waitlistApplication(
     kind: 'application_decided',
     title: `${market.name} put you on its wait-list at number ${place}`,
     body: note || null,
-    href: `/vendor/markets/apply?market=${market.slug}`,
+    href: `/vendor/markets/apply?market=${market.slug}&season=${seasonId}`,
     marketId: market.id,
   });
   revalidatePath('/dashboard', 'layout');
@@ -374,7 +412,8 @@ export async function waitlistApplicationAsAdmin(user: SessionUser, applicationI
     .from(vendorApplications)
     .where(eq(vendorApplications.id, applicationId))
     .limit(1);
-  const [market] = row ? await getMarketsByIds([row.marketId]) : [];
+  if (!row || !(await canReviewApplications(user, row.marketId))) return { ok: false, error: 'Unknown application.' };
+  const [market] = await getMarketsByIds([row.marketId]);
   if (!market) return { ok: false, error: 'We could not find the market for this application.' };
   return waitlistApplication(user, market, applicationId, note);
 }
@@ -383,7 +422,8 @@ export async function waitlistApplicationAsAdmin(user: SessionUser, applicationI
 export async function moveOnWaitlist(user: SessionUser, market: FarmerMarket, applicationId: string, direction: 'up' | 'down'): Promise<VendorActionResult> {
   const row = await loadForDecision(user, applicationId, market.id);
   if (!row || row.application.status !== 'waitlisted' || !row.application.seasonId) return { ok: false, error: 'This vendor is no longer on the wait-list. Reload the page.' };
-  const line = await waitlistOf(row.application.seasonId);
+  const seasonId = row.application.seasonId;
+  const line = await waitlistOf(seasonId);
   const from = line.findIndex((entry) => entry.id === applicationId);
   const to = direction === 'up' ? from - 1 : from + 1;
   if (from < 0 || to < 0 || to >= line.length) return { ok: true };
@@ -395,7 +435,10 @@ export async function moveOnWaitlist(user: SessionUser, market: FarmerMarket, ap
     db
       .update(vendorApplications)
       .set({ waitlistPosition: index + 1 })
-      .where(and(eq(vendorApplications.id, id), eq(vendorApplications.status, 'waitlisted'))),
+      .where(and(
+        eq(vendorApplications.id, id), eq(vendorApplications.marketId, market.id),
+        eq(vendorApplications.seasonId, seasonId), eq(vendorApplications.status, 'waitlisted'), inLiveSeason(),
+      )),
   );
   await db.batch(updates as [(typeof updates)[number], ...(typeof updates)[number][]]);
   revalidatePath(`/dashboard/markets/${market.slug}/vendors`, 'layout');
@@ -430,6 +473,7 @@ export async function applyAgain(user: SessionUser, market: FarmerMarket, season
   if (rows.some((row) => (row.seasonId ?? seasons.current.id) === target.id)) {
     return { ok: false, error: 'You already applied for this season. Reload the page to see it.' };
   }
+  if (target.offer) return { ok: false, needsForm: true, error: 'Confirm the new season’s dates and agreement.' };
   const source = rows.find((row) => row.status === 'approved') ?? rows[0];
   if (!source) return { ok: false, needsForm: true, error: 'Fill in the application to apply.' };
   const result = await submitApplication(user, market, {

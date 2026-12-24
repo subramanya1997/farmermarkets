@@ -14,18 +14,18 @@
  * rows by id AND owner (or managed market), never by id alone.
  */
 import 'server-only';
-import { and, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { head } from '@vercel/blob';
 import { dbSchema, getDb } from '@/db';
 import type { FarmerMarket } from '@/app/api/markets/data';
-import { canManageMarket, isAdmin, managersFor, type SessionUser } from './organizer';
+import { canReviewApplications, organizerIntake } from './applicationAccess';
+import { managersFor, type SessionUser } from './organizer';
 import { adminEmails, sendOrganizerEmail } from './organizerEmails';
 import { absoluteUrl } from './site';
 import {
   attachApplicationDocument,
   checklistsFor,
   deskVendor,
-  documentForDownload,
   documentPathPrefix,
   documentsEnabled,
   documentsToken,
@@ -40,7 +40,6 @@ import {
   type VendorActionResult,
   type VendorRow,
 } from './vendors';
-import { applicationVisibleToOrganizer } from './vendorRules';
 import { inLiveSeason } from './seasonsSql';
 import {
   DOCUMENT_CONTENT_TYPES,
@@ -113,10 +112,6 @@ export interface PaperworkLine {
   } | null;
 }
 
-function productsOf(vendor: VendorRow): string[] {
-  return vendorProducts(vendor);
-}
-
 /** The lines for each application, keyed by application id: only active rules that apply to what the vendor sells. */
 async function paperworkLines(
   rows: readonly { application: ApplicationRow; vendor: VendorRow }[],
@@ -140,7 +135,7 @@ async function paperworkLines(
   const asked = new Map(requests.map((row) => [key(row.applicationId, row.requirementKey), row.askedAt]));
   for (const { application, vendor } of rows) {
     const checklist = checklists.get(application.marketId);
-    const items = checklist ? checklistForProducts(checklist, productsOf(vendor)).items.filter((item) => !item.archived) : [];
+    const items = checklist ? checklistForProducts(checklist, application.business?.products ?? vendorProducts(vendor)).items.filter((item) => !item.archived) : [];
     result.set(
       application.id,
       items.map((item) => {
@@ -201,26 +196,24 @@ export interface ComplianceBoard {
   counts: Record<ComplianceBucket, number>;
 }
 
-async function buildBoard(market: FarmerMarket, options: { includeHeld: boolean; today?: string }): Promise<ComplianceBoard> {
-  const today = options.today ?? todayUtc();
+async function buildBoard(market: FarmerMarket, today = todayUtc()): Promise<ComplianceBoard> {
   const db = getDb();
-  const [checklist, all] = await Promise.all([
+  const [checklist, rows] = await Promise.all([
     getChecklist(market.id),
     db
       .select({ application: vendorApplications, vendor: vendors })
       .from(vendorApplications)
       .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
-      .where(and(eq(vendorApplications.marketId, market.id), inArray(vendorApplications.status, ['pending', 'approved']), inLiveSeason())),
+      .where(and(
+        eq(vendorApplications.marketId, market.id), inArray(vendorApplications.status, ['pending', 'approved']), inLiveSeason(),
+        isNull(vendors.suspendedAt),
+        or(isNotNull(vendorApplications.business), isNotNull(vendors.profile)),
+      )),
   ]);
-  const rows = all.filter(
-    (row) =>
-      options.includeHeld ||
-      applicationVisibleToOrganizer({ hasLiveProfile: row.vendor.profile !== null, suspended: row.vendor.suspendedAt !== null }, row.application.status),
-  );
   const lines = await paperworkLines(rows, new Map([[market.id, checklist]]), today);
   const now = Date.now();
   const boardVendors = rows.map(({ application, vendor }): BoardVendor => {
-    const profile = (vendor.profile ? readVendorProfile(vendor.profile) : null) ?? readVendorDraft(vendor.proposed);
+    const profile = application.business ?? readVendorProfile(vendor.profile) ?? readVendorDraft(null);
     const mine = lines.get(application.id) ?? [];
     return {
       applicationId: application.id,
@@ -252,8 +245,8 @@ async function buildBoard(market: FarmerMarket, options: { includeHeld: boolean;
 
 /** Every vendor at the market by paperwork status. Null when the account does not manage it. */
 export async function complianceBoard(user: SessionUser, market: FarmerMarket): Promise<ComplianceBoard | null> {
-  if (!(await canManageMarket(user, market.id))) return null;
-  return buildBoard(market, { includeHeld: isAdmin(user) });
+  if (!(await canReviewApplications(user, market.id))) return null;
+  return buildBoard(market);
 }
 
 const REASONS: Partial<Record<RequirementState, string>> = {
@@ -276,18 +269,17 @@ function reasonFor(line: PaperworkLine, today: string): string {
  */
 export async function askForDocuments(user: SessionUser, market: FarmerMarket, applicationId: string): Promise<VendorActionResult> {
   if (!UUID.test(applicationId)) return { ok: false, error: 'Unknown vendor.' };
-  if (!(await canManageMarket(user, market.id))) return { ok: false, error: 'You do not manage this market.' };
+  if (!(await canReviewApplications(user, market.id))) return { ok: false, error: 'You do not manage this market.' };
   const db = getDb();
   const [row] = await db
     .select({ application: vendorApplications, vendor: vendors, email: userTable.email })
     .from(vendorApplications)
     .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
     .innerJoin(userTable, eq(userTable.id, vendors.userId))
-    .where(and(eq(vendorApplications.id, applicationId), eq(vendorApplications.marketId, market.id)))
+    .where(and(eq(vendorApplications.id, applicationId), eq(vendorApplications.marketId, market.id), inLiveSeason()))
     .limit(1);
   if (!row || (row.application.status !== 'pending' && row.application.status !== 'approved')) return { ok: false, error: 'Unknown vendor.' };
-  const live = { hasLiveProfile: row.vendor.profile !== null, suspended: row.vendor.suspendedAt !== null };
-  if (!isAdmin(user) && !applicationVisibleToOrganizer(live, row.application.status)) return { ok: false, error: 'Unknown vendor.' };
+  if (row.vendor.suspendedAt || (!row.vendor.profile && !row.application.business)) return { ok: false, error: 'Unknown vendor.' };
   const today = todayUtc();
   const lines = (await paperworkLines([row], new Map([[market.id, await getChecklist(market.id)]]), today)).get(applicationId) ?? [];
   const owed = lines.filter((line) => needsVendor(line.state));
@@ -319,7 +311,7 @@ export async function askForDocuments(user: SessionUser, market: FarmerMarket, a
 
 /** Save the market's rules, keeping its application settings as they are. */
 export async function saveRules(user: SessionUser, market: FarmerMarket, items: unknown): Promise<VendorActionResult> {
-  if (!(await canManageMarket(user, market.id))) return { ok: false, error: 'You do not manage this market.' };
+  if (!(await canReviewApplications(user, market.id))) return { ok: false, error: 'You do not manage this market.' };
   const current = await getChecklist(market.id);
   const result = await saveChecklist(user, market, { items, settings: { accepting: current.settings.accepting, intro: current.settings.intro ?? '' } });
   return result.ok ? { ok: true, message: 'Rules saved.' } : result;
@@ -329,7 +321,7 @@ export async function saveRules(user: SessionUser, market: FarmerMarket, items: 
 export async function setPresetRule(user: SessionUser, market: FarmerMarket, presetId: string, on: boolean): Promise<VendorActionResult> {
   const preset = RULE_PRESETS.find((entry) => entry.id === presetId);
   if (!preset) return { ok: false, error: 'Unknown rule.' };
-  if (!(await canManageMarket(user, market.id))) return { ok: false, error: 'You do not manage this market.' };
+  if (!(await canReviewApplications(user, market.id))) return { ok: false, error: 'You do not manage this market.' };
   const current = await getChecklist(market.id);
   const active = current.items.filter((item) => !item.archived);
   const has = active.some((item) => item.id === presetId);
@@ -397,7 +389,7 @@ async function openApplications(vendor: VendorRow) {
 /** What every market the vendor is at (or applied to) still needs from them. Creates nothing. */
 export async function vendorNeeds(user: SessionUser): Promise<VendorNeeds> {
   const vendor = await deskVendor(user);
-  if (!vendor) return { markets: [], total: 0 };
+  if (!vendor || vendor.userId !== user.id) return { markets: [], total: 0 };
   const today = todayUtc();
   const db = getDb();
   const [{ rows, markets, checklists }, documents, history] = await Promise.all([
@@ -624,21 +616,21 @@ export async function documentHistory(vendorId: string): Promise<Map<string, Doc
   return result;
 }
 
-/** An earlier copy of a document, for anyone who may open the document itself; null means 404. */
+/** Sharing a current document with a market does not share every older upload in the locker. */
 export async function versionForDownload(
   user: SessionUser,
   documentId: string,
   versionId: string,
 ): Promise<{ pathname: string; contentType: string; label: string } | null> {
-  if (!UUID.test(versionId)) return null;
-  const document = await documentForDownload(user, documentId);
-  if (!document) return null;
+  if (!user.emailVerified || !UUID.test(documentId) || !UUID.test(versionId)) return null;
   const [version] = await getDb()
-    .select()
+    .select({ pathname: vendorDocumentVersions.pathname, contentType: vendorDocumentVersions.contentType, label: vendorDocuments.label })
     .from(vendorDocumentVersions)
-    .where(and(eq(vendorDocumentVersions.id, versionId), eq(vendorDocumentVersions.documentId, documentId)))
+    .innerJoin(vendorDocuments, eq(vendorDocuments.id, vendorDocumentVersions.documentId))
+    .innerJoin(vendors, eq(vendors.id, vendorDocuments.vendorId))
+    .where(and(eq(vendorDocumentVersions.id, versionId), eq(vendorDocuments.id, documentId), eq(vendors.userId, user.id)))
     .limit(1);
-  return version ? { pathname: version.pathname, contentType: version.contentType, label: `${document.label} earlier copy` } : null;
+  return version ? { ...version, label: `${version.label} earlier copy` } : null;
 }
 
 /* ------------------------------------------------------------------ *
@@ -761,8 +753,11 @@ async function sendDigests(today: string, run: ReminderRun) {
     const market = markets.get(marketId);
     // A merged market's applications are read under the id they were stored with, as the desk does.
     if (!market || market.id !== marketId) continue;
-    const managers = await managersFor(market.id);
-    const digest = digestFor(market, await buildBoard(market, { includeHeld: managers.length === 0, today }), today);
+    const team = await managersFor(market.id);
+    const managers = team.filter(member => member.role === 'owner' || member.role === 'manager');
+    // Do not redirect a claimed market's paperwork to admins if the last reviewer left.
+    if (!managers.length && (team.length || await organizerIntake(market.id))) continue;
+    const digest = digestFor(market, await buildBoard(market, today), today);
     if (!digest) continue;
     if (managers.length === 0) {
       forAdmins.push(digest);

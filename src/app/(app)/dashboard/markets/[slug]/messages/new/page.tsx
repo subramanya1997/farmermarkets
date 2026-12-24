@@ -35,7 +35,7 @@ export default async function NewMessagePage({
     <div className="mx-auto flex max-w-2xl min-w-0 flex-col gap-4">
       <header className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-tight break-words">{starter ? starter.label : 'New message'}</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">To vendors at {market.name}</p>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">{market.name}</p>
       </header>
       <MessageComposer
         key={starter?.id ?? 'custom'}

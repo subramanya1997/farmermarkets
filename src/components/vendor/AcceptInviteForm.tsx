@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, LoaderCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PRIMARY_COLOR } from './bits';
 import { BusinessFields, startFieldIssues, useBusinessFields } from './BusinessFields';
 import type { VendorProfile } from '@/lib/vendorProfile';
 import { FieldErrorsContext } from './fields';
@@ -50,7 +51,12 @@ export function AcceptInviteForm({
     }
     startTransition(async () => {
       try {
-        const result = await acceptRosterInviteAction(token, { name: name.trim(), products, location: business.location, claim: business.claim });
+        const result = await acceptRosterInviteAction(token, {
+          name: name.trim(),
+          products,
+          location: business.location,
+          claim: business.claim,
+        });
         if (!result.ok) {
           setError(result.fieldErrors?.[0]?.message ?? result.error);
           return;
@@ -95,15 +101,13 @@ export function AcceptInviteForm({
         type="button"
         onClick={accept}
         disabled={pending}
-        className="h-12 w-full bg-green-700 text-white hover:bg-green-800 dark:bg-green-600 dark:hover:bg-green-700"
+        className={`${PRIMARY_COLOR} w-full`}
       >
         {pending ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
         Accept invitation
       </Button>
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        {existingName !== null
-          ? 'The market confirms you, then you show on its page.'
-          : 'We review your free business page before the market confirms you.'}
+        The market organizer reviews your application. If the market needs more details, you’ll complete its form next.
       </p>
     </div>
   );

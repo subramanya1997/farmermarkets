@@ -29,7 +29,7 @@
  *   already sends them.
  */
 import 'server-only';
-import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
 import { adminEmails } from './organizerEmails';
 import type { MarketRole } from './marketRoles';
@@ -38,6 +38,7 @@ const { notifications, marketManagers, user: userTable } = dbSchema;
 
 /** Kinds in use today. Any short lowercase code works; add yours here so the list stays readable. */
 export type NotificationKind =
+  | 'market_opening'
   | 'application_new'
   | 'application_decided'
   | 'profile_decided'
@@ -167,4 +168,52 @@ export async function markNotificationsRead(userId: string, ids?: readonly strin
     .update(notifications)
     .set({ readAt: new Date() })
     .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), ...(wanted ? [inArray(notifications.id, wanted)] : [])));
+}
+
+export interface OpeningNotice {
+  userId: string;
+  revision: string;
+  marketId: string;
+  seasonId: string | null;
+  current: boolean;
+  deliveryKey: string;
+  title: string;
+  body: string;
+  href: string;
+}
+
+/**
+ * Insert once even if cron retries after the recipient has read the alert.
+ * Check the subscription revision and vendor activity in the insert itself:
+ * someone may have opted out, moved or applied during the discovery scan.
+ * Unlike notify(), let failures reach the scheduler for a safe retry.
+ */
+export async function notifyMarketOpenings(notices: OpeningNotice[]): Promise<number> {
+  const { vendorMarketAlerts, vendorApplications, seasonApplicationDrafts, vendors } = dbSchema;
+  let delivered = 0;
+  for (let i = 0; i < notices.length; i += MAX_RECIPIENTS) {
+    const rows = notices.slice(i, i + MAX_RECIPIENTS).map(n => sql`(
+      ${n.userId}, ${n.revision}::uuid, ${n.marketId}, ${n.seasonId}::uuid, ${n.current}::boolean,
+      ${n.deliveryKey}, ${clean(n.title, 140)}, ${clean(n.body, 240)}, ${safeHref(n.href)}
+    )`);
+    const result = await getDb().execute(sql`
+      insert into ${notifications} (user_id, kind, market_id, delivery_key, title, body, href)
+      select n.account, 'market_opening', n.market, n.delivery, n.title, n.body, n.href
+      from (values ${sql.join(rows, sql`, `)}) as n(account, revision, market, season, is_current, delivery, title, body, href)
+      join ${vendorMarketAlerts} as pref on pref.user_id = n.account and pref.revision = n.revision
+      join ${userTable} as u on u.id = n.account and u.email_verified
+      left join ${vendors} as v on v.user_id = n.account
+      where v.suspended_at is null
+        and not exists (
+          select 1 from ${vendorApplications} a where a.vendor_id = v.id and a.market_id = n.market
+            and (a.season_id = n.season or (n.is_current and a.season_id is null))
+        )
+        and not exists (
+          select 1 from ${seasonApplicationDrafts} d where d.vendor_id = v.id and d.season_id = n.season
+        )
+      on conflict do nothing returning id
+    `);
+    delivered += result.rows.length;
+  }
+  return delivered;
 }

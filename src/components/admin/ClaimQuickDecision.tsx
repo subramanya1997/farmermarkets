@@ -68,28 +68,26 @@ export function ClaimQuickDecision({ id, marketName }: { id: string; marketName:
           disabled={isPending}
           aria-invalid={Boolean(error && !note.trim()) || undefined}
           aria-describedby={error ? errorId : undefined}
-          className="h-11 sm:h-9"
         />
         {error ? (
           <p id={errorId} role="alert" className="text-xs text-red-700 dark:text-red-400">
             {error}
           </p>
         ) : null}
-        <div className="flex gap-2">
-          <Button type="button" size="sm" variant="destructive" onClick={() => decide(false)} disabled={isPending} className="h-11 flex-1 sm:h-8">
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="destructive" onClick={() => decide(false)} disabled={isPending} className="grow">
             {isPending && choice === 'reject' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <X aria-hidden="true" />}
             Reject
           </Button>
           <Button
             type="button"
-            size="sm"
             variant="ghost"
             onClick={() => {
               setRejecting(false);
               setError(null);
             }}
             disabled={isPending}
-            className="h-11 flex-1 sm:h-8"
+            className="grow"
           >
             Cancel
           </Button>
@@ -100,26 +98,24 @@ export function ClaimQuickDecision({ id, marketName }: { id: string; marketName:
 
   return (
     <div className="flex flex-col gap-1 md:items-end">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button
           type="button"
-          size="sm"
           onClick={() => decide(true)}
           disabled={isPending}
           aria-label={`Approve claim for ${marketName}`}
-          className="h-11 flex-1 bg-green-700 text-white hover:bg-green-800 sm:h-8 md:flex-none dark:bg-green-700 dark:hover:bg-green-600"
+          className="grow bg-green-700 text-white hover:bg-green-800 md:flex-none dark:bg-green-700 dark:hover:bg-green-600"
         >
           {isPending && choice === 'approve' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
           Approve
         </Button>
         <Button
           type="button"
-          size="sm"
           variant="outline"
           onClick={() => setRejecting(true)}
           disabled={isPending}
           aria-label={`Reject claim for ${marketName}`}
-          className="h-11 flex-1 text-red-700 hover:text-red-800 sm:h-8 md:flex-none dark:text-red-400"
+          className="grow text-red-700 hover:text-red-800 md:flex-none dark:text-red-400"
         >
           <X aria-hidden="true" />
           Reject

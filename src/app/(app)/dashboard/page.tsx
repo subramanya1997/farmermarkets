@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowUpRight, CalendarDays, CheckCircle2, ChevronRight, Clock, Images, Mail, MapPin, MessageSquareWarning, Pencil, ShieldCheck, Users, LayoutGrid, ClipboardCheck } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, CheckCircle2, ChevronRight, Clock, Images, MapPin, MessageSquareWarning, Pencil, ShieldCheck } from 'lucide-react';
 import {
   VISITS_WINDOW_DAYS,
   claimsForUser,
@@ -17,10 +17,11 @@ import { marketScheduleLabels } from '@/lib/seo';
 import { getShopperUpdates } from '@/lib/marketUpdatesLayer';
 import { MAX_OPEN_UPDATES, MAX_UPDATE_LENGTH } from '@/lib/marketUpdateRules';
 import { marketDaysFor } from './_lib/marketDays';
-import type { DayTotals } from '@/lib/dashboardDay';
-import { usToday } from '@/lib/offeringDays';
+import { nextListedDay, type DayTotals } from '@/lib/dashboardDay';
+import { marketToday, marketTimezone } from '@/lib/marketClock';
 import { QuickUpdate } from '@/components/organizer/updates/UpdatesManager';
 import { MarketList } from '@/components/organizer/dashboard/MarketList';
+import { VendorWork } from '@/components/organizer/dashboard/VendorWork';
 import { MarketDay } from '@/components/organizer/dashboard/MarketDay';
 import { SECTION_LABELS, mergeListingEdits } from '@/lib/listingEdits';
 import { getVendorForUser } from '@/lib/vendors';
@@ -35,8 +36,8 @@ import { cachedOrganizerOverview, type OrganizerHomeMarket } from './_lib/overvi
 import { openInvitesFor } from '@/lib/teams';
 import { marketSettingsMap } from '@/lib/marketSettings';
 import { setupChecklists, type SetupChecklist as SetupState } from '@/lib/setupChecklist';
-import { absoluteUrl } from '@/lib/site';
-import { ROLE_LABELS, ROLE_SUMMARIES } from '@/lib/marketRoles';
+import { homeAction } from '@/components/organizer/dashboard/homeAction';
+import { ROLE_LABELS } from '@/lib/marketRoles';
 import { RolePill } from '@/components/organizer/team/RolePill';
 import { SetupChecklist } from '@/components/organizer/dashboard/SetupChecklist';
 
@@ -50,11 +51,11 @@ export const metadata: Metadata = {
 const PRIMARY = 'bg-green-700 text-white hover:bg-green-800 dark:bg-green-600 dark:hover:bg-green-700';
 const LINK = 'font-medium text-green-700 underline-offset-2 hover:underline dark:text-green-400';
 
-const dateFormat = new Intl.DateTimeFormat('en-US', {
+const dateFormat = (timeZone = 'UTC') => new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
   year: 'numeric',
-  timeZone: 'America/New_York',
+  timeZone,
 });
 
 function place(market: { city?: string; state?: string } | undefined): string {
@@ -64,11 +65,12 @@ function place(market: { city?: string; state?: string } | undefined): string {
 export default async function DashboardPage() {
   const user = await requireOrganizer('/dashboard');
   const preview = await organizerPreviewMarket(user);
-  const [summaries, allClaims, teamInvites] = await Promise.all([
+  const [summaries, allClaims, invites] = await Promise.all([
     cachedOrganizerOverview(user),
     preview ? [] : claimsForUser(user.id),
     preview ? [] : openInvitesFor(user),
   ]);
+  const teamInvites = invites.filter(({ market }) => !summaries.some(s => s.market.id === market.id && s.role));
   const offerPreview = isAdmin(user) && !preview;
 
   // Someone who only sells at markets signed in from the header: their work
@@ -100,10 +102,8 @@ export default async function DashboardPage() {
   ]);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <h1 className={cn('text-2xl font-semibold tracking-tight', summaries.length === 1 && 'sr-only')}>
-        {hasMarkets ? 'Your markets' : teamInvites.length ? 'Join a market' : 'Claim your market'}
-      </h1>
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      <h1 className="sr-only">{hasMarkets ? 'Organizer overview' : teamInvites.length ? 'Join a market' : 'Claim your market'}</h1>
       {hasMarkets ? (
         <MarketList
           markets={orderedMarkets.map((summary) => ({
@@ -132,10 +132,10 @@ export default async function DashboardPage() {
                 <div className="min-w-0">
                   <p className="font-medium">{invite.market.name}</p>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Join as {ROLE_LABELS[invite.role].toLowerCase()}. {ROLE_SUMMARIES[invite.role]}
+                    {ROLE_LABELS[invite.role]}
                   </p>
                 </div>
-                <Link href={`/dashboard/join/${invite.id}`} className={cn(buttonVariants(), PRIMARY, 'h-11 shrink-0 sm:h-9')}>
+                <Link href={`/dashboard/join/${invite.id}`} className={cn(buttonVariants(), PRIMARY)}>
                   See invitation
                 </Link>
               </li>
@@ -164,7 +164,7 @@ export default async function DashboardPage() {
                         )}
                       </p>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        {[where, `Sent ${dateFormat.format(claim.createdAt)}`].filter(Boolean).join(' · ')}
+                        {[where, `Sent ${dateFormat(market && marketTimezone(market)).format(claim.createdAt)}`].filter(Boolean).join(' · ')}
                       </p>
                     </div>
                     <StatusBadge status={claim.status === 'pending' ? 'pending' : 'rejected'} />
@@ -203,7 +203,7 @@ export default async function DashboardPage() {
         <Panel title="Preview as an organizer">
           <div className="space-y-3 px-4 py-3">
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Only admins see this. Pick any market to see this dashboard the way its organizer would after their claim is approved.
+              Choose a market to preview its organizer dashboard.
             </p>
             <ClaimSearch purpose="preview" />
           </div>
@@ -213,7 +213,7 @@ export default async function DashboardPage() {
   );
 }
 
-const ACTION = cn(buttonVariants({ variant: 'outline' }), 'h-11 px-3');
+const ACTION = buttonVariants({ variant: 'outline' });
 const TEXT_ACTION = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-green-700 hover:underline dark:text-green-400';
 
 async function MarketRow({ summary, setup, direct, days }: {
@@ -222,7 +222,7 @@ async function MarketRow({ summary, setup, direct, days }: {
   direct: boolean;
   days?: Record<string, DayTotals>;
 }) {
-  const { recentVisits, pending, lastApprovedAt, lastRejected, photos, awaitingClaim, role, firstApplication, vendorsWaiting } = summary;
+  const { recentVisits, pending, lastApprovedAt, lastRejected, photos, awaitingClaim, role, reviewQueue, vendorsWaiting } = summary;
   const helper = role === 'helper';
   const manage = !awaitingClaim && !helper;
   // Use the same published hours, vendors and shopper notes as the public page.
@@ -233,7 +233,8 @@ async function MarketRow({ summary, setup, direct, days }: {
   ]);
   const market = published ?? summary.market;
   const base = `/dashboard/markets/${market.slug}`;
-  const today = usToday().from;
+  const today = marketToday(market).from;
+  const timezone = marketTimezone(market);
   const listing = listingEditsFromMarket(market, today);
   const { schedules, season, exceptions, status } = listing;
   const draftHours = awaitingClaim ? summary.ownDraft?.schedules : undefined;
@@ -242,20 +243,52 @@ async function MarketRow({ summary, setup, direct, days }: {
     && marketQuestions(mergeListingEdits(listing, summary.ownDraft ?? {}), market).length > 0;
   const offerQuestions = settingUp && missingDetails;
   const listed = market.vendor_profiles?.length ?? 0;
-  const hasVendorActivity = Boolean(days || listed || firstApplication || helper);
-  const inviting = !hasVendorActivity && setup?.steps.some((step) => step.key === 'vendors' && !step.done);
+  const hasRoster = Boolean(days || listed);
+  const next = nextListedDay(listing, today);
+  const counts = next && days?.[next.day];
+  const work = setup && homeAction({
+    intake: setup,
+    waiting: vendorsWaiting,
+    hasRoster,
+    checkInToday: Boolean(next?.day === today && counts && counts.expected > counts.present),
+    unassigned: Boolean(next && next.day !== today && counts && counts.expected > counts.assigned),
+  });
+  const vendorWork = manage && setup && work ? (
+    <VendorWork slug={market.slug} queue={reviewQueue} waiting={vendorsWaiting} listed={listed} intake={setup} work={work} />
+  ) : null;
+  const dayFirst = work?.action === 'checkin' || work?.action === 'assign' || work?.action === 'none';
   const now = new Date().toISOString();
   const where = place(market);
   const sections = pending?.sections.map((section) => SECTION_LABELS[section]) ?? [];
   // A rejection only matters until the next update is sent.
   const rejection = pending ? null : lastRejected;
 
+  const listingStats = (
+    <p className="flex flex-wrap gap-x-3 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+      <span>{recentVisits.toLocaleString('en-US')} {recentVisits === 1 ? 'visitor' : 'visitors'} in {VISITS_WINDOW_DAYS} days</span>
+      <span>{photos.live} {photos.live === 1 ? 'photo' : 'photos'}</span>
+      {lastApprovedAt ? <span>{direct ? 'Updated' : 'Approved'} <TimeAgo date={lastApprovedAt} /></span> : null}
+    </p>
+  );
+
+  const checklist = setup ? (
+    <SetupChecklist
+      slug={market.slug}
+      marketName={market.name}
+      setup={{ ...setup, collapsed: setup.collapsed || hasRoster || Boolean(work?.setup || vendorsWaiting) }}
+      address={market.address}
+      hours={schedules?.length
+        ? schedules.map((row) => `${row.weekdays.map((day) => WEEKDAY_SHORT[day]).join(', ')} · ${formatTime(row.opens)} – ${formatTime(row.closes)}`)
+        : marketScheduleLabels(market)}
+    />
+  ) : null;
+
   return (
-    <article className="border-t">
-      <div className="space-y-3 py-4">
+    <article className="space-y-4">
+      <div className="space-y-3 pb-1">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 flex-1 basis-44">
-            <h2 className="text-xl font-semibold tracking-tight wrap-anywhere sm:text-2xl">
+            <h2 className="text-xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">
               <Link href={`/dashboard/markets/${market.slug}`} className="hover:underline">
                 {market.name}
               </Link>
@@ -273,8 +306,6 @@ async function MarketRow({ summary, setup, direct, days }: {
           </div>
         </div>
 
-        {/* The pill already says Live; the lines below only add what it cannot. */}
-
         {awaitingClaim ? (
           <p className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
@@ -286,7 +317,7 @@ async function MarketRow({ summary, setup, direct, days }: {
           <p className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
             <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>
-              Update waiting for review since {dateFormat.format(pending.createdAt)}
+              In review since {dateFormat(timezone).format(pending.createdAt)}
               {sections.length > 0 ? `: ${sections.join(', ')}` : ''}.
             </span>
           </p>
@@ -299,7 +330,7 @@ async function MarketRow({ summary, setup, direct, days }: {
               <p className="font-medium">
                 The last update was not approved
                 {rejection.reviewedAt ? (
-                  <span className="font-normal text-zinc-500 dark:text-zinc-400"> on {dateFormat.format(rejection.reviewedAt)}</span>
+                  <span className="font-normal text-zinc-500 dark:text-zinc-400"> on {dateFormat(timezone).format(rejection.reviewedAt)}</span>
                 ) : null}
               </p>
               <p className="mt-0.5 whitespace-pre-line text-zinc-700 dark:text-zinc-300">
@@ -310,93 +341,36 @@ async function MarketRow({ summary, setup, direct, days }: {
         ) : null}
       </div>
 
-      {manage && firstApplication ? (
-        <Link
-          href={`${base}/vendors/${firstApplication.id}`}
-          className="mb-4 flex items-center gap-3 border-l-2 border-green-700 py-2 pl-3 text-green-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-green-300"
-        >
-          <span className="grid size-10 shrink-0 place-items-center text-xl font-semibold tabular-nums">
-            {vendorsWaiting}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold">{vendorsWaiting === 1 ? 'Application waiting' : 'Applications waiting'}</span>
-            <span className="block wrap-anywhere text-sm">Review {firstApplication.name}</span>
-          </span>
-          <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
-        </Link>
-      ) : null}
-
-      <section aria-label="Market day" className="border-t py-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {draftHours?.length ? (
-            <div className="flex min-w-0 items-start gap-3">
-              <CalendarDays aria-hidden="true" className="mt-1 size-5 shrink-0 text-green-700 dark:text-green-400" />
-              <div>
-                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Saved hours · Awaiting approval</p>
-                {draftHours.map((row, index) => (
-                  <p key={index} className="mt-1 text-sm font-medium">
-                    {row.weekdays.map((day) => WEEKDAY_SHORT[day]).join(', ')} · {formatTime(row.opens)} – {formatTime(row.closes)}
-                  </p>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <MarketDay
-              hours={{ schedules, season, exceptions, status }}
-              today={today}
-              days={days}
-              fallback={schedules?.length ? 'No upcoming hours listed' : marketScheduleLabels(market).join(' · ')}
-            />
-          )}
-          {inviting ? (
-            <Link href={base + '/vendors'} className={ACTION}><Users aria-hidden="true" /> Vendors</Link>
-          ) : !awaitingClaim && hasVendorActivity ? (
-            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-              <Link href={`${base}/stalls?tab=checkin`} className={cn(ACTION, (!firstApplication || helper) && PRIMARY)}>
-                <ClipboardCheck aria-hidden="true" /> Check in
-              </Link>
-              {manage ? (
-                <Link href={`${base}/stalls?tab=assign`} className={ACTION}>
-                  <LayoutGrid aria-hidden="true" /> Stalls
-                </Link>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-        {manage && !inviting ? (
-          <div className="mt-3 -mb-2 flex flex-wrap items-center justify-between gap-x-4 border-t pt-1">
-            <Link href={listed ? `${base}/vendors?tab=vendors` : `${base}/vendors`} className={TEXT_ACTION}>
-              <Users aria-hidden="true" className="size-4" /> Vendors{listed ? ` (${listed})` : ''}
-            </Link>
-            {setup && !setup.accepting ? (
-              <Link href={`${base}/vendors?tab=checklist`} className={TEXT_ACTION}>Applications paused</Link>
-            ) : hasVendorActivity ? (
-              <Link href={`${base}/messages`} className={TEXT_ACTION}>
-                <Mail aria-hidden="true" className="size-4" /> Message vendors
-              </Link>
-            ) : (
-              <Link href={`${base}/roster`} className={TEXT_ACTION}>Import vendors</Link>
-            )}
+      {!dayFirst && vendorWork}
+      {draftHours?.length ? (
+        <div className="flex min-w-0 items-start gap-3 rounded-xl border p-4">
+          <CalendarDays aria-hidden="true" className="mt-1 size-5 shrink-0 text-green-700 dark:text-green-400" />
+          <div>
+            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Saved hours · Awaiting approval</p>
+            {draftHours.map((row, index) => (
+              <p key={index} className="mt-1 text-sm font-medium">
+                {row.weekdays.map((day) => WEEKDAY_SHORT[day]).join(', ')} · {formatTime(row.opens)} – {formatTime(row.closes)}
+              </p>
+            ))}
           </div>
-        ) : null}
-      </section>
-
-      {setup ? (
-        <SetupChecklist
-          slug={market.slug}
-          marketName={market.name}
-          applyUrl={absoluteUrl(`/markets/${market.slug}/apply`)}
-          setup={setup}
-          address={market.address}
-          hours={schedules?.length
-            ? schedules.map((row) => `${row.weekdays.map((day) => WEEKDAY_SHORT[day]).join(', ')} · ${formatTime(row.opens)} – ${formatTime(row.closes)}`)
-            : marketScheduleLabels(market)}
+        </div>
+      ) : (
+        <MarketDay
+          hours={{ schedules, season, exceptions, status }}
+          stallsUrl={helper || (manage && hasRoster) ? base + '/stalls' : undefined}
+          focus={helper ? 'checkin' : work?.action}
+          canAssign={manage}
+          today={today}
+          timezone={timezone}
+          days={days}
+          fallback={schedules?.length ? 'No upcoming hours listed' : marketScheduleLabels(market).join(' · ')}
         />
-      ) : null}
+      )}
+      {dayFirst && vendorWork}
 
-      <section className="space-y-2 border-t pb-4 pt-2">
+      <section className="space-y-2 rounded-xl border px-4 pt-2 pb-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <h3 className="font-semibold">Public listing</h3>
+          <h3 className="font-semibold tracking-tight">Public listing</h3>
           <Link href={`/markets/${market.slug}`} target="_blank" rel="noopener" className={TEXT_ACTION}
             aria-label={`View page for ${market.name} (opens in a new tab)`}>
             View page <ArrowUpRight aria-hidden="true" className="size-4" />
@@ -411,17 +385,12 @@ async function MarketRow({ summary, setup, direct, days }: {
           </Link>
         ))}
         {!helper ? (
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap max-sm:[&>:last-child:nth-child(odd)]:col-span-2 max-[370px]:grid-cols-1 max-[370px]:[&>*]:col-span-1">
             {manage && updates.length < MAX_OPEN_UPDATES ? (
               <QuickUpdate slug={market.slug} name={market.name} maxLength={MAX_UPDATE_LENGTH} />
             ) : null}
-            <Link href={`${base}#hours`} className={ACTION}><Pencil aria-hidden="true" /> Edit hours</Link>
-            <Link href={`${base}#place`} className={ACTION}><MapPin aria-hidden="true" /> Map pin</Link>
-            <Link href={`${base}#photos`} className={ACTION}>
-              <Images aria-hidden="true" /> {photos.live + photos.waiting ? 'Photos' : 'Add photos'}
-            </Link>
             {offerQuestions && !rejection ? (
-              <Link href={base + '?setup=1'} className={cn(ACTION, awaitingClaim && 'col-span-2', !firstApplication && PRIMARY)}>Finish listing</Link>
+              <Link href={base + '?setup=1'} className={cn(ACTION, awaitingClaim && PRIMARY)}>Finish listing</Link>
             ) : (
               <Link href={base} className={ACTION}>{rejection ? 'Fix listing' : 'Edit listing'}</Link>
             )}
@@ -429,18 +398,30 @@ async function MarketRow({ summary, setup, direct, days }: {
         ) : (
           <Link href={base} className={ACTION}>View market details</Link>
         )}
-        <p className="flex flex-wrap gap-x-3 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+        {!helper && (
+          <details>
+            <summary className="w-fit cursor-pointer py-2 text-sm font-medium text-green-700 dark:text-green-400">
+              Listing details
+            </summary>
+            <div className="flex flex-wrap gap-x-5">
+              <Link href={`${base}#hours`} className={TEXT_ACTION}><Pencil aria-hidden="true" /> Edit hours</Link>
+              <Link href={`${base}#place`} className={TEXT_ACTION}><MapPin aria-hidden="true" /> Map pin</Link>
+              <Link href={`${base}#photos`} className={TEXT_ACTION}>
+                <Images aria-hidden="true" /> {photos.live + photos.waiting ? 'Photos' : 'Add photos'}
+              </Link>
+            </div>
+            {listingStats}
+          </details>
+        )}
+        {helper && listingStats}
+        <p className="flex flex-wrap gap-x-3 text-xs leading-5 text-zinc-600 empty:hidden dark:text-zinc-400">
           {!settingUp && missingDetails && !rejection ? (
             <Link href={base + '?setup=1'} className={LINK}>Add missing details</Link>
           ) : null}
-          <span>{recentVisits.toLocaleString('en-US')} {recentVisits === 1 ? 'visitor' : 'visitors'} in {VISITS_WINDOW_DAYS} days</span>
-          <span>
-            {photos.live} {photos.live === 1 ? 'photo' : 'photos'}
-            {photos.waiting > 0 && !helper ? ` · ${photos.waiting} in review` : ''}
-          </span>
-          {lastApprovedAt ? <span>{direct ? 'Updated' : 'Approved'} <TimeAgo date={lastApprovedAt} /></span> : null}
+          {photos.waiting > 0 && !helper && <span>{photos.waiting} {photos.waiting === 1 ? 'photo' : 'photos'} in review</span>}
         </p>
       </section>
+      {checklist}
     </article>
   );
 }
@@ -458,7 +439,7 @@ function LivePill() {
   return (
     <span className="inline-flex w-fit shrink-0 items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-xs font-medium text-green-900 dark:border-green-900/60 dark:bg-green-950/40 dark:text-green-200">
       <CheckCircle2 aria-hidden="true" className="size-3.5" />
-      Live
+      <span>Listing live</span>
     </span>
   );
 }

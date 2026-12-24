@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, Loader2, MapPin, Search } from 'lucide-react';
 import { searchMarketsAction, startOrganizerPreviewAction, type MarketSearchHit } from '@/app/(app)/dashboard/actions';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
@@ -150,7 +149,7 @@ export function ClaimSearch({
             <li key={market.slug}>
               {purpose === 'preview' ? (
                 <form action={startOrganizerPreviewAction.bind(null, market.slug)}>
-                  <Button type="submit" variant="ghost" className={cn(ROW, 'h-auto justify-start rounded-none font-normal whitespace-normal')}>
+                  <button type="submit" className={ROW}>
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium text-zinc-900 dark:text-zinc-100">{market.name}</span>
                       {market.city || market.state ? (
@@ -164,7 +163,7 @@ export function ClaimSearch({
                       Preview
                       <ChevronRight aria-hidden="true" className="size-4" />
                     </span>
-                  </Button>
+                  </button>
                 </form>
               ) : (
                 <Link

@@ -28,12 +28,20 @@ export default async function VendorProfilePage({ searchParams }: { searchParams
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
+      <h1 className="sr-only">{overview.marketOnly ? 'Create a public page' : 'Your profile'}</h1>
       <nav aria-label="Profile sections" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        <a href="#about" className={LINK}>About</a>
-        <a href="#location" className={LINK}>Location</a>
-        <a href="#photos" className={LINK}>Photos</a>
-        <a href="#contact" className={LINK}>Contact</a>
+        <a href="#about" className={LINK}>
+          About
+        </a>
+        <a href="#location" className={LINK}>
+          Location
+        </a>
+        <a href="#photos" className={LINK}>
+          Photos
+        </a>
+        <a href="#contact" className={LINK}>
+          Contact
+        </a>
       </nav>
       <ProfileState overview={overview} />
       {claim && !match && existing?.slug !== claim && (
@@ -48,7 +56,8 @@ export default async function VendorProfilePage({ searchParams }: { searchParams
         linked={!!existing && !overview.requestedListingId}
         initial={overview.draft}
         hasLive={overview.live !== null}
-        canSendUnchanged={overview.state === 'draft'}
+        canSendUnchanged={overview.marketOnly || overview.state === 'draft'}
+        marketOnly={overview.marketOnly}
         limits={{ maxPhotos: MAX_VENDOR_PHOTOS, maxPhotoBytes: MAX_VENDOR_PHOTO_BYTES, photoTypes: VENDOR_PHOTO_CONTENT_TYPES }}
       />
     </div>
@@ -69,40 +78,33 @@ function ProfileState({ overview }: { overview: VendorOverview }) {
   const { state, live, publicPath, reviewNote, suspended } = overview;
   if (suspended) {
     return (
-      <Callout tone="problem" title="Your public page is taken down">
-        You can still edit and send changes. If you think this is a mistake, reply to the email we sent you.
+      <Callout tone="problem" title="Public page hidden">
+        You can still submit edits. Reply to our email if this seems wrong.
       </Callout>
+    );
+  }
+  if (overview.marketOnly) {
+    return (
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">You can apply directly to organizers with this private profile.</p>
     );
   }
   switch (state) {
     case 'none':
-      return (
-        <Callout title="Tell shoppers who you are">
-          We review new profiles before they go live.
-        </Callout>
-      );
+      return null;
     case 'draft':
-      return (
-        <Callout title="Not sent yet">
-          Submit for review when you’re ready.
-        </Callout>
-      );
+      return <Callout title="Private draft" />;
     case 'pending':
       return live ? (
-        <Callout tone="waiting" title="Your changes are waiting for review">
-          Your live page stays up as it is until we approve them. {publicPath ? <PublicLink href={publicPath} /> : null}
+        <Callout tone="waiting" title="Edits in review">
+          Your public page is unchanged. {publicPath ? <PublicLink href={publicPath} /> : null}
         </Callout>
       ) : (
-        <Callout tone="waiting" title="Waiting for review">
-          New edits replace the version in review.
+        <Callout tone="waiting" title="Public page in review">
+          Edits update this review. Organizers can already review your applications.
         </Callout>
       );
     case 'approved':
-      return (
-        <Callout tone="success" title="Your profile is live">
-          {publicPath ? <PublicLink href={publicPath} /> : null}
-        </Callout>
-      );
+      return publicPath ? <PublicLink href={publicPath} /> : null;
     case 'rejected':
       return (
         <div className="space-y-2 border-l-2 border-amber-500 pl-3 text-sm text-amber-950 dark:text-amber-100">

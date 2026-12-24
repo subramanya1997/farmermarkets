@@ -14,6 +14,8 @@ import { SOCIAL_LABELS } from '@/components/organizer/editor/labels';
 import { ApplicationDecision } from '@/components/organizer/vendors/ApplicationDecision';
 import { DocumentDecision } from '@/components/organizer/vendors/DocumentDecision';
 import { ApplicationStatusPill, ConfirmedPill, DocumentStatusPill, VendorThumb, categoryLabel, productsLabel } from '@/components/organizer/vendors/bits';
+import { GuardDecision, ReviewWorkspace, SeasonReview } from '@/components/organizer/vendors/SeasonReview';
+import { seasonReviewFor } from '@/lib/seasonReview';
 import { answerText } from '@/lib/seasonRules';
 import { cn } from '@/lib/utils';
 import { appliesToLabel, formatDay } from '@/components/compliance/bits';
@@ -36,10 +38,15 @@ export default async function VendorApplicationPage({
   const user = await requireOrganizer(`/dashboard/markets/${slug}/vendors/${applicationId}`);
   const market = await getPublishedMarket(slug);
   if (!market) notFound();
-  const application = await deskApplication(user, market, applicationId);
+  const [application, review] = await Promise.all([
+    deskApplication(user, market, applicationId),
+    seasonReviewFor(user, market.id, applicationId),
+  ]);
   if (!application) notFound();
 
   const { vendor, profile } = application;
+  const request = review?.submission.request;
+  const handbook = safeHttpUrl(review?.submission.offer.handbook);
   const sells = productsLabel(vendor.products);
   const days = attendanceLabel(application.days);
   const website = safeHttpUrl(profile.website);
@@ -54,7 +61,7 @@ export default async function VendorApplicationPage({
   const category = categoryLabel(application.category);
 
   return (
-    <div className="mx-auto flex max-w-6xl min-w-0 flex-col gap-5">
+    <ReviewWorkspace key={`${application.id}:${review?.submission.submittedAt}:${review?.decisions.version}`} saved={review?.decisions}>
       <header className="flex min-w-0 items-center gap-3 sm:gap-4">
         <VendorThumb url={vendor.cover?.url} />
         <div className="flex min-w-0 flex-col gap-1">
@@ -65,7 +72,7 @@ export default async function VendorApplicationPage({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-600 dark:text-zinc-400">
             <ApplicationStatusPill status={application.status} />
             {application.status === 'approved' && application.confirmed ? <ConfirmedPill /> : null}
-            <span>{application.season.name}</span>
+            <span>{market.name} · {application.season.name}</span>
             <span>
               Applied <TimeAgo date={application.createdAt} />
             </span>
@@ -75,19 +82,50 @@ export default async function VendorApplicationPage({
 
       {done === 'approved' || done === 'denied' || done === 'waitlisted' ? (
         <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-900 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-100">
-          {done === 'approved' ? 'Approved.' : done === 'waitlisted' ? 'Put on the wait-list.' : 'Denied.'} We emailed the vendor. Here is the next
-          application waiting.
+          Previous application {done === 'approved' ? 'approved' : done === 'waitlisted' ? 'wait-listed' : 'denied'}. Vendor emailed.
         </p>
       ) : null}
-      {application.status === 'pending' && !ended ? (
+      {(application.status === 'pending' || application.status === 'waitlisted') && !ended ? (
         <a href="#decision" className="inline-flex min-h-11 w-fit items-center text-sm font-medium text-green-700 hover:underline lg:hidden dark:text-green-400">
-          Jump to decision ↓
+          Decision ↓
         </a>
       ) : null}
 
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-5">
-          <Card title="The vendor">
+          <Card title="Application">
+            {/* Status and the applied date are in the header above. */}
+            <Facts>
+              {application.decidedAt ? (
+                <Fact label="Decided">
+                  <TimeAgo date={application.decidedAt} />
+                </Fact>
+              ) : null}
+              <Fact label="What they sell">{sells || <Muted>Not given</Muted>}</Fact>
+              {profile.items.length ? <Fact label="Specialties">{profile.items.join(', ')}</Fact> : null}
+              <Fact label="Category">
+                {category || <Muted>None selected</Muted>}
+                {application.categoryFull && application.status !== 'approved' ? (
+                  <span className="mt-0.5 block text-xs text-amber-900 dark:text-amber-200">Category full</span>
+                ) : null}
+              </Fact>
+              {request ? (
+                <>
+                  <Fact label="Vendor type">{request.type}</Fact>
+                  <Fact label="Space">{request.quantity} × {request.stall}</Fact>
+                  {request.preference ? <Fact label="Preference (private)">{request.preference}</Fact> : null}
+                  <Fact label="Plan">{request.plan}</Fact>
+                  <Fact label="Booth lead">{request.lead}{request.phone ? ` · ${request.phone}` : ''}</Fact>
+                </>
+              ) : <Fact label="Days">{days || <Muted>Not given</Muted>}</Fact>}
+              {application.stallNote ? <Fact label="Stall note">{application.stallNote}</Fact> : null}
+              {application.message ? (
+                <Fact label="Message"><span className="whitespace-pre-line">{application.message}</span></Fact>
+              ) : null}
+            </Facts>
+          </Card>
+
+          <Card title="Profile and contact" collapsible>
             {vendor.cover ? (
               // A plain image keeps the vendor's own crop; Blob photos are already sized for the web.
               // eslint-disable-next-line @next/next/no-img-element
@@ -98,8 +136,6 @@ export default async function VendorApplicationPage({
               />
             ) : null}
             <Facts>
-              <Fact label="What they sell">{sells || <Muted>Not given</Muted>}</Fact>
-              {profile.items.length ? <Fact label="Specialties">{profile.items.join(', ')}</Fact> : null}
               {profile.description ? (
                 <Fact label="About">
                   <span className="whitespace-pre-line">{profile.description}</span>
@@ -137,16 +173,15 @@ export default async function VendorApplicationPage({
                   </a>
                 </Fact>
               ) : null}
-              <Fact label="Email">
+              <Fact label="Sign-in email">
                 <a href={`mailto:${application.accountEmail}`} className={cn(TEXT_LINK, 'break-all')}>
                   {application.accountEmail}
                 </a>
-                <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">The address they sign in with.</span>
               </Fact>
               {vendor.live ? (
                 <Fact label="Public page">
                   <Link href={`/vendors/${vendor.slug}`} target="_blank" rel="noopener" className={cn(TEXT_LINK, 'inline-flex items-center gap-1')}>
-                    See their page
+                    View profile
                     <ArrowUpRight aria-hidden="true" className="size-3.5" />
                   </Link>
                 </Fact>
@@ -154,31 +189,31 @@ export default async function VendorApplicationPage({
             </Facts>
           </Card>
 
-          <Card title="The application">
-            {/* Status and the applied date are in the header above. */}
-            <Facts>
-              {application.decidedAt ? (
-                <Fact label="Decided">
-                  <TimeAgo date={application.decidedAt} />
-                </Fact>
-              ) : null}
-              <Fact label="Season">{application.season.name}</Fact>
-              <Fact label="Applying as">
-                {category || <Muted>No category picked</Muted>}
-                {application.categoryFull && application.status !== 'approved' ? (
-                  <span className="mt-0.5 block text-xs text-amber-900 dark:text-amber-200">This category is full.</span>
-                ) : null}
-              </Fact>
-              <Fact label="Days">{days || <Muted>Not given</Muted>}</Fact>
-              <Fact label="Stall">{application.stallNote ? application.stallNote : <Muted>No stall note</Muted>}</Fact>
-              <Fact label="Their message">
-                {application.message ? <span className="whitespace-pre-line">{application.message}</span> : <Muted>No message</Muted>}
-              </Fact>
-            </Facts>
-          </Card>
+          {review && request ? (
+            <>
+              <Card title="Dates and products">
+                <SeasonReview
+                  slug={market.slug}
+                  applicationId={application.id}
+                  saved={review.decisions}
+                  editable={canDecideDocuments}
+                  timezone={review.submission.offer.timezone}
+                  quote={review.submission.quote}
+                  submittedAt={review.submission.submittedAt}
+                />
+              </Card>
+              <Card title="Signed agreement" collapsible>
+                <div className="space-y-2 px-4 py-3 text-sm">
+                  <p className="font-medium">Signed by {request.signature} · <TimeAgo date={new Date(review.submission.submittedAt)} /> · Form {request.revision}</p>
+                  {handbook ? <ExternalA href={handbook}>Open handbook</ExternalA> : null}
+                  <p className="wrap-anywhere whitespace-pre-line">{review.submission.offer.agreement}</p>
+                </div>
+              </Card>
+            </>
+          ) : null}
 
           {application.answers.length > 0 ? (
-            <Card title="Their answers">
+            <Card title="Answers">
               <Facts>
                 {application.answers.map(({ question, value }) => (
                   <Fact key={question.id} label={question.label}>
@@ -196,9 +231,9 @@ export default async function VendorApplicationPage({
           <Card title="Documents">
             {application.checklist.length === 0 ? (
               <p className="px-4 py-4 text-sm text-zinc-600 dark:text-zinc-400">
-                Your market does not ask this vendor for any documents.{' '}
+                None required.{' '}
                 <Link href={`/dashboard/markets/${market.slug}/vendors/paperwork?tab=rules`} className={TEXT_LINK}>
-                  Turn on rules
+                  Edit rules
                 </Link>
               </p>
             ) : (
@@ -212,32 +247,46 @@ export default async function VendorApplicationPage({
         </div>
 
         <div id="decision" className="flex min-w-0 scroll-mt-4 flex-col gap-5 lg:sticky lg:top-6">
-          <ApplicationDecision
-            key={application.id}
-            slug={market.slug}
-            applicationId={application.id}
-            vendorName={vendor.name}
-            status={application.status}
-            decisionNote={application.decisionNote}
-            requiredNotReady={requiredNotReady}
-            vendorLive={vendor.live}
-            seasonName={application.season.name}
-            upcoming={application.season.status === 'upcoming'}
-            ended={ended}
-            waitlistPlace={application.waitlistPlace}
-            categoryFull={application.categoryFull}
-          />
+          <GuardDecision>
+            <ApplicationDecision
+              key={application.id}
+              slug={market.slug}
+              applicationId={application.id}
+              vendorName={vendor.name}
+              status={application.status}
+              decisionNote={application.decisionNote}
+              requiredNotReady={requiredNotReady}
+              vendorLive={vendor.live}
+              canApprove={vendor.canApprove}
+              seasonName={application.season.name}
+              upcoming={application.season.status === 'upcoming'}
+              ended={ended}
+              waitlistPlace={application.waitlistPlace}
+              categoryFull={application.categoryFull}
+            />
+          </GuardDecision>
         </div>
       </div>
-    </div>
+    </ReviewWorkspace>
   );
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+function Card({ title, children, collapsible }: { title: string; children: ReactNode; collapsible?: boolean }) {
   return (
     <section className="min-w-0 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-      <h2 className="border-b border-zinc-200 px-4 py-3 text-base font-semibold tracking-tight dark:border-zinc-800">{title}</h2>
-      {children}
+      {collapsible ? (
+        <details>
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+            <h2 className="inline">{title}</h2>
+          </summary>
+          {children}
+        </details>
+      ) : (
+        <>
+          <h2 className="border-b border-zinc-200 px-4 py-3 text-base font-semibold tracking-tight dark:border-zinc-800">{title}</h2>
+          {children}
+        </>
+      )}
     </section>
   );
 }
@@ -250,7 +299,7 @@ function DocumentLine({ line, slug, canDecide }: { line: ChecklistLine; slug: st
         <div className="min-w-0">
           <p className="text-sm font-semibold break-words text-zinc-900 dark:text-zinc-100">{item.label}</p>
           {item.description ? <p className="mt-0.5 text-xs break-words text-zinc-500 dark:text-zinc-400">{item.description}</p> : null}
-          {item.applies_to?.length ? <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">Asked because they sell: {appliesToLabel(item.applies_to)}</p> : null}
+          {item.applies_to?.length ? <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">For {appliesToLabel(item.applies_to)}</p> : null}
         </div>
         <span
           className={cn(

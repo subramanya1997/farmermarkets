@@ -15,7 +15,8 @@ import {
   dayChanges,
   defaultPlan,
   flatStalls,
-  marketDaysFrom,
+  allowedOn,
+  rosterDays,
   resolveDay,
   stallOfVendor,
   stallSize,
@@ -39,7 +40,7 @@ type Picking = { kind: 'stall'; stallId: string } | { kind: 'vendor'; vendorId: 
 export function AssignBoard({
   slug,
   layout,
-  vendors,
+  vendors: roster,
   records,
   weekdays,
   today,
@@ -53,9 +54,10 @@ export function AssignBoard({
   today: string;
   onRecords: (records: AssignmentRecord[]) => void;
 }) {
-  const days = useMemo(() => marketDaysFrom(today, weekdays, 6), [today, weekdays]);
+  const days = useMemo(() => rosterDays(roster, today, weekdays, 6), [roster, today, weekdays]);
   const [day, setDay] = useState(days[0] ?? today);
-  const [onlyThisDay, setOnlyThisDay] = useState(false);
+  const [onlyThisDay, setOnlyThisDay] = useState(() => roster.some(v => v.approvedDates !== null));
+  const vendors = useMemo(() => roster.filter(v => allowedOn(v, onlyThisDay ? day : null)), [roster, day, onlyThisDay]);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -110,7 +112,7 @@ export function AssignBoard({
   if (stalls.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-8 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-        Add your stalls under Layout first. Then come back here to place your vendors.
+        Add stalls in Layout first.
       </p>
     );
   }
@@ -142,7 +144,7 @@ export function AssignBoard({
               setNotice(null);
             }}
             className={cn(
-              'min-h-11 rounded-md px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-green-700/40 sm:min-h-9',
+              'min-h-11 rounded-md px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-green-700/40',
               onlyThisDay === option.on ? 'bg-white text-zinc-950 shadow-xs dark:bg-zinc-950 dark:text-zinc-50' : 'text-zinc-600 dark:text-zinc-400',
             )}
           >
@@ -172,28 +174,31 @@ export function AssignBoard({
             </span>
           )}
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button type="button" className={cn('h-12 flex-1 text-base sm:h-10 sm:flex-none sm:text-sm', GREEN_BUTTON)} disabled={waiting.length === 0 || emptyCount === 0} onClick={fill}>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <Button type="button" className={GREEN_BUTTON} disabled={waiting.length === 0 || emptyCount === 0} onClick={fill}>
             <Sparkles aria-hidden="true" />
             Fill empty stalls
           </Button>
           {onlyThisDay && changedToday.size > 0 ? (
-            <Button type="button" variant="outline" className="h-12 flex-1 text-base sm:h-10 sm:flex-none sm:text-sm" onClick={() => commit(usual, `Back to the usual ${weekdayLabel} plan.`)}>
+            <Button type="button" variant="outline" onClick={() => commit(usual, `Back to the usual ${weekdayLabel} plan.`)}>
               <RotateCcw aria-hidden="true" />
-              Back to the usual plan
+              Restore usual plan
             </Button>
           ) : null}
-          <Button asChild variant="outline" className="h-12 flex-1 text-base sm:ml-auto sm:h-10 sm:flex-none sm:text-sm">
+          <Button asChild variant="outline" className="sm:ml-auto">
             <a href={`/stall-sheet/${slug}?day=${day}`} target="_blank" rel="noopener">
               <Printer aria-hidden="true" />
               Print stall sheet
             </a>
           </Button>
         </div>
+        {!onlyThisDay && roster.length > vendors.length ? (
+          <p className="text-xs text-zinc-600 dark:text-zinc-300">
+            For date-specific vendors, choose “Only {shortDay(day)}”.
+          </p>
+        ) : null}
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          {onlyThisDay
-            ? `Changes here apply on ${shortDay(day)} only. Every other ${weekdayLabel} keeps the usual plan.`
-            : `This plan repeats every ${weekdayLabel}. Fill empty stalls places vendors who applied for ${weekdayLabel}s.`}
+          {onlyThisDay ? 'The usual plan stays unchanged.' : `Assignments repeat every ${weekdayLabel}.`}
         </p>
         {error ? <FormAlert>{error}</FormAlert> : null}
         {notice ? <FormAlert tone="success">{notice}</FormAlert> : null}
@@ -206,14 +211,14 @@ export function AssignBoard({
           </h2>
           <ul className="mt-2 flex flex-wrap gap-2">
             {waiting.map((vendor) => (
-              <li key={vendor.id}>
+              <li key={vendor.id} className="min-w-0 max-w-full">
                 <button
                   type="button"
                   onClick={() => setPicking({ kind: 'vendor', vendorId: vendor.id })}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 text-sm font-medium text-amber-950 outline-none hover:border-amber-400 focus-visible:ring-2 focus-visible:ring-green-700/40 sm:min-h-9 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+                  className="market-action inline-flex max-w-full items-center gap-2 border border-amber-300 bg-amber-50 text-amber-950 outline-none hover:border-amber-400 focus-visible:ring-2 focus-visible:ring-green-700/40 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
                 >
-                  <UserRound aria-hidden="true" className="size-3.5" />
-                  {vendor.name}
+                  <UserRound aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="min-w-0 wrap-anywhere">{vendor.name}</span>
                 </button>
               </li>
             ))}
@@ -324,7 +329,7 @@ function StallPicker({
       ) : null}
       {groups.length === 0 ? (
         <p className="px-4 py-6 text-sm text-zinc-600 dark:text-zinc-400">
-          {vendors.length === 0 ? 'No approved vendors yet. Approve applications under Vendors, then place them here.' : 'No other vendors to place here.'}
+          {vendors.length === 0 ? 'No approved vendors yet.' : 'No other vendors available.'}
         </p>
       ) : (
         groups.map((group) => (

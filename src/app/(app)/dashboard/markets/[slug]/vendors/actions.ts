@@ -6,8 +6,9 @@
  * src/lib/vendors.ts checks that the account manages the market and that
  * the application or document really belongs to it.
  */
+import { saveSeasonReview } from '@/lib/seasonReview';
 import { revalidatePath } from 'next/cache';
-import { getPublishedMarket, getSessionUser } from '@/lib/organizer';
+import { getPublishedMarket, getSessionUser, revalidateMarket } from '@/lib/organizer';
 import { decideApplication, decideDocument, nextPendingApplicationId, saveChecklist, type VendorActionResult } from '@/lib/vendors';
 
 async function context(slug: string) {
@@ -51,5 +52,19 @@ export async function decideDocumentAction(slug: string, submissionId: string, a
   if ('error' in found) return found.error!;
   const result = await decideDocument(found.user, String(submissionId), Boolean(approve), cleanNote(note), found.market.id);
   if (result.ok) revalidatePath(`/dashboard/markets/${found.market.slug}/vendors`, 'layout');
+  return result;
+}
+
+export async function reviewSeasonLinesAction(slug: string, applicationId: string, changes: unknown) {
+  const found = await context(slug);
+  if ('error' in found) return found.error!;
+  const result = await saveSeasonReview(found.user, found.market, String(applicationId), changes);
+  if (result.ok) {
+    revalidatePath('/dashboard', 'layout');
+    revalidatePath('/vendor', 'layout');
+    revalidatePath('/vendors', 'layout');
+    revalidatePath('/v', 'layout');
+    await revalidateMarket(found.market.slug);
+  }
   return result;
 }

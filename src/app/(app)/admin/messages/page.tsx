@@ -25,11 +25,10 @@ export default async function AdminMessagesPage({ searchParams }: { searchParams
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader title="Messages">
-        Everything organizers have emailed their vendors through the site. Each market can send {DAILY_MESSAGE_CAP} messages and reach{' '}
-        {DAILY_RECIPIENT_CAP.toLocaleString('en-US')} vendors a day. Pause a market to stop it sending.
+        Daily limit per market · {DAILY_MESSAGE_CAP} messages · {DAILY_RECIPIENT_CAP.toLocaleString('en-US')} recipients
       </PageHeader>
 
-      <Panel title={`Markets that send (${markets.length})`}>
+      <Panel title={`Sending markets (${markets.length})`}>
         {markets.length === 0 ? (
           <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">No market has sent a message yet.</p>
         ) : (

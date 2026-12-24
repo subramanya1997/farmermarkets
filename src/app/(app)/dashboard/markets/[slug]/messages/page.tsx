@@ -53,8 +53,7 @@ export default async function MarketMessagesPage({ params }: { params: Promise<{
 
       {desk.paused ? (
         <FormAlert tone="info">
-          Farmer Markets has paused messages from this market.{desk.paused.reason ? ` Reason: ${desk.paused.reason}.` : ''} Get in touch with us to
-          sort it out. Your past messages are still below.
+          Messages are paused.{desk.paused.reason ? ` Reason: ${desk.paused.reason}.` : ''} Contact us to resume.
         </FormAlert>
       ) : null}
 
@@ -64,11 +63,11 @@ export default async function MarketMessagesPage({ params }: { params: Promise<{
           title="No vendors to message yet"
           action={
             <Link href={`/dashboard/markets/${market.slug}/vendors`} className={cn(buttonVariants({ variant: 'outline' }), 'h-11')}>
-              Open your vendor list
+              Open vendors
             </Link>
           }
         >
-          Once vendors apply to your market, you can email all of them, or just a few, from here. Share your application link to get started.
+          Share your application link to get started.
         </MessagesEmpty>
       ) : (
         <>
@@ -79,76 +78,60 @@ export default async function MarketMessagesPage({ params }: { params: Promise<{
                 Write a message
               </Link>
 
-              <section aria-labelledby="starters" className="flex flex-col gap-2">
-                <div>
-                  <h2 id="starters" className="text-base font-semibold tracking-tight">
-                    Ready to send
-                  </h2>
-                  <p className="text-sm text-zinc-600 dark:text-zinc-400">Tap one, check it, send. You can change the words first.</p>
-                </div>
+              <details>
+                <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">Message templates</summary>
                 <ul className="grid gap-2 sm:grid-cols-2">
                   {MESSAGE_STARTERS.map((starter) => {
                     const Icon = STARTER_ICONS[starter.id];
                     const reach = audienceMembers(starter.audience, desk.candidates).length;
+                    const content = (
+                      <>
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-green-50 text-green-700 dark:bg-green-950/50 dark:text-green-400">
+                          <Icon aria-hidden="true" className="size-5" />
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">{starter.label}</span>
+                          <span className="text-sm text-zinc-600 dark:text-zinc-400">
+                            {reach > 0 ? starter.hint : starter.id === 'paperwork' ? 'No missing paperwork.' : 'No approved vendors yet.'}
+                          </span>
+                        </span>
+                      </>
+                    );
                     return (
                       <li key={starter.id}>
                         {reach === 0 ? (
-                          <div className={cn(CARD, 'flex min-h-16 items-center gap-3 px-3 py-3 opacity-60')}>
-                          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-green-50 text-green-700 dark:bg-green-950/50 dark:text-green-400">
-                            <Icon aria-hidden="true" className="size-5" />
-                          </span>
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">{starter.label}</span>
-                            <span className="text-sm text-zinc-600 dark:text-zinc-400">
-                              {reach > 0 ? starter.hint : starter.id === 'paperwork' ? 'Nobody has paperwork missing right now.' : 'No approved vendors yet.'}
-                            </span>
-                          </span>
-                          </div>
+                          <div className={cn(CARD, 'flex min-h-16 items-center gap-3 p-3 opacity-60')}>{content}</div>
                         ) : (
-                        <Link
-                          href={`${base}/new?starter=${starter.id}`}
-                          className={cn(
-                            CARD,
-                            'flex min-h-16 items-center gap-3 px-3 py-3 outline-none hover:border-zinc-300 focus-visible:ring-2 focus-visible:ring-green-700/40 dark:hover:border-zinc-700',
-                          )}
-                        >
-                          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-green-50 text-green-700 dark:bg-green-950/50 dark:text-green-400">
-                            <Icon aria-hidden="true" className="size-5" />
-                          </span>
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">{starter.label}</span>
-                            <span className="text-sm text-zinc-600 dark:text-zinc-400">
-                              {reach > 0 ? starter.hint : starter.id === 'paperwork' ? 'Nobody has paperwork missing right now.' : 'No approved vendors yet.'}
-                            </span>
-                          </span>
-                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
-                        </Link>
+                          <Link
+                            href={`${base}/new?starter=${starter.id}`}
+                            className={cn(
+                              CARD,
+                              'flex min-h-16 items-center gap-3 p-3 outline-none hover:border-zinc-300 focus-visible:ring-2 focus-visible:ring-green-700/40 dark:hover:border-zinc-700',
+                            )}
+                          >
+                            {content}
+                            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
+                          </Link>
                         )}
                       </li>
                     );
                   })}
                 </ul>
-              </section>
+              </details>
             </>
           ) : !desk.paused ? (
             <FormAlert tone="info">
-              You have sent {desk.dailyCap} messages in the last day, which is the limit for one market. You can send again tomorrow.
+              Daily limit of {desk.dailyCap} messages reached. Try again tomorrow.
             </FormAlert>
           ) : null}
         </>
       )}
 
-      <section aria-labelledby="sent" className="flex flex-col gap-3">
-        <h2 id="sent" className="text-base font-semibold tracking-tight">
-          Sent <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{desk.history.length}</span>
-        </h2>
-        {desk.history.length === 0 ? (
-          anyone ? (
-            <MessagesEmpty icon={<Mail aria-hidden="true" className="size-6" />} title="Nothing sent yet">
-              Messages you send show up here, with who got them and who opened them.
-            </MessagesEmpty>
-          ) : null
-        ) : (
+      {desk.history.length > 0 && (
+        <section aria-labelledby="sent" className="flex flex-col gap-3">
+          <h2 id="sent" className="text-base font-semibold tracking-tight">
+            Sent <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{desk.history.length}</span>
+          </h2>
           <ul className={cn(CARD, 'divide-y divide-zinc-200 overflow-hidden dark:divide-zinc-800')}>
             {desk.history.map((message) => (
               <li key={message.id}>
@@ -168,13 +151,12 @@ export default async function MarketMessagesPage({ params }: { params: Promise<{
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
 
       {anyone ? (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Messages go by email from Farmer Markets with your market&apos;s name, and replies come to {desk.replyTo}. Up to {desk.dailyCap} messages a day.
-          Vendors can turn off your emails and still see every message in their dashboard.
+          Replies go to {desk.replyTo}. {left} of {desk.dailyCap} messages left today.
         </p>
       ) : null}
     </div>

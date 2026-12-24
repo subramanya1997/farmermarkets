@@ -42,10 +42,10 @@ export default async function AdminSettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
-      <PageHeader title="Settings">Who can open the admin dashboard and where its emails go. Read only.</PageHeader>
+      <PageHeader title="Settings">Read-only settings.</PageHeader>
 
       <SettingsSections>
-        <SettingsSection title="Admin access" description="Who can open these pages, and where that list comes from.">
+        <SettingsSection title="Admin access">
           {admins.length ? (
             <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {admins.map((email) => (
@@ -80,7 +80,7 @@ export default async function AdminSettingsPage() {
           </p>
         </SettingsSection>
 
-        <SettingsSection title="Email" description="Where review alerts go and how site email is sent.">
+        <SettingsSection title="Email">
           <Facts>
             <Fact className={FACT} label="Review alerts go to">
               {admins.length ? 'Every admin above' : <Muted>No one, so alerts are skipped</Muted>}
@@ -94,7 +94,7 @@ export default async function AdminSettingsPage() {
           </p>
         </SettingsSection>
 
-        <SettingsSection title="Changing these" description="Everything on this page comes from Vercel environment variables.">
+        <SettingsSection title="Vercel environment variables">
           <div className="space-y-3 p-5 text-sm leading-6 text-zinc-700 sm:p-6 dark:text-zinc-300">
             <p>
               All of these are environment variables on the Vercel project (Settings, then Environment Variables). A change

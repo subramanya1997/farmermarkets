@@ -1,13 +1,21 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { AlertCircle, BadgeCheck, CalendarDays, CalendarRange, Clock, FileText, ListOrdered, MapPin, Pencil, RotateCcw, Tent } from 'lucide-react';
+import {
+  AlertCircle,
+  CalendarDays,
+  Clock,
+  FileText,
+  ListOrdered,
+  Tent,
+} from 'lucide-react';
 import { requireOrganizer } from '@/lib/organizer';
 import { applicationHref, missingCategory, missingQuestions } from '@/lib/vendorDashboard';
 import { attendanceLabel } from '@/lib/vendorRules';
-import type { VendorApplicationView } from '@/lib/vendors';
+import { getApplicationDrafts, type VendorApplicationView } from '@/lib/vendors';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { buttonVariants } from '@/components/ui/button';
-import { PageHeader } from '@/components/dashboard/DocBits';
-import { ApplicationBadge, NoteFrom, place, plural } from '@/components/vendor/bits';
+import { ApplicationBadge, NoteFrom, place, plural, PRIMARY, resultAction } from '@/components/vendor/bits';
+import { discoveryApplications, discoveryOrigin } from '../_lib/discovery';
 import { MarketPicker } from '@/components/vendor/MarketPicker';
 import { SuggestedList } from '@/components/vendor/SuggestedMarkets';
 import { WithdrawButton } from '@/components/vendor/WithdrawButton';
@@ -22,52 +30,71 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const PRIMARY_SMALL = 'h-11 w-full bg-green-700 text-white hover:bg-green-800 sm:h-9 sm:w-auto dark:bg-green-700 dark:hover:bg-green-600';
-
-export default async function VendorMarketsPage() {
+export default async function VendorMarketsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
   const user = await requireOrganizer('/vendor/markets');
-  const overview = await cachedVendorOverview(user);
+  const [overview, drafts] = await Promise.all([cachedVendorOverview(user), getApplicationDrafts(user)]);
   // Anything that needs the vendor comes first; otherwise newest first, as loaded.
   const applications = [...overview.applications].sort((a, b) => Number(needsAction(b)) - Number(needsAction(a)));
-  const appliedSlugs = overview.applications.flatMap((application) =>
-    application.market && application.status !== 'withdrawn' ? [application.market.slug] : [],
-  );
+  const origin = await discoveryOrigin(overview);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Markets" />
-
-      <section aria-labelledby="apply">
-        <h2 id="apply" className="scroll-mt-16 text-lg font-semibold tracking-tight">
-          Apply to a market
-        </h2>
-        <div className="mt-3">
-          <MarketPicker appliedSlugs={appliedSlugs} hideLabel />
-        </div>
-        {overview.suggestedMarkets.length > 0 ? (
-          <div className="mt-4">
-            <h3 className="text-sm font-medium">From your invitation</h3>
-            <SuggestedList markets={overview.suggestedMarkets} />
+    <div className="mx-auto max-w-3xl">
+      <h1 className="sr-only">Markets</h1>
+      <Tabs defaultValue={tab === 'applications' ? 'applications' : 'discover'} className="gap-1">
+        <TabsList aria-label="Markets" className="w-full">
+          <TabsTrigger value="discover">Discover</TabsTrigger>
+          <TabsTrigger value="applications">Applications{applications.length + drafts.length > 0 && ` (${applications.length + drafts.length})`}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="discover" forceMount className="data-[state=inactive]:hidden">
+          <div className="mt-3">
+            <MarketPicker hideLabel origin={origin} categories={overview.live?.products ?? overview.draft.products} applications={discoveryApplications(overview)}
+              drafts={drafts.map(draft => draft.seasonId)} privateOnly={overview.marketOnly} />
           </div>
-        ) : null}
-      </section>
-
-      <section aria-labelledby="applications" className="space-y-3">
-        <h2 id="applications" className="text-lg font-semibold tracking-tight">
-          Your applications
-        </h2>
-        {applications.length === 0 ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">No applications yet.</p>
-        ) : (
-          <ul className="divide-y border-t">
-            {applications.map((application) => (
-              <li key={application.id}>
-                <ApplicationRow application={application} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          {overview.suggestedMarkets.length > 0 ? (
+            <div className="mt-4">
+              <h3 className="text-sm font-medium">From your invitation</h3>
+              <SuggestedList markets={overview.suggestedMarkets} />
+            </div>
+          ) : null}
+        </TabsContent>
+        <TabsContent value="applications" className="space-y-4 pt-3">
+          {drafts.length > 0 && (
+            <section aria-labelledby="drafts">
+              <h2 id="drafts" className="text-lg font-semibold tracking-tight">
+                Private drafts
+              </h2>
+              <ul className="mt-2 divide-y rounded-xl border px-4">
+                {drafts.map((draft) => (
+                  <li key={draft.seasonId}>
+                    <Link
+                      className="group flex min-h-16 items-center justify-between gap-3 py-2 text-sm"
+                      href={`/vendor/markets/apply?market=${encodeURIComponent(draft.slug)}&season=${draft.seasonId}`}
+                    >
+                      <span className="min-w-0 wrap-anywhere group-hover:underline">
+                        {draft.name} · {draft.seasonName}
+                      </span>
+                      <span className={resultAction(true)}>Resume</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {applications.length > 0 && drafts.length > 0 && <h2 className="text-lg font-semibold">Submitted</h2>}
+          {applications.length === 0 && drafts.length === 0 ? (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">No applications yet.</p>
+          ) : applications.length > 0 ? (
+            <ul className="divide-y border-t">
+              {applications.map((application) => (
+                <li key={application.id}>
+                  <ApplicationRow application={application} />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -78,9 +105,9 @@ function ApplicationRow({ application }: { application: VendorApplicationView })
   const count = missingQuestions(application);
   const attention = needsDocument(application);
   const where = place(market);
-  const days = attendanceLabel(application.days);
+  const days = season?.configured ? '' : attendanceLabel(application.days);
   const rejected = application.checklist.filter((line) => line.submission?.status === 'rejected');
-  const applyHref = market ? (open ? applicationHref(application) : applicationHref({ market, season: null })) : null;
+  const applyHref = market ? (!application.past ? applicationHref(application) : applicationHref({ market, season: null })) : null;
   const name = market?.name ?? 'A market no longer in the directory';
 
   return (
@@ -97,28 +124,12 @@ function ApplicationRow({ application }: { application: VendorApplicationView })
                 name
               )}
             </h3>
-            {where ? (
-              <p className="mt-0.5 flex items-center gap-1 text-sm text-zinc-500 dark:text-zinc-400">
-                <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
-                {where}
-              </p>
-            ) : null}
+            <p className="mt-1 text-sm text-muted-foreground">
+              {[where, season?.name, application.past && 'Ended'].filter(Boolean).join(' · ')}
+            </p>
           </div>
           {!application.past && !(status === 'pending' && needsAction(application)) && <ApplicationBadge status={status} />}
         </div>
-
-        {season ? (
-          <p className="flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400">
-            <CalendarRange aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
-            {application.past
-              ? status === 'approved'
-                ? `You sold here in the ${season.name}.`
-                : `You applied for the ${season.name}, which has ended.`
-              : status === 'approved' && season.status === 'upcoming'
-                ? `You are in for the ${season.name}. You show on the market page when it starts.`
-                : season.name}
-          </p>
-        ) : null}
 
         {status === 'waitlisted' && !application.past ? (
           <p className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
@@ -133,21 +144,25 @@ function ApplicationRow({ application }: { application: VendorApplicationView })
         {application.reapply && market ? (
           <div className="py-2">
             <p className="text-sm font-medium text-green-950 dark:text-green-100">The {application.reapply.seasonName} is open</p>
-            <p className="mt-0.5 mb-2 text-sm text-green-900 dark:text-green-200">Reuse your answers and valid documents.</p>
-            <ReapplyButton
-              slug={market.slug}
-              seasonId={application.reapply.seasonId}
-              seasonName={application.reapply.seasonName}
-              marketName={market.name}
-            />
+            {application.reapply.configured ? (
+              <Link
+                href={`/vendor/markets/apply?market=${encodeURIComponent(market.slug)}&season=${application.reapply.seasonId}`}
+                className={cn(buttonVariants(), PRIMARY, 'mt-2')}
+              >
+                Choose dates and apply
+              </Link>
+            ) : (
+              <>
+                <p className="mt-0.5 mb-2 text-sm text-green-900 dark:text-green-200">Reuse your answers and valid documents.</p>
+                <ReapplyButton
+                  slug={market.slug}
+                  seasonId={application.reapply.seasonId}
+                  seasonName={application.reapply.seasonName}
+                  marketName={market.name}
+                />
+              </>
+            )}
           </div>
-        ) : null}
-
-        {application.confirmed && !application.past && season?.status !== 'upcoming' ? (
-          <p className="flex items-center gap-1.5 text-sm font-medium text-green-800 dark:text-green-300">
-            <BadgeCheck aria-hidden="true" className="size-4 shrink-0" />
-            Confirmed by the market
-          </p>
         ) : null}
 
         {days || application.stallNote ? (
@@ -176,10 +191,10 @@ function ApplicationRow({ application }: { application: VendorApplicationView })
         {status === 'pending' && !count && !application.past ? (
           <p className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
             <Clock aria-hidden="true" className="size-4 shrink-0" />
-            {application.waitingOnProfile
-              ? 'Awaiting profile approval'
-              : application.decider === 'organizer'
-                ? 'Under market review'
+            {application.decider === 'organizer'
+              ? 'Sent to the market organizer for review'
+              : application.waitingOnProfile
+                ? 'Public profile in review'
                 : 'Under Farmer Markets review'}
           </p>
         ) : null}
@@ -206,15 +221,13 @@ function ApplicationRow({ application }: { application: VendorApplicationView })
       </div>
 
       {market ? (
-        <div className="mt-3 flex flex-wrap-reverse items-center gap-2 sm:flex-row-reverse sm:justify-end">
+        <div className="mt-3 flex flex-row-reverse flex-wrap items-center justify-end gap-2">
           {open ? <WithdrawButton applicationId={application.id} marketName={market.name} listed={status === 'approved'} /> : null}
           {application.past && application.reapply ? null : (
             <Link
               href={open ? actionHref(application) : applyHref!}
-              className={cn(buttonVariants(), PRIMARY_SMALL)}
-              aria-label={`${count ? 'Answer questions for' : open ? 'Edit' : 'Apply again to'} ${market.name}`}
+              className={open && !needsAction(application) ? buttonVariants({ variant: 'outline' }) : cn(buttonVariants(), PRIMARY, 'max-sm:w-auto')}
             >
-              {open ? <Pencil aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
               {open
                 ? count
                   ? `Answer ${plural(count, 'question', 'questions')}`
@@ -222,8 +235,11 @@ function ApplicationRow({ application }: { application: VendorApplicationView })
                     ? 'Choose a product'
                     : attention
                       ? 'Add documents'
-                      : 'Edit application'
+                      : season?.configured
+                        ? 'View application'
+                        : 'Edit application'
                 : 'Apply again'}
+              <span className="sr-only"> for {market.name}</span>
             </Link>
           )}
         </div>

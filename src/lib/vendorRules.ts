@@ -28,12 +28,9 @@ export function vendorPagePublic(vendor: { hasLiveProfile: boolean; suspended: b
   return vendor.hasLiveProfile && !vendor.suspended;
 }
 
-/**
- * An organizer hears about an application only once an admin has approved
- * the vendor's profile at least once, so strangers cannot reach organizers.
- */
-export function applicationVisibleToOrganizer(vendor: { hasLiveProfile: boolean; suspended: boolean }, status: ApplicationStatus): boolean {
-  return vendor.hasLiveProfile && !vendor.suspended && status !== 'withdrawn';
+/* A private business snapshot is sufficient for the market that received it. */
+export function applicationVisibleToOrganizer(vendor: { hasLiveProfile: boolean; suspended: boolean }, status: ApplicationStatus, hasBusiness = false): boolean {
+  return (hasBusiness || vendor.hasLiveProfile) && !vendor.suspended && status !== 'withdrawn';
 }
 
 /**
@@ -72,12 +69,10 @@ export interface DocumentAccess {
 }
 
 /**
- * A document is private to its vendor, the admin, and the organizers of a
- * market it was actually sent to. Applying to a market without attaching
- * the document gives that market's organizers nothing.
+ * Only the vendor and authorized reviewers of an attached market can see
+ * a document. Platform admin status alone grants no access.
  */
 export function canReadDocument(viewer: DocumentViewer, document: DocumentAccess): boolean {
-  if (viewer.isAdmin) return true;
   if (viewer.vendorId && viewer.vendorId === document.vendorId) return true;
   return document.attachedMarketIds.some((marketId) => viewer.managedMarketIds.includes(marketId));
 }

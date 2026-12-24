@@ -6,7 +6,8 @@
  * needs a real row (an application, or the organizer saving a setting).
  */
 import 'server-only';
-import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { marketDay, type SeasonOffer } from './seasonOffer';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
 import {
   applicationWindow,
@@ -20,11 +21,15 @@ import {
   type WindowState,
 } from './seasonRules';
 
-const { marketSeasons, vendorApplications } = dbSchema;
+const { marketSeasons, vendorApplications, vendors } = dbSchema;
 
 export type SeasonRow = typeof marketSeasons.$inferSelect;
 
 export interface SeasonView {
+  offer: SeasonOffer | null;
+  revision: number;
+  privateDraft: boolean;
+  paused: boolean;
   /** Null for the default season of a market that has not saved one yet. */
   id: string | null;
   marketId: string;
@@ -53,25 +58,34 @@ export function seasonToday(): string {
 }
 
 export function seasonView(row: SeasonRow, today = seasonToday()): SeasonView {
+  const published = row.publishedForm;
+  const live = published ?? row;
+  const privateDraft = !row.legacy && !published;
+  const day = published ? marketDay(published.offer.timezone) : today;
   return {
     id: row.id,
     marketId: row.marketId,
-    name: row.name,
+    name: live.name,
     status: row.status,
-    startsOn: row.startsOn,
-    endsOn: row.endsOn,
-    applicationsOpenOn: row.applicationsOpenOn,
-    applicationsCloseOn: row.applicationsCloseOn,
-    questions: readQuestions(row.questions),
-    questionsEdited: row.questions !== null,
-    categories: readCategories(row.categories),
+    startsOn: live.startsOn,
+    endsOn: live.endsOn,
+    applicationsOpenOn: live.applicationsOpenOn,
+    applicationsCloseOn: live.applicationsCloseOn,
+    questions: readQuestions(live.questions),
+    questionsEdited: live.questions !== null,
+    categories: readCategories(live.categories),
+    offer: published?.offer ?? null,
+    revision: published?.revision ?? 0,
+    privateDraft,
+    paused: row.paused,
     returningInvited: row.returningInvited,
-    window: applicationWindow(row, today),
+    window: privateDraft || row.paused || row.status === 'past' || (published?.endsOn && day > published.endsOn) ? 'closed' : applicationWindow(live, day),
   };
 }
 
 function defaultSeason(marketId: string, today: string): SeasonView {
   return {
+    offer: null, revision: 0, privateDraft: false, paused: false,
     id: null,
     marketId,
     name: defaultSeasonName(today),
@@ -95,6 +109,28 @@ function group(marketId: string, rows: readonly SeasonRow[], today: string): Mar
     upcoming: views.find((season) => season.status === 'upcoming') ?? null,
     past: views.filter((season) => season.status === 'past'),
   };
+}
+
+/** Manager screen only. Never pass unpublished settings to an applicant. */
+export async function seasonEditor(marketId: string) {
+  const rows = await getDb().select().from(marketSeasons).where(and(eq(marketSeasons.marketId, marketId), ne(marketSeasons.status, 'past')));
+  function editable(row?: SeasonRow) {
+    const view = row ? seasonView(row) : defaultSeason(marketId, seasonToday());
+    return {
+      ...view,
+      ...(row && {
+        name: row.name, startsOn: row.startsOn, endsOn: row.endsOn,
+        applicationsOpenOn: row.applicationsOpenOn, applicationsCloseOn: row.applicationsCloseOn,
+        questions: readQuestions(row.questions), questionsEdited: row.questions !== null, categories: readCategories(row.categories),
+      }),
+      editor: {
+        draft: row?.offerDraft ?? null, version: row?.formVersion ?? 0,
+        published: row?.publishedForm ?? null, paused: row?.paused ?? false, legacy: row?.legacy ?? true,
+      },
+    };
+  }
+  const upcoming = rows.find(row => row.status === 'upcoming');
+  return { current: editable(rows.find(row => row.status === 'current')), upcoming: upcoming ? editable(upcoming) : null };
 }
 
 /** A market's seasons. Creates nothing. */
@@ -171,11 +207,9 @@ export async function approvedByCategory(season: SeasonView): Promise<Record<str
   return counts;
 }
 
-/** Each wait-listed application's place in line (1 is next), for the given seasons. */
-export async function waitlistPlaces(seasonIds: readonly string[]): Promise<Map<string, { place: number; of: number }>> {
-  const ids = [...new Set(seasonIds)];
-  if (ids.length === 0) return new Map();
-  const rows = await getDb()
+/** Position emails, vendor receipts and reordering must use the same visible queue as the desk. */
+export async function waitlistRows(ids: string[]) {
+  return getDb()
     .select({
       id: vendorApplications.id,
       seasonId: vendorApplications.seasonId,
@@ -184,8 +218,19 @@ export async function waitlistPlaces(seasonIds: readonly string[]): Promise<Map<
       createdAt: vendorApplications.createdAt,
     })
     .from(vendorApplications)
-    .where(and(inArray(vendorApplications.seasonId, ids), eq(vendorApplications.status, 'waitlisted')))
+    .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
+    .where(and(
+      inArray(vendorApplications.seasonId, ids), eq(vendorApplications.status, 'waitlisted'),
+      isNull(vendors.suspendedAt), or(isNotNull(vendors.profile), isNotNull(vendorApplications.business)),
+    ))
     .orderBy(asc(vendorApplications.createdAt));
+}
+
+/** Each wait-listed application's place in line (1 is next), for the given seasons. */
+export async function waitlistPlaces(seasonIds: readonly string[]): Promise<Map<string, { place: number; of: number }>> {
+  const ids = [...new Set(seasonIds)];
+  if (ids.length === 0) return new Map();
+  const rows = await waitlistRows(ids);
   const places = new Map<string, { place: number; of: number }>();
   for (const id of ids) {
     const line = waitlistOrder(rows.filter((row) => row.seasonId === id));
@@ -197,11 +242,11 @@ export async function waitlistPlaces(seasonIds: readonly string[]): Promise<Map<
 /** Other seasons' questions and answers of one vendor, newest first, for suggestions. */
 export async function earlierAnswers(vendorId: string, exceptApplicationId?: string): Promise<{ questions: SeasonQuestion[]; answers: unknown }[]> {
   const rows = await getDb()
-    .select({ id: vendorApplications.id, answers: vendorApplications.answers, questions: marketSeasons.questions })
+    .select({ id: vendorApplications.id, answers: vendorApplications.answers, questions: marketSeasons.questions, published: marketSeasons.publishedForm, submission: vendorApplications.submission })
     .from(vendorApplications)
     .innerJoin(marketSeasons, eq(marketSeasons.id, vendorApplications.seasonId))
     .where(and(eq(vendorApplications.vendorId, vendorId), ne(vendorApplications.answers, {})))
     .orderBy(desc(vendorApplications.updatedAt))
     .limit(40);
-  return rows.filter((row) => row.id !== exceptApplicationId).map((row) => ({ questions: readQuestions(row.questions), answers: row.answers }));
+  return rows.filter((row) => row.id !== exceptApplicationId).map((row) => ({ questions: row.submission?.questions ?? readQuestions(row.published?.questions ?? row.questions), answers: row.submission?.answers ?? row.answers }));
 }

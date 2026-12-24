@@ -53,8 +53,15 @@ export function seasonApprovedEmail(input: {
   promoted: boolean;
   /** The season has not started, so the vendor is not on the market page yet. */
   upcoming: boolean;
+  privateProfile?: boolean;
   note?: string | null;
 }): EmailContent {
+  if (input.privateProfile) return build({
+    subject: `Approved for ${input.seasonName} at ${input.marketName}`,
+    paragraphs: ['The organizer approved your business. Check which dates and products are confirmed before you attend. Your vendor profile remains private.'],
+    note: input.note,
+    cta: { href: absoluteUrl('/vendor/markets'), label: 'View decisions' },
+  });
   const opening = input.promoted ? `A spot opened at ${input.marketName} and the market gave it to you.` : 'Your application was approved.';
   return build({
     subject: input.promoted
@@ -75,7 +82,7 @@ export function seasonApprovedEmail(input: {
 }
 
 /** Tells last season's vendors that the next season is open, with a one-tap way back in. */
-export function seasonOpenEmail(input: { marketName: string; marketSlug: string; seasonName: string; closesOn?: string | null }): EmailContent {
+export function seasonOpenEmail(input: { marketName: string; marketSlug: string; seasonName: string; seasonId: string; closesOn?: string | null }): EmailContent {
   const closes = input.closesOn
     ? ` Applications close on ${new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${input.closesOn}T00:00:00Z`))}.`
     : '';
@@ -83,8 +90,8 @@ export function seasonOpenEmail(input: { marketName: string; marketSlug: string;
     subject: `${input.marketName} is taking applications for the ${input.seasonName}`,
     paragraphs: [
       `${input.marketName} has opened applications for the ${input.seasonName}.${closes}`,
-      'You sold there before, so you can apply again with one tap. We carry over your answers and the documents that are still valid.',
+      'Review this season’s dates and requirements before applying again.',
     ],
-    cta: { href: absoluteUrl(`/vendor/markets/apply?market=${encodeURIComponent(input.marketSlug)}`), label: 'Apply again' },
+    cta: { href: absoluteUrl(`/vendor/markets/apply?market=${encodeURIComponent(input.marketSlug)}&season=${input.seasonId}`), label: 'Apply again' },
   });
 }

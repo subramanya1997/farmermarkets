@@ -48,7 +48,7 @@ export default async function StallsPage({
             rel="noopener"
             className="inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline dark:text-green-400"
           >
-            See the public stall map
+            Public stall map
             <ArrowUpRight aria-hidden="true" className="size-3.5" />
           </a>
         ) : null}

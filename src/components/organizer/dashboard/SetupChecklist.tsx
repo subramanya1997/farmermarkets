@@ -2,20 +2,18 @@
 
 import { useState, useSyncExternalStore, useTransition } from 'react';
 import Link from 'next/link';
-import { Check, ChevronDown, ChevronRight, Copy, Images, ListChecks, Upload, UserPlus } from 'lucide-react';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Check, ChevronDown, ChevronRight, Copy, Images, ListChecks, UserPlus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import type { SetupChecklist as SetupState } from '@/lib/setupChecklist';
 import { cn } from '@/lib/utils';
 import { markSetupStepAction } from '@/app/(app)/dashboard/setupActions';
 
 const ROW = 'flex min-h-12 items-center gap-3 py-2 text-sm';
-const ACTION = cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-11 sm:h-9');
 const LINK = 'inline-flex min-h-11 items-center text-sm font-medium text-green-700 hover:underline dark:text-green-400';
 
 const tasks = {
   listing: { icon: ListChecks, title: 'Check listing' },
   photo: { icon: Images, title: 'Add a photo' },
-  vendors: { icon: Upload, title: 'Invite vendors' },
   team: { icon: UserPlus, title: 'Invite a teammate' },
 };
 
@@ -47,53 +45,54 @@ function useExpanded(slug: string, defaultOpen: boolean) {
   return { expanded, toggle };
 }
 
-export function SetupChecklist({ slug, marketName, applyUrl, setup, address, hours }: {
-  slug: string;
-  marketName: string;
-  applyUrl: string;
-  setup: SetupState;
-  address?: string;
-  hours: string[];
-}) {
-  const { expanded, toggle } = useExpanded(slug, !setup.collapsed);
-  const [copy, setCopy] = useState<'idle' | 'copied' | 'manual'>('idle');
+function useSetupStep(slug: string, step: 'listing' | 'link') {
   const [error, setError] = useState('');
   const [pending, startTransition] = useTransition();
-  const base = `/dashboard/markets/${slug}`;
-  const remaining = setup.steps.filter((step) => !step.done);
-  const done = setup.steps.length - remaining.length;
-
-  function mark(step: 'listing' | 'link') {
+  function mark(onSuccess?: () => void) {
     setError('');
     startTransition(async () => {
       try {
         // Changes are reflected only after the action revalidates the dashboard.
         const result = await markSetupStepAction(slug, step);
         if (!result.ok) setError(result.error);
+        else onSuccess?.();
       } catch {
         setError('Couldn’t save progress. Try again.');
       }
     });
   }
+  return { pending, error, mark };
+}
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(applyUrl);
-      setCopy('copied');
-    } catch {
-      setCopy('manual');
-    }
-  }
+export function SetupChecklist({ slug, marketName, setup, address, hours }: {
+  slug: string;
+  marketName: string;
+  setup: SetupState;
+  address?: string;
+  hours: string[];
+}) {
+  const { expanded, toggle } = useExpanded(slug, !setup.collapsed);
+  const { pending, error, mark } = useSetupStep(slug, 'listing');
+  const base = `/dashboard/markets/${slug}`;
+  const remaining = setup.steps.filter((step) => !step.done);
+  const done = setup.steps.length - remaining.length;
+
+  if (!remaining.length) return null;
 
   return (
-    <section aria-label={`Setup for ${marketName}`} className="border-t">
+    <section aria-label={`Setup for ${marketName}`} className="rounded-xl border px-4 py-1 sm:px-5">
       <button type="button" aria-expanded={expanded} onClick={toggle}
-        className={cn(ROW, 'w-full gap-2 text-left font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-800')}>
-        Market setup
-        <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">{done} of {setup.steps.length} done</span>
-        <ChevronDown aria-hidden="true" className={cn('ml-auto size-4', expanded && 'rotate-180')} />
+        className="flex min-h-14 w-full flex-wrap items-center gap-x-3 gap-y-1 py-3 text-left">
+        <span className="font-semibold tracking-tight">Listing and team</span>
+        <span className="ml-auto flex items-center gap-3">
+          <span aria-hidden="true" className="hidden h-1.5 w-32 overflow-hidden rounded-full bg-muted sm:block">
+            <span className="block h-full rounded-full bg-green-700 dark:bg-green-500" style={{ width: (100 * done / setup.steps.length) + '%' }} />
+          </span>
+          <span className="text-sm text-zinc-600 dark:text-zinc-400">{done} of {setup.steps.length} done</span>
+          <ChevronDown aria-hidden="true" className={cn('size-4', expanded && 'rotate-180')} />
+        </span>
       </button>
-      <ul hidden={!expanded} className="divide-y">
+      <ul hidden={!expanded} className="divide-y border-t">
         {remaining.map(({ key }) => {
           const { icon: Icon, title } = tasks[key];
           const lead = (
@@ -115,49 +114,57 @@ export function SetupChecklist({ slug, marketName, applyUrl, setup, address, hou
           return (
             <li key={key} className={cn(ROW, 'flex-wrap gap-y-2 pb-3')}>
               <div className="flex w-full items-center gap-3 sm:w-auto sm:flex-1">{lead}</div>
-              {key === 'listing' ? (
-                <>
-                  <div className="w-full pl-7 text-zinc-600 sm:order-last dark:text-zinc-400">
-                    <p className="wrap-anywhere">{address || 'No street address listed'}</p>
-                    {hours.length ? hours.map((line, i) => <p key={i}>{line}</p>) : <p>No hours listed</p>}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-4 pl-7 sm:pl-0">
-                    <Button type="button" className={ACTION} variant="outline" disabled={pending} onClick={() => mark('listing')}>
-                      <Check aria-hidden="true" /> Looks right
-                    </Button>
-                    <Link href={base + '#hours'} className={LINK}>Hours</Link>
-                    <Link href={base + '#place'} className={LINK}>Address and map pin</Link>
-                  </div>
-                </>
-              ) : !setup.accepting ? (
-                <Link href={base + '/vendors?tab=checklist'} className={cn(LINK, 'pl-7 sm:pl-0')}>Review paused applications</Link>
-              ) : (
-                <>
-                  <div className="flex flex-wrap gap-2 pl-7 sm:pl-0">
-                    <Link href={base + '/roster'} className={ACTION}>Import list</Link>
-                    <Button type="button" className={ACTION} variant="outline" onClick={copyLink} aria-label={`Copy vendor application link for ${marketName}`}>
-                      {copy === 'copied' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                      {copy === 'copied' ? 'Copied' : 'Copy link'}
-                    </Button>
-                  </div>
-                  {copy !== 'idle' ? (
-                    <div className="w-full pl-7">
-                      {copy === 'manual' ? (
-                        <input readOnly aria-label="Vendor application link" value={applyUrl} onFocus={(event) => event.target.select()} className="h-11 w-full rounded-md border px-2" />
-                      ) : null}
-                      <span role="status" className="text-zinc-600 dark:text-zinc-400">
-                        {copy === 'copied' ? 'Link copied. Share it with vendors.' : 'Select and copy this link to share.'}
-                      </span>{' '}
-                      <button type="button" className={LINK} disabled={pending} onClick={() => mark('link')}>I’ve shared it</button>
-                    </div>
-                  ) : null}
-                </>
-              )}
+              <div className="w-full pl-7 text-zinc-600 sm:order-last dark:text-zinc-400">
+                <p className="wrap-anywhere">{address || 'No street address listed'}</p>
+                {hours.length ? hours.map((line, i) => <p key={i}>{line}</p>) : <p>No hours listed</p>}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 pl-7 sm:pl-0">
+                <Button type="button" variant="outline" disabled={pending} onClick={() => mark()}>
+                  <Check aria-hidden="true" /> Looks right
+                </Button>
+                <Link href={base + '#hours'} className={LINK}>Hours</Link>
+                <Link href={base + '#place'} className={LINK}>Address and map pin</Link>
+              </div>
             </li>
           );
         })}
       </ul>
       {error ? <p role="alert" className="pb-3 text-sm text-red-700 dark:text-red-400">{error}</p> : null}
     </section>
+  );
+}
+
+export function ShareApplication({ slug, applyUrl, primary, shared }: {
+  slug: string;
+  applyUrl: string;
+  primary: boolean;
+  shared: boolean;
+}) {
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const { pending, error, mark } = useSetupStep(slug, 'link');
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(applyUrl);
+      setCopy('copied');
+    } catch {
+      setCopy('manual');
+    }
+  }
+  return (
+    <div className="min-w-0 max-w-full text-sm">
+      <Button type="button" variant="outline" onClick={copyLink}
+        className={cn(primary && 'border-green-700 bg-green-700 text-white hover:bg-green-800 hover:text-white dark:bg-green-700')}>
+        {copy === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}
+        {copy === 'copied' ? 'Link copied' : 'Copy application link'}
+      </Button>
+      {copy === 'manual' && (
+        <input readOnly aria-label="Vendor application link" value={applyUrl} onFocus={(event) => event.target.select()} className="market-control mt-2 block w-full border px-3" />
+      )}
+      <span role="status" className="sr-only">{copy === 'copied' ? 'Link copied' : copy === 'manual' ? 'Select and copy this link.' : ''}</span>
+      {copy !== 'idle' && !shared && (
+        <div><button type="button" className={LINK} disabled={pending} onClick={() => mark(() => setCopy('idle'))}>I’ve shared it</button></div>
+      )}
+      {error && <p role="alert" className="text-red-700 dark:text-red-400">{error}</p>}
+    </div>
   );
 }

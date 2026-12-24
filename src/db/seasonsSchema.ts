@@ -4,7 +4,8 @@
  * Kept in its own module and re-exported from schema.ts. It imports nothing
  * from schema.ts, so `vendor_applications.season_id` can point here.
  */
-import { boolean, date, index, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { PublishedForm, SeasonOffer } from '../lib/seasonOffer';
+import { integer, boolean, date, index, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 /** `current`: the season on the public page. `upcoming`: the next one, open for applications early. */
@@ -29,6 +30,12 @@ export const marketSeasons = pgTable(
     categories: jsonb('categories').notNull().default({}),
     /** True once last season's vendors were emailed that this season is open. */
     returningInvited: boolean('returning_invited').notNull().default(false),
+    // Legacy forms stay live until the organizer explicitly publishes a configuration.
+    legacy: boolean('legacy_form').notNull().default(true),
+    offerDraft: jsonb('offer_draft').$type<SeasonOffer>(),
+    publishedForm: jsonb('published_form').$type<PublishedForm>(),
+    formVersion: integer('form_version').notNull().default(0),
+    paused: boolean('intake_paused').notNull().default(false),
     createdBy: text('created_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

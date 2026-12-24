@@ -49,18 +49,20 @@ export function AnnouncementsToggle({ optedOut }: { optedOut: boolean }) {
           className={cn('mt-0.5 size-5', GREEN_CHECK)}
         />
         <span className="min-w-0">
-          <span className="block font-medium">Send me announcements</span>
-          <span className="mt-0.5 block text-zinc-500 dark:text-zinc-400">New features, and markets near you looking for vendors. A few times a year.</span>
+          <span className="block font-medium">Email me announcements</span>
+          <span className="mt-0.5 block text-zinc-500 dark:text-zinc-400">Occasional news about features and market openings.</span>
         </span>
       </Label>
-      <p aria-live="polite" className="min-h-5 pl-8 text-sm">
+      <p aria-live="polite" className="pl-8 text-sm empty:hidden">
         {saving ? (
           <span className="inline-flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400">
             <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
             Saving
           </span>
         ) : message ? (
-          <span className={message.tone === 'ok' ? 'text-green-800 dark:text-green-300' : 'font-medium text-red-700 dark:text-red-400'}>{message.text}</span>
+          <span className={message.tone === 'ok' ? 'text-green-800 dark:text-green-300' : 'font-medium text-red-700 dark:text-red-400'}>
+            {message.text}
+          </span>
         ) : null}
       </p>
     </div>

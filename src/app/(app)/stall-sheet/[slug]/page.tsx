@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
 import { isoDay } from '@/lib/offeringDays';
 import { stallDesk } from '@/lib/stalls';
-import { expectedOn, flatStalls, marketDaysFrom, resolveDay, stallSize } from '@/lib/stallRules';
+import { allowedOn, expectedOn, flatStalls, rosterDays, resolveDay, stallSize } from '@/lib/stallRules';
 import { featureWords, longDay } from '@/components/stalls/bits';
 import { PrintButton } from '@/components/stalls/PrintButton';
 
@@ -36,13 +36,13 @@ export default async function StallSheetPage({
   const desk = await stallDesk(user, market);
   if (!desk) notFound();
 
-  const day = isoDay(Array.isArray(rawDay) ? rawDay[0] : rawDay) ?? marketDaysFrom(desk.today, desk.weekdays, 1)[0] ?? desk.today;
+  const day = isoDay(Array.isArray(rawDay) ? rawDay[0] : rawDay) ?? rosterDays(desk.vendors, desk.today, desk.weekdays, 1)[0] ?? desk.today;
   const { plan } = resolveDay(desk.assignments, day);
   const vendors = new Map(desk.vendors.map((vendor) => [vendor.id, vendor]));
   const said = new Map(desk.attendance.filter((row) => row.day === day).map((row) => [row.vendorId, row]));
   const stalls = flatStalls(desk.layout);
   const placed = new Set(Object.values(plan));
-  const unplaced = desk.vendors.filter((vendor) => !placed.has(vendor.id) && expectedOn(vendor.days, day, said.get(vendor.id)?.vendorStatus ?? null));
+  const unplaced = desk.vendors.filter((vendor) => allowedOn(vendor, day) && !placed.has(vendor.id) && expectedOn(vendor.days, day, said.get(vendor.id)?.vendorStatus ?? null));
   const filled = stalls.filter((stall) => vendors.has(plan[stall.id])).length;
 
   return (

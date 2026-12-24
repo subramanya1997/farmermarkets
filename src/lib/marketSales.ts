@@ -10,13 +10,16 @@
  * real database.
  */
 import 'server-only';
+import { marketToday } from './marketClock';
+import { inCurrentSeason } from './seasonsSql';
+import { approvedSeasonDates } from './seasonOffer';
 import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
 import { canManageMarket, type SessionUser } from './organizer';
 import { getVendorForUser, deskVendor, marketVendorDesk, type DeskApplication } from './vendors';
 import { readVendorDraft, readVendorProfile } from './vendorProfile';
 import { toCsv, attendanceLabel } from './vendorRules';
-import { usToday, type DayRange } from './offeringDays';
+import type { DayRange } from './offeringDays';
 import { PRODUCT_LABELS } from '@/components/organizer/editor/labels';
 import { absoluteUrl } from './site';
 import { zipStore } from './zipStore';
@@ -60,7 +63,7 @@ import {
 const { user: userTable, vendors, vendorApplications, marketSalesSettings, vendorSalesReports, marketTokenIssues, marketTokenRedemptions } = dbSchema;
 
 /** The few facts about a market this module needs. */
-export type SalesMarket = { id: string; slug: string; name: string };
+export type SalesMarket = { id: string; slug: string; name: string } & Parameters<typeof marketToday>[0];
 
 export type SalesActionResult = { ok: true; message?: string } | { ok: false; error: string; fieldErrors?: FieldError[] };
 
@@ -121,13 +124,13 @@ export async function ownSalesReports(user: SessionUser): Promise<SalesReportRow
 }
 
 /** Is this vendor listed (approved) at the market right now? */
-async function approvedAt(vendorId: string, marketId: string): Promise<boolean> {
+async function approvedAt(vendorId: string, marketId: string, day: string): Promise<boolean> {
   const rows = await getDb()
-    .select({ id: vendorApplications.id })
+    .select({ decisions: vendorApplications.decisions })
     .from(vendorApplications)
-    .where(and(eq(vendorApplications.vendorId, vendorId), eq(vendorApplications.marketId, marketId), eq(vendorApplications.status, 'approved')))
+    .where(and(eq(vendorApplications.vendorId, vendorId), eq(vendorApplications.marketId, marketId), eq(vendorApplications.status, 'approved'), inCurrentSeason()))
     .limit(1);
-  return rows.length > 0;
+  return rows.some(row => approvedSeasonDates(row.decisions)?.includes(day) ?? true);
 }
 
 async function upsertReport(
@@ -159,14 +162,14 @@ async function upsertReport(
  * A vendor adds or fixes their sales for one market day. One entry per
  * vendor, market and day: sending the same day again replaces it.
  */
-export async function saveSalesReport(user: SessionUser, market: SalesMarket, input: unknown, today: DayRange = usToday()): Promise<SalesActionResult> {
+export async function saveSalesReport(user: SessionUser, market: SalesMarket, input: unknown, today: DayRange = marketToday(market)): Promise<SalesActionResult> {
   const vendor = await getVendorForUser(user.id);
   if (!vendor) return { ok: false, error: 'Set up your vendor page first.' };
-  if (!(await approvedAt(vendor.id, market.id))) return { ok: false, error: `You are not listed at ${market.name}, so there is nothing to report there.` };
   const settings = await getSalesSettings(market.id);
   if (!settings.enabled) return { ok: false, error: `${market.name} is not collecting sales reports right now.` };
   const parsed = parseSalesEntry(input, today);
   if (!parsed.ok) return { ok: false, error: parsed.errors[0]?.message ?? 'Check the form and try again.', fieldErrors: parsed.errors };
+  if (!(await approvedAt(vendor.id, market.id, parsed.entry.day))) return { ok: false, error: 'Sales can only be recorded for approved vendors on their market dates.' };
   await upsertReport(vendor.id, market.id, parsed.entry, { userId: user.id, source: 'vendor' });
   return { ok: true, message: parsed.entry.absent ? 'Got it. We will not ask about that day again.' : 'Saved. Thank you.' };
 }
@@ -191,12 +194,12 @@ export async function saveSalesForVendor(
   market: SalesMarket,
   vendorId: string,
   input: unknown,
-  today: DayRange = usToday(),
+  today: DayRange = marketToday(market),
 ): Promise<SalesActionResult> {
   if (!(await canManageMarket(user, market.id))) return NOT_YOURS;
-  if (!UUID.test(String(vendorId)) || !(await approvedAt(vendorId, market.id))) return { ok: false, error: 'That vendor is not listed at this market.' };
   const parsed = parseSalesEntry(input, today);
   if (!parsed.ok) return { ok: false, error: parsed.errors[0]?.message ?? 'Check the form and try again.', fieldErrors: parsed.errors };
+  if (!UUID.test(String(vendorId)) || !(await approvedAt(vendorId, market.id, parsed.entry.day))) return { ok: false, error: 'Sales can only be recorded for approved vendors on their market dates.' };
   await upsertReport(vendorId, market.id, parsed.entry, { userId: user.id, source: 'organizer' });
   return { ok: true, message: 'Saved.' };
 }
@@ -287,7 +290,7 @@ export async function tokenDay(user: SessionUser, market: SalesMarket, day: stri
  * delete and the inserts go in one batch, which neon-http runs as a single
  * transaction.
  */
-export async function saveTokenDay(user: SessionUser, market: SalesMarket, input: unknown, today: DayRange = usToday()): Promise<SalesActionResult> {
+export async function saveTokenDay(user: SessionUser, market: SalesMarket, input: unknown, today: DayRange = marketToday(market)): Promise<SalesActionResult> {
   if (!(await canManageMarket(user, market.id))) return NOT_YOURS;
   const parsed = parseTokenDay(input, today);
   if (!parsed.ok) return { ok: false, error: parsed.error };

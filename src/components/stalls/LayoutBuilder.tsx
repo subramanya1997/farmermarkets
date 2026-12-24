@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FormAlert } from '@/components/organizer/auth/FormBits';
 import { saveStallLayoutAction } from '@/app/(app)/dashboard/markets/[slug]/stalls/actions';
 import {
@@ -40,8 +41,20 @@ const RowMapEditor = dynamic(() => import('./RowMapEditor'), {
   loading: () => <div className="h-full w-full animate-pulse bg-[#f6f6f2] dark:bg-zinc-900" />,
 });
 
-const NATIVE_SELECT =
-  'h-11 rounded-md border border-zinc-300 bg-white px-2 text-base text-zinc-900 outline-none focus-visible:ring-2 focus-visible:ring-green-700/40 sm:h-9 sm:text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+/** A mixed row has no common width. Keep imported nonstandard sizes selectable. */
+function FeetSelect({ id, value, onChange }: { id: string; value: number | null; onChange: (feet: number) => void }) {
+  const sizes = value === null ? STALL_WIDTHS : [...new Set([...STALL_WIDTHS, value])].sort((a, b) => a - b);
+  return (
+    <Select value={value === null ? '' : String(value)} onValueChange={next => { if (next) onChange(Number(next)); }}>
+      <SelectTrigger id={id} className="w-full min-w-24">
+        <SelectValue placeholder="Mixed">{value === null ? null : `${value} ft`}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {sizes.map(feet => <SelectItem key={feet} value={String(feet)}>{feet} ft</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+}
 
 const QUICK_STARTS = [
   { label: '1 row of 10', rows: 1, stalls: 10 },
@@ -148,13 +161,13 @@ export function LayoutBuilder({
     <div className="flex min-w-0 flex-col gap-4 pb-24">
       {draft.rows.length === 0 ? (
         <section className={cn(CARD, 'p-4 sm:p-6')}>
-          <h2 className="text-lg font-semibold tracking-tight">Start your layout</h2>
+          <h2 className="text-lg font-semibold tracking-tight">Starting layout</h2>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Pick a starting point. You can add rows, change how many stalls each has and rename any stall afterwards.
+            Choose a layout to customize.
           </p>
           <div className="mt-4 grid gap-2 sm:grid-cols-3">
             {QUICK_STARTS.map((start) => (
-              <Button key={start.label} type="button" variant="outline" className="h-12 text-base sm:h-11 sm:text-sm" onClick={() => quickStart(start.rows, start.stalls)}>
+              <Button key={start.label} type="button" variant="outline" onClick={() => quickStart(start.rows, start.stalls)}>
                 {start.label}
               </Button>
             ))}
@@ -162,7 +175,7 @@ export function LayoutBuilder({
         </section>
       ) : (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          {plural(draft.rows.length, 'row', 'rows')}, {plural(total, 'stall', 'stalls')}. Tap a stall to rename it, change its size or note power and shade.
+          {plural(draft.rows.length, 'row', 'rows')}, {plural(total, 'stall', 'stalls')}. Select a stall to edit it.
         </p>
       )}
 
@@ -182,7 +195,7 @@ export function LayoutBuilder({
       ))}
 
       {draft.rows.length > 0 && draft.rows.length < MAX_ROWS ? (
-        <Button type="button" variant="outline" className="h-12 w-full border-dashed text-base sm:h-11 sm:text-sm" onClick={() => addRow()}>
+        <Button type="button" variant="outline" className="w-full border-dashed" onClick={() => addRow()}>
           <Plus aria-hidden="true" />
           Add a row
         </Button>
@@ -193,33 +206,33 @@ export function LayoutBuilder({
           <div className="p-4 sm:p-5">
             <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight">
               <MapPinned aria-hidden="true" className="size-4 text-green-700 dark:text-green-400" />
-              Put it on the map
+              Stall map
               <span className="text-sm font-normal text-zinc-500 dark:text-zinc-400">(optional)</span>
             </h2>
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
               {onMap
-                ? 'Drag the green handle to move a row. Drag the white handle at its far end to turn it. Use two fingers to move the map.'
-                : 'Shoppers see your stalls where they really stand. Rows start beside your market’s pin and you drag them into place.'}
+                ? 'Drag green to move a row or white to rotate. Pan with two fingers.'
+                : 'Show shoppers where to find each stall.'}
             </p>
             {!pin ? (
               <div className="mt-3">
-                <FormAlert tone="info">Your listing has no pin on the map yet. Add one under Listing, Name and location, then come back.</FormAlert>
+                <FormAlert tone="info">Add a map pin under Listing → Name and location.</FormAlert>
               </div>
             ) : onMap ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 {draft.rows.some((row) => !row.map) ? (
-                  <Button type="button" variant="outline" className="h-11 sm:h-9" onClick={() => change(placeRowsNear(draft, pin).rows)}>
+                  <Button type="button" variant="outline" onClick={() => change(placeRowsNear(draft, pin).rows)}>
                     Add the other rows
                   </Button>
                 ) : null}
-                <Button type="button" variant="ghost" className="h-11 text-zinc-600 sm:h-9 dark:text-zinc-400" onClick={() => change(draft.rows.map((row) => ({ ...row, map: undefined })))}>
-                  Take rows off the map
+                <Button type="button" variant="ghost" className="text-zinc-600 dark:text-zinc-400" onClick={() => change(draft.rows.map((row) => ({ ...row, map: undefined })))}>
+                  Remove from map
                 </Button>
               </div>
             ) : (
-              <Button type="button" className={cn('mt-3 h-12 w-full text-base sm:h-10 sm:w-auto sm:text-sm', GREEN_BUTTON)} onClick={() => change(placeRowsNear(draft, pin).rows)}>
+              <Button type="button" className={cn('mt-3 w-full sm:w-auto', GREEN_BUTTON)} onClick={() => change(placeRowsNear(draft, pin).rows)}>
                 <MapPinned aria-hidden="true" />
-                Place rows on the map
+                Place rows
               </Button>
             )}
           </div>
@@ -245,14 +258,14 @@ export function LayoutBuilder({
                 {losing === 1 ? 'A stall you removed has a vendor in it.' : `${losing} stalls you removed have vendors in them.`} They will need a new stall.
               </p>
             ) : (
-              <p className="text-zinc-600 dark:text-zinc-400">You have changes that are not saved yet.</p>
+              <p className="text-zinc-600 dark:text-zinc-400">Unsaved layout</p>
             )}
           </div>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" className="h-11 flex-1 sm:h-9 sm:flex-none" disabled={pending} onClick={() => change(saved.rows)}>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" className="flex-1 sm:flex-none" disabled={pending} onClick={() => change(saved.rows)}>
               Discard
             </Button>
-            <Button type="button" className={cn('h-11 flex-1 sm:h-9 sm:flex-none', GREEN_BUTTON)} disabled={pending} onClick={save}>
+            <Button type="button" className={cn('flex-1 sm:flex-none', GREEN_BUTTON)} disabled={pending} onClick={save}>
               {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
               {pending ? 'Saving' : 'Save layout'}
             </Button>
@@ -303,41 +316,34 @@ function RowCard({
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <div className="flex w-24 flex-col gap-1.5">
           <Label htmlFor={nameId}>Row</Label>
-          <Input id={nameId} value={row.name} maxLength={24} onChange={(event) => onRename(event.target.value)} className="h-11 text-base sm:h-9 sm:text-sm" />
+          <Input id={nameId} value={row.name} maxLength={24} onChange={(event) => onRename(event.target.value)} />
         </div>
         <div className="flex flex-col gap-1.5">
           <span className="text-sm leading-none font-medium">Stalls</span>
           <div className="flex items-center gap-1">
-            <Button type="button" variant="outline" size="icon" className="size-11 sm:size-9" aria-label={`One stall fewer in row ${row.name}`} disabled={row.stalls.length <= 1} onClick={() => onResize(row.stalls.length - 1)}>
+            <Button type="button" variant="outline" size="icon" aria-label={`One stall fewer in row ${row.name}`} disabled={row.stalls.length <= 1} onClick={() => onResize(row.stalls.length - 1)}>
               <Minus aria-hidden="true" />
             </Button>
             <span aria-live="polite" className="w-9 text-center text-base font-semibold tabular-nums">
               {row.stalls.length}
             </span>
-            <Button type="button" variant="outline" size="icon" className="size-11 sm:size-9" aria-label={`One more stall in row ${row.name}`} disabled={row.stalls.length >= MAX_STALLS_PER_ROW} onClick={() => onResize(row.stalls.length + 1)}>
+            <Button type="button" variant="outline" size="icon" aria-label={`One more stall in row ${row.name}`} disabled={row.stalls.length >= MAX_STALLS_PER_ROW} onClick={() => onResize(row.stalls.length + 1)}>
               <Plus aria-hidden="true" />
             </Button>
           </div>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={widthId}>Stall size</Label>
-          <select id={widthId} className={NATIVE_SELECT} value={width ?? ''} onChange={(event) => onWidth(Number(event.target.value))}>
-            {width === null ? <option value="">Mixed</option> : null}
-            {STALL_WIDTHS.map((feet) => (
-              <option key={feet} value={feet}>
-                {feet} ft wide
-              </option>
-            ))}
-          </select>
+          <Label htmlFor={widthId}>Stall width</Label>
+          <FeetSelect id={widthId} value={width} onChange={onWidth} />
         </div>
         <div className="ml-auto flex items-center gap-1">
-          <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-9" aria-label={`Move row ${row.name} up`} disabled={first} onClick={() => onMove(-1)}>
+          <Button type="button" variant="ghost" size="icon" aria-label={`Move row ${row.name} up`} disabled={first} onClick={() => onMove(-1)}>
             <ArrowUp aria-hidden="true" />
           </Button>
-          <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-9" aria-label={`Move row ${row.name} down`} disabled={last} onClick={() => onMove(1)}>
+          <Button type="button" variant="ghost" size="icon" aria-label={`Move row ${row.name} down`} disabled={last} onClick={() => onMove(1)}>
             <ArrowDown aria-hidden="true" />
           </Button>
-          <Button type="button" variant="ghost" size="icon" className="size-11 text-zinc-500 hover:text-red-700 sm:size-9" aria-label={`Remove row ${row.name}`} onClick={onRemove}>
+          <Button type="button" variant="ghost" size="icon" className="text-zinc-500 hover:text-red-700" aria-label={`Remove row ${row.name}`} onClick={onRemove}>
             <Trash2 aria-hidden="true" />
           </Button>
         </div>
@@ -370,40 +376,28 @@ function StallEditor({ stall, rowName, onChange }: { stall: Stall; rowName: stri
   const toggle = (feature: StallFeature, on: boolean) =>
     onChange({ ...stall, features: STALL_FEATURES.filter((item) => (item === feature ? on : stall.features.includes(item))) });
   return (
-    <DialogContent className="sm:max-w-md">
+    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
       <DialogHeader>
         <DialogTitle>Stall {stall.label || 'without a label'}</DialogTitle>
-        <DialogDescription>In row {rowName}. Changes apply once you save the layout.</DialogDescription>
+        <DialogDescription>Row {rowName} · Save the layout to apply changes.</DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="stall-label">Label</Label>
-          <Input id="stall-label" value={stall.label} maxLength={12} onChange={(event) => onChange({ ...stall, label: event.target.value })} className="h-11 text-base sm:h-9 sm:text-sm" />
+          <Input id="stall-label" value={stall.label} maxLength={12} onChange={(event) => onChange({ ...stall, label: event.target.value })} />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="stall-width">Width</Label>
-            <select id="stall-width" className={NATIVE_SELECT} value={stall.width} onChange={(event) => onChange({ ...stall, width: Number(event.target.value) })}>
-              {[...new Set([...STALL_WIDTHS, stall.width])].sort((a, b) => a - b).map((feet) => (
-                <option key={feet} value={feet}>
-                  {feet} ft
-                </option>
-              ))}
-            </select>
+            <FeetSelect id="stall-width" value={stall.width} onChange={width => onChange({ ...stall, width })} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="stall-depth">Depth</Label>
-            <select id="stall-depth" className={NATIVE_SELECT} value={stall.depth} onChange={(event) => onChange({ ...stall, depth: Number(event.target.value) })}>
-              {[...new Set([...STALL_WIDTHS, stall.depth])].sort((a, b) => a - b).map((feet) => (
-                <option key={feet} value={feet}>
-                  {feet} ft
-                </option>
-              ))}
-            </select>
+            <FeetSelect id="stall-depth" value={stall.depth} onChange={depth => onChange({ ...stall, depth })} />
           </div>
         </div>
         <fieldset>
-          <legend className="text-sm font-medium">This stall has</legend>
+          <legend className="text-sm font-medium">Features</legend>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {STALL_FEATURES.map((feature) => {
               const id = `stall-feature-${feature}`;
@@ -420,12 +414,12 @@ function StallEditor({ stall, rowName, onChange }: { stall: Stall; rowName: stri
           <Label htmlFor="stall-note">
             Note <span className="font-normal text-zinc-500 dark:text-zinc-400">(optional)</span>
           </Label>
-          <Input id="stall-note" value={stall.note ?? ''} maxLength={120} placeholder="Next to the info tent" onChange={(event) => onChange({ ...stall, note: event.target.value || undefined })} className="h-11 text-base sm:h-9 sm:text-sm" />
+          <Input id="stall-note" value={stall.note ?? ''} maxLength={120} placeholder="Next to the info tent" onChange={(event) => onChange({ ...stall, note: event.target.value || undefined })} />
         </div>
       </div>
       <DialogFooter>
         <DialogClose asChild>
-          <Button type="button" className={cn('h-11 w-full sm:h-9 sm:w-auto', GREEN_BUTTON)}>
+          <Button type="button" className={cn('w-full sm:w-auto', GREEN_BUTTON)}>
             Done
           </Button>
         </DialogClose>

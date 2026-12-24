@@ -1,13 +1,16 @@
+import { marketTimezone, marketToday } from '@/lib/marketClock';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronLeft } from 'lucide-react';
-import { canManageMarket, getPublishedMarket, requireOrganizer } from '@/lib/organizer';
-import { approvedByCategory, seasonsFor } from '@/lib/seasonsData';
+import { canReviewApplications } from '@/lib/applicationAccess';
+import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
+import { approvedByCategory, seasonEditor } from '@/lib/seasonsData';
 import { changeoverPreview, returningVendorCount } from '@/lib/seasons';
 import { categoryStandings, type ProductCode } from '@/lib/seasonRules';
-import { TEXT_LINK } from '@/components/organizer/auth/FormBits';
-import { readSeasonTab, windowSentence } from '@/components/organizer/season/bits';
+import { SEASON_SWITCH, readSeasonTab, windowSentence } from '@/components/organizer/season/bits';
+import { getChecklist } from '@/lib/vendors';
+import { marketWeekdays } from '@/lib/seo';
+import { ApplicationBuilder } from '@/components/organizer/season/ApplicationBuilder';
 import { CategoriesEditor } from '@/components/organizer/season/CategoriesEditor';
 import { NextSeasonCard } from '@/components/organizer/season/NextSeasonCard';
 import { QuestionsEditor } from '@/components/organizer/season/QuestionsEditor';
@@ -22,9 +25,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const PILL =
-  'inline-flex min-h-11 max-w-full min-w-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-green-700/40';
-
 export default async function SeasonPage({
   params,
   searchParams,
@@ -37,14 +37,21 @@ export default async function SeasonPage({
   const user = await requireOrganizer(`/dashboard/markets/${slug}/season`);
   const market = await getPublishedMarket(slug);
   if (!market) notFound();
-  if (!(await canManageMarket(user, market.id))) notFound();
+  if (!(await canReviewApplications(user, market.id))) notFound();
 
-  const { current, upcoming } = await seasonsFor(market.id);
+  const [{ current, upcoming }, { settings }] = await Promise.all([seasonEditor(market.id), getChecklist(market.id)]);
   const wantsNext = (Array.isArray(seasonParam) ? seasonParam[0] : seasonParam) === 'next';
   const season = wantsNext && upcoming ? upcoming : current;
   const which = season === upcoming ? 'next' : 'current';
-  // The save actions take null for the current season and the id for the upcoming one.
-  const saveId = which === 'next' ? season.id : null;
+  const saveProps = { slug: market.slug, seasonId: season.id, version: season.editor.version };
+  const status = (value: typeof current) => {
+    if (value.privateDraft) return 'Private draft';
+    if (!settings.accepting) return 'All seasons paused in Checklist';
+    if (value.paused) return 'Applications paused';
+    const live = value.editor.published ?? value;
+    const line = windowSentence(value.window, live.applicationsOpenOn, live.applicationsCloseOn);
+    return value.editor.published ? `Published v${value.revision} · ${line}` : `Standard form · ${line}`;
+  };
 
   const [approved, returningCount, preview] = await Promise.all([
     approvedByCategory(season),
@@ -62,15 +69,10 @@ export default async function SeasonPage({
   return (
     <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-5">
       <header className="flex min-w-0 flex-col gap-1">
-        <Link href={`/dashboard/markets/${market.slug}/vendors`} className={cn(TEXT_LINK, 'inline-flex min-h-11 w-fit items-center gap-1 text-sm')}>
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Back to vendors
-        </Link>
         <h1 className="text-2xl font-semibold tracking-tight break-words">
           <span className="sr-only">Season and application form for </span>
           {market.name}
         </h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Season and application form</p>
       </header>
 
       {upcoming ? (
@@ -84,10 +86,25 @@ export default async function SeasonPage({
         initialTab={readSeasonTab(tab)}
         seasonId={season.id}
         which={which}
+        summary={status(season)}
+        hasDates={Boolean(season.startsOn && season.endsOn)}
+        application={
+          <ApplicationBuilder
+            key="application"
+            slug={market.slug}
+            seasonId={season.id}
+            season={season}
+            editor={season.editor}
+            marketName={market.name}
+            timezone={marketTimezone(market)}
+            weekdays={marketWeekdays(market)}
+          />
+        }
         season={
           <SeasonDetailsForm
-            slug={market.slug}
-            seasonId={saveId}
+            key="season"
+            {...saveProps}
+            suggestedYear={Number(marketToday(market).from.slice(0, 4)) + Number(which === 'next')}
             initial={{
               name: season.name,
               starts_on: season.startsOn ?? '',
@@ -95,29 +112,32 @@ export default async function SeasonPage({
               applications_open_on: season.applicationsOpenOn ?? '',
               applications_close_on: season.applicationsCloseOn ?? '',
             }}
-            windowText={windowSentence(season.window, season.applicationsOpenOn, season.applicationsCloseOn)}
+            windowText={season.editor.legacy ? 'Saving updates the standard form immediately.' : 'Dates go live when you publish.'}
           />
         }
-        form={<QuestionsEditor slug={market.slug} seasonId={saveId} questions={season.questions} edited={season.questionsEdited} />}
-        categories={<CategoriesEditor slug={market.slug} seasonId={saveId} categories={season.categories} approved={counts} />}
-      />
-
-      <NextSeasonCard
-        slug={market.slug}
-        currentName={current.name}
-        upcoming={
-          upcoming?.id
-            ? {
-                id: upcoming.id,
-                name: upcoming.name,
-                windowText: windowSentence(upcoming.window, upcoming.applicationsOpenOn, upcoming.applicationsCloseOn),
-                returningInvited: upcoming.returningInvited,
-              }
-            : null
-        }
-        returningCount={returningCount}
-        preview={preview}
-      />
+        form={<QuestionsEditor key="form" {...saveProps} questions={season.questions} edited={season.questionsEdited} />}
+        categories={<CategoriesEditor key="categories" {...saveProps} categories={season.categories} approved={counts} />}
+      >
+        <NextSeasonCard
+          slug={market.slug}
+          currentName={current.editor.published?.name ?? current.name}
+          upcoming={
+            upcoming?.id
+              ? {
+                  id: upcoming.id,
+                  name: upcoming.editor.published?.name ?? upcoming.name,
+                  windowText: status(upcoming),
+                  accepting: settings.accepting && upcoming.window === 'open',
+                  privateDraft: upcoming.privateDraft,
+                  configured: !upcoming.editor.legacy,
+                  returningInvited: upcoming.returningInvited,
+                }
+              : null
+          }
+          returningCount={returningCount}
+          preview={preview}
+        />
+      </SeasonTabs>
     </div>
   );
 }
@@ -128,7 +148,7 @@ function SeasonPill({ href, name, tag, selected }: { href: string; name: string;
       href={href}
       aria-current={selected ? 'page' : undefined}
       className={cn(
-        PILL,
+        SEASON_SWITCH,
         selected
           ? 'border-green-700 bg-green-700 text-white dark:border-green-600 dark:bg-green-600'
           : 'border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800',

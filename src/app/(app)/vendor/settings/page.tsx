@@ -4,6 +4,8 @@ import { requireOrganizer } from '@/lib/organizer';
 import { NameForm } from '@/components/organizer/dashboard/AccountForms';
 import { PageHeader, SettingsSection, SettingsSections } from '@/components/dashboard/DocBits';
 import { AnnouncementsToggle } from '@/components/vendor/AnnouncementsToggle';
+import { VendorMarketAlerts } from '@/components/vendor/VendorMarketAlerts';
+import { discoveryOrigin } from '../_lib/discovery';
 import { cachedVendorOverview } from '../_lib/overview';
 
 export const dynamic = 'force-dynamic';
@@ -16,13 +18,14 @@ export const metadata: Metadata = {
 export default async function VendorSettingsPage() {
   const user = await requireOrganizer('/vendor/settings');
   const overview = await cachedVendorOverview(user);
+  const origin = await discoveryOrigin(overview);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
-      <PageHeader title="Settings"></PageHeader>
+    <div className="mx-auto max-w-4xl">
+      <PageHeader title="Settings" />
 
       <SettingsSections>
-        <SettingsSection title="Account" description="Private account details">
+        <SettingsSection title="Account">
           <div className="flex flex-col gap-5 py-1">
             <div className="space-y-1.5">
               <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Sign-in email</p>
@@ -30,22 +33,20 @@ export default async function VendorSettingsPage() {
                 <Mail aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
                 <span className="min-w-0 break-all">{user.email}</span>
               </p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Markets you apply to see this email. Shoppers don’t.
-              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Markets you apply to see this email. Shoppers don’t.</p>
             </div>
             <NameForm initialName={user.name} />
           </div>
         </SettingsSection>
 
-        <SettingsSection title="Announcement emails">
-          <div className="py-1">
+        <SettingsSection title="Notifications">
+          <div className="space-y-4">
+            <VendorMarketAlerts origin={origin} />
             <AnnouncementsToggle optedOut={overview.announcementsOptOut} />
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              We still email you sign-in codes, review decisions and document requests.
+            </p>
           </div>
-        </SettingsSection>
-
-        <SettingsSection title="Essential emails">
-          <p className="text-sm">You’ll still get sign-in codes, review decisions and document requests.</p>
         </SettingsSection>
       </SettingsSections>
     </div>

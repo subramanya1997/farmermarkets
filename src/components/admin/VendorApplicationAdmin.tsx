@@ -23,7 +23,6 @@ export interface AdminApplicationProps {
   waitlistPlace: number | null;
   /** The season's questions with the vendor's answers as text ('' when left empty). */
   answers: { id: string; label: string; required: boolean; text: string }[];
-  decider: 'organizer' | 'admin';
   waitingOnProfile: boolean;
   days: string;
   stallNote: string | null;
@@ -64,7 +63,7 @@ function AppStatus({ status }: { status: AdminApplicationProps['status'] }) {
   return <StatusPill status={status === 'denied' ? 'rejected' : status} />;
 }
 
-/** One application with its checklist, and the admin's controls for it. */
+/** Fallback review for a market without an organizer. */
 export function VendorApplicationAdmin({ vendorId, application }: { vendorId: string; application: AdminApplicationProps }) {
   const router = useRouter();
   const [note, setNote] = useState('');
@@ -161,8 +160,6 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
       {market?.place ? <p className="-mt-2 text-xs text-zinc-500 dark:text-zinc-400">{market.place}</p> : null}
 
       <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[8rem_1fr]">
-        <dt className="text-zinc-500 dark:text-zinc-400">Decided by</dt>
-        <dd>{application.decider === 'admin' ? 'You (the market has no organizer on the site)' : 'The market’s organizer'}</dd>
         {application.waitingOnProfile ? (
           <>
             <dt className="text-zinc-500 dark:text-zinc-400">Held back</dt>
@@ -327,11 +324,6 @@ export function VendorApplicationAdmin({ vendorId, application }: { vendorId: st
 
       {undecided ? (
         <div className="space-y-2 pt-1">
-          {application.decider === 'organizer' ? (
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              This market’s organizer normally decides this. You can override their decision.
-            </p>
-          ) : null}
           <FieldErrorsContext.Provider value={fieldErrors}>
             <Field label="Note to the vendor" path="note" hint="Emailed with your decision. Needed when denying.">
               {(control) => (

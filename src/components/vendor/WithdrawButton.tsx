@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, LogOut } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { withdrawApplicationAction } from '@/app/(app)/vendor/actions';
 import { Button } from '@/components/ui/button';
 import {
@@ -49,8 +49,7 @@ export function WithdrawButton({ applicationId, marketName, listed }: { applicat
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="h-11 w-full sm:h-9 sm:w-auto" aria-label={`Withdraw from ${marketName}`}>
-          <LogOut aria-hidden="true" />
+        <Button type="button" variant="ghost" className="text-muted-foreground" aria-label={`Withdraw from ${marketName}`}>
           Withdraw
         </Button>
       </DialogTrigger>
@@ -59,8 +58,8 @@ export function WithdrawButton({ applicationId, marketName, listed }: { applicat
           <DialogTitle className="break-words">Withdraw from {marketName}?</DialogTitle>
           <DialogDescription>
             {listed
-              ? 'You will no longer be listed on this market’s page. You can apply again later.'
-              : 'The market will stop seeing your application. You can apply again later.'}
+              ? 'You will give up your spot at this market. You can reapply while applications are open.'
+              : 'The market will stop reviewing your application. You can reapply while applications are open.'}
           </DialogDescription>
         </DialogHeader>
         {error ? (
@@ -70,11 +69,11 @@ export function WithdrawButton({ applicationId, marketName, listed }: { applicat
         ) : null}
         <DialogFooter className="flex-col-reverse gap-2 sm:flex-row">
           <DialogClose asChild>
-            <Button type="button" variant="outline" className="h-12 w-full sm:h-10 sm:w-auto">
+            <Button type="button" variant="ghost" className="text-muted-foreground">
               Keep it
             </Button>
           </DialogClose>
-          <Button type="button" variant="destructive" disabled={pending} onClick={withdraw} className="h-12 w-full sm:h-10 sm:w-auto">
+          <Button type="button" variant="destructive" disabled={pending} onClick={withdraw} className="w-full sm:w-auto">
             {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
             {pending ? 'Withdrawing' : 'Withdraw'}
           </Button>

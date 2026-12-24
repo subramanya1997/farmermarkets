@@ -29,7 +29,6 @@ import {
 } from '@/lib/vendorProfile';
 import { appliesToLabel } from '@/components/compliance/bits';
 import { saveChecklistAction } from '@/app/(app)/dashboard/markets/[slug]/vendors/actions';
-import { cn } from '@/lib/utils';
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 
 interface Row {
@@ -200,12 +199,12 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
         }}
         noValidate
       >
-        <SectionCard title="Applications" description="Vendors see your note above the application form.">
+        <SectionCard title="Applications">
           <div className="flex min-h-11 items-center justify-between gap-4">
             <Label htmlFor={switchId} className="flex min-w-0 flex-col items-start gap-0.5 leading-5">
               <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Taking applications</span>
               <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
-                {state.accepting ? 'Vendors can apply from your link.' : 'Your link tells vendors you are not taking applications.'}
+                {state.accepting ? 'Season dates and pauses still apply.' : 'Paused for all seasons.'}
               </span>
             </Label>
             <Switch
@@ -216,7 +215,7 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
             />
           </div>
 
-          <Field label="Note to vendors" optional path="settings.intro" hint={`What to know before applying: fees, season, stall sizes. Up to ${MAX_INTRO} characters.`}>
+          <Field label="Note to vendors" optional path="settings.intro" hint={`Shown above the form. Up to ${MAX_INTRO} characters.`}>
             {(control) => (
               <TextArea
                 {...control}
@@ -230,7 +229,7 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
 
         <SectionCard
           title="Documents you ask for"
-          description="Vendors attach these when they apply. A document you add later never unlists an approved vendor; we ask them for it."
+          description="Vendors attach these when applying. New requirements keep existing approvals in place."
         >
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             <Link href={`/dashboard/markets/${slug}/vendors/paperwork?tab=rules`} className={TEXT_LINK}>
@@ -240,7 +239,7 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
           </p>
           {state.rows.length === 0 ? (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              You do not ask for any documents yet. Add your own, or start from a common one below.
+              No documents required.
             </p>
           ) : (
             <ol className="flex flex-col gap-3">
@@ -327,7 +326,7 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
                     variant="outline"
                     disabled={full}
                     onClick={() => addRow({ id: preset.id, label: preset.label, description: preset.description, required: true })}
-                    className="h-11 max-w-full rounded-full px-4 whitespace-normal text-zinc-700 dark:text-zinc-300"
+                    className="text-zinc-700 dark:text-zinc-300"
                   >
                     <Plus aria-hidden="true" />
                     <span className="min-w-0 text-left break-words">{preset.label}</span>
@@ -348,7 +347,7 @@ export function ChecklistEditor({ slug, checklist }: { slug: string; checklist: 
         <div className="flex flex-col gap-3">
           {error ? <FormAlert>{error}</FormAlert> : null}
           {notice && !changed ? <FormAlert tone="success">{notice}</FormAlert> : null}
-          <Button type="submit" disabled={!changed || isPending} className={cn(PRIMARY_BUTTON, 'sm:h-11')}>
+          <Button type="submit" disabled={!changed || isPending} className={PRIMARY_BUTTON}>
             {isPending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
             {isPending ? 'Saving' : 'Save checklist'}
           </Button>

@@ -169,20 +169,17 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
           <Panel title="Published edits">
             {edited.length === 0 ? (
               <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">
-                Nothing edited. The listing shows the original data.
+                Original listing. No edits yet.
               </p>
             ) : (
-              <>
-                <p className="border-b px-4 py-2 text-xs text-zinc-500 dark:text-zinc-400">These differ from the original data.</p>
-                <ul className="divide-y text-sm">
-                  {edited.map((section) => (
-                    <li key={section} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                      <span className="font-medium">{SECTION_LABELS[section]}</span>
-                      <ResetSectionButton slug={market.slug} sections={[section]} label={SECTION_LABELS[section]} />
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <ul className="divide-y text-sm">
+                {edited.map((section) => (
+                  <li key={section} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+                    <span className="font-medium">{SECTION_LABELS[section]}</span>
+                    <ResetSectionButton slug={market.slug} sections={[section]} label={SECTION_LABELS[section]} />
+                  </li>
+                ))}
+              </ul>
             )}
           </Panel>
 
@@ -199,7 +196,7 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
 
           <Panel title={`Team (${managers.length})`}>
             {managers.length === 0 ? (
-              <p className="border-b px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">Nobody manages this market yet.</p>
+              <p className="border-b px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">No managers yet.</p>
             ) : (
               <ul className="divide-y border-b text-sm">
                 {managers.map((manager) => (
@@ -241,7 +238,7 @@ export default async function AdminMarketPage({ params }: { params: Promise<{ sl
                       <span className="block line-clamp-3 text-xs text-zinc-600 dark:text-zinc-400">{row.note}</span>
                       {row.status === 'pending' ? (
                         <Link href="/admin/review#bot" className="inline-flex min-h-11 items-center text-xs font-medium sm:min-h-0 text-green-700 hover:underline dark:text-green-400">
-                          Review in the queue
+                          Review request
                         </Link>
                       ) : null}
                     </li>

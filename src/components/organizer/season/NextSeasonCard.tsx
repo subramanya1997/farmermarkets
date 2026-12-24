@@ -22,6 +22,7 @@ import {
 } from '@/app/(app)/dashboard/markets/[slug]/season/actions';
 import { cn } from '@/lib/utils';
 import { plural } from './bits';
+import { useUnsavedTabs } from './SeasonTabs';
 
 export interface UpcomingSummary {
   id: string;
@@ -29,6 +30,9 @@ export interface UpcomingSummary {
   /** Its application window in one sentence. */
   windowText: string;
   returningInvited: boolean;
+  privateDraft: boolean;
+  configured: boolean;
+  accepting: boolean;
 }
 
 export interface ChangeoverNumbers {
@@ -39,7 +43,7 @@ export interface ChangeoverNumbers {
 
 type Busy = 'start' | 'invite' | 'changeover' | null;
 
-const SECONDARY_BUTTON = 'h-11 w-full whitespace-normal sm:h-10 sm:w-auto';
+const SECONDARY_BUTTON = 'w-full sm:w-auto';
 
 /**
  * Next season at a glance: start it, invite this season's vendors back, and
@@ -60,6 +64,7 @@ export function NextSeasonCard({
   preview: ChangeoverNumbers | null;
 }) {
   const router = useRouter();
+  const unsaved = useUnsavedTabs();
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -118,33 +123,30 @@ export function NextSeasonCard({
   const spinner = (which: Busy) => (isPending && busy === which ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null);
 
   return (
-    <section
-      aria-labelledby="next-season-title"
-      className="min-w-0 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900"
-    >
-      <h2 id="next-season-title" className="text-base font-semibold tracking-tight">
+    <details className="min-w-0 rounded-xl border px-4 py-2 sm:px-5">
+      <summary className="min-h-11 cursor-pointer py-2 font-semibold tracking-tight">
         Next season
-      </h2>
+        {upcoming && (
+          <span className="ml-2 text-sm font-normal break-words text-muted-foreground">
+            {upcoming.name} · {upcoming.windowText}
+          </span>
+        )}
+      </summary>
 
       <div className="mt-3 flex flex-col gap-4">
+        {unsaved.length > 0 && <p className="text-sm text-muted-foreground">Save changes in {unsaved.join(', ')} before switching seasons.</p>}
         {upcoming === null ? (
           <>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Start next season when you are ready. It copies this season&apos;s form and categories, and vendors can apply to it while this
-              season is still selling.
+              Start a private draft with this season&apos;s questions and categories.
             </p>
-            <Button type="button" onClick={startNext} disabled={isPending} className={cn(PRIMARY_BUTTON, 'sm:w-auto sm:px-5')}>
+            <Button type="button" onClick={startNext} disabled={isPending || unsaved.length > 0} className={cn(PRIMARY_BUTTON, 'sm:w-auto')}>
               {spinner('start') ?? <CalendarPlus aria-hidden="true" />}
-              Start next season
+              Draft next season
             </Button>
           </>
         ) : (
           <>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold break-words text-zinc-900 dark:text-zinc-50">{upcoming.name}</p>
-              <p className="text-sm break-words text-zinc-600 dark:text-zinc-400">{upcoming.windowText}</p>
-            </div>
-
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               {upcoming.returningInvited ? (
                 <p className="flex min-h-11 items-center gap-2 text-sm text-zinc-600 sm:min-h-10 dark:text-zinc-400">
@@ -152,7 +154,7 @@ export function NextSeasonCard({
                   Vendors invited
                 </p>
               ) : (
-                <Button type="button" variant="outline" onClick={invite} disabled={isPending} className={SECONDARY_BUTTON}>
+                <Button type="button" variant="outline" onClick={invite} disabled={isPending || !upcoming.accepting || returningCount === 0} className={SECONDARY_BUTTON}>
                   {spinner('invite') ?? <Mail aria-hidden="true" />}
                   {returningCount > 0 ? `Invite this season's vendors back (${returningCount})` : "Invite this season's vendors back"}
                 </Button>
@@ -167,7 +169,7 @@ export function NextSeasonCard({
                 }}
               >
                 <DialogTrigger asChild>
-                  <Button type="button" variant="outline" disabled={isPending} className={SECONDARY_BUTTON}>
+                  <Button type="button" variant="outline" disabled={isPending || upcoming.privateDraft || unsaved.length > 0} className={SECONDARY_BUTTON}>
                     Make it the current season
                   </Button>
                 </DialogTrigger>
@@ -178,11 +180,11 @@ export function NextSeasonCard({
                       {currentName} ends, and your market page shows the vendors approved for {upcoming.name}.
                     </DialogDescription>
                   </DialogHeader>
-                  <ChangeoverSentences preview={preview} upcomingName={upcoming.name} />
+                  <ChangeoverSentences preview={preview} upcomingName={upcoming.name} configured={upcoming.configured} />
                   {error && confirmOpen ? <FormAlert>{error}</FormAlert> : null}
                   <DialogFooter className="gap-2">
                     <DialogClose asChild>
-                      <Button type="button" variant="outline" disabled={isPending} className="h-11 w-full sm:h-10 sm:w-auto">
+                      <Button type="button" variant="outline" disabled={isPending} className={SECONDARY_BUTTON}>
                         Cancel
                       </Button>
                     </DialogClose>
@@ -207,11 +209,11 @@ export function NextSeasonCard({
           {notice ? <FormAlert tone="success">{notice}</FormAlert> : null}
         </div>
       </div>
-    </section>
+    </details>
   );
 }
 
-function ChangeoverSentences({ preview, upcomingName }: { preview: ChangeoverNumbers | null; upcomingName: string }) {
+function ChangeoverSentences({ preview, upcomingName, configured }: { preview: ChangeoverNumbers | null; upcomingName: string; configured: boolean }) {
   if (!preview) return null;
   const lines: string[] = [];
   lines.push(
@@ -226,7 +228,9 @@ function ChangeoverSentences({ preview, upcomingName }: { preview: ChangeoverNum
   }
   if (preview.carried > 0) {
     lines.push(
-      `${plural(preview.carried, 'waiting application moves', 'waiting applications move')} over to ${upcomingName}, so nobody loses their place.`,
+      configured
+        ? `${plural(preview.carried, 'pending or wait-listed application closes', 'pending or wait-listed applications close')}. Vendors need a fresh application for ${upcomingName}.`
+        : `${plural(preview.carried, 'waiting application moves', 'waiting applications move')} over to ${upcomingName}, so nobody loses their place.`,
     );
   }
   return (

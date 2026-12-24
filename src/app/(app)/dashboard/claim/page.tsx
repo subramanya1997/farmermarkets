@@ -47,10 +47,10 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
         <MarketClaim user={user} market={market} />
       ) : (
         <>
-          <h1 className="text-2xl font-semibold tracking-tight">Find your market</h1>
+          <h1 className="sr-only">Claim a market</h1>
           {slug ? (
             <Notice icon={<Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}>
-              We could not find that market. Search for it below.
+              Market not found. Try another name or ZIP.
             </Notice>
           ) : null}
           <ClaimSearch />
@@ -106,7 +106,7 @@ async function MarketClaim({ user, market }: { user: Organizer; market: Market }
               </>
             ) : null}
           </p>
-          <p className="mt-1">You can send a new claim with more detail below.</p>
+          <p className="mt-1">Add details to try again.</p>
         </Notice>
       ) : null}
 

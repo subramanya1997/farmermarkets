@@ -22,17 +22,8 @@ export function ApplyLink({ url, accepting }: { url: string; accepting: boolean 
   }
 
   return (
-    <section
-      aria-labelledby="vendor-apply-link-title"
-      className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
-    >
-      <h2 id="vendor-apply-link-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-        Vendor application link
-      </h2>
-      <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">
-        Share this link with your vendors. They sign in with an emailed code and land on your application.
-      </p>
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+    <section aria-label="Vendor application link" className="px-4 pb-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <span
           id="vendor-apply-link"
           className="min-w-0 flex-1 rounded-md bg-zinc-100 px-3 py-2.5 font-mono text-xs break-all text-zinc-800 select-all dark:bg-zinc-950 dark:text-zinc-200"
@@ -55,7 +46,7 @@ export function ApplyLink({ url, accepting }: { url: string; accepting: boolean 
       </p>
       {accepting ? null : (
         <p className="mt-3 text-sm text-amber-900 dark:text-amber-200">
-          You are not taking applications right now. Turn them back on under Checklist.
+          Resume applications in Checklist.
         </p>
       )}
     </section>

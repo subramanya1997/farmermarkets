@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 const MAX_NOTE = 1000;
 
 const DENY_BUTTON =
-  'h-11 w-full text-red-700 hover:bg-red-50 hover:text-red-800 sm:h-10 sm:w-auto dark:text-red-400 dark:hover:bg-red-950/40';
+  'w-full text-red-700 hover:bg-red-50 hover:text-red-800 sm:w-auto dark:text-red-400 dark:hover:bg-red-950/40';
 
 /**
  * The organizer's call on one application. Pending: approve, put on the
@@ -42,6 +42,7 @@ export function ApplicationDecision({
   decisionNote,
   requiredNotReady,
   vendorLive,
+  canApprove,
   seasonName,
   upcoming = false,
   ended = false,
@@ -57,6 +58,8 @@ export function ApplicationDecision({
   requiredNotReady: number;
   /** False while the vendor's profile is not public (held or suspended). */
   vendorLive: boolean;
+  /** The organizer may approve a private business even without a public listing. */
+  canApprove: boolean;
   seasonName: string;
   /** The season has not started: an approved vendor is not on the public page yet. */
   upcoming?: boolean;
@@ -135,11 +138,11 @@ export function ApplicationDecision({
         Decision
       </h2>
 
-      <div className="mt-3 flex flex-col gap-4">
+      <div className="mt-2 flex flex-col gap-3">
         {notice ? <FormAlert tone="success">{notice}</FormAlert> : null}
 
         {ended && (status === 'pending' || status === 'waitlisted') ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">The {seasonName} has ended, so there is nothing left to decide here.</p>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">{seasonName} has ended.</p>
         ) : null}
 
         {undecided ? (
@@ -148,67 +151,65 @@ export function ApplicationDecision({
               <p className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
                 <ListOrdered aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-500" />
                 <span>
-                  {vendorName} is number {waitlistPlace ?? 1} on your wait-list for the {seasonName}. Give them the spot when one opens.
+                  Wait-list #{waitlistPlace ?? 1} · {seasonName}
                 </span>
               </p>
             ) : null}
-            {decisionNote && status === 'waitlisted' ? <NoteQuote label="Note sent with the wait-list email" note={decisionNote} /> : null}
-            <Field label="Note to the vendor" optional hint="Sent by email with your decision.">
-              {(control) => (
-                <TextArea
-                  {...control}
-                  value={note}
-                  maxLength={MAX_NOTE}
-                  rows={3}
-                  className="min-h-24"
-                  disabled={isPending}
-                  placeholder="Welcome aboard. Load in starts at 7."
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              )}
-            </Field>
-
+            {decisionNote && status === 'waitlisted' ? <NoteQuote label="Wait-list note" note={decisionNote} /> : null}
             {requiredNotReady > 0 ? (
               <p className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 <span>
-                  {requiredNotReady === 1
-                    ? '1 required document is missing or not approved yet.'
-                    : `${requiredNotReady} required documents are missing or not approved yet.`}{' '}
-                  You can still approve; it is your call.
+                  {requiredNotReady} required {requiredNotReady === 1 ? 'document' : 'documents'} missing or unapproved.
                 </span>
               </p>
             ) : null}
             {categoryFull ? (
               <p className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <span>
-                  Their category is full for the {seasonName}.{' '}
-                  {status === 'pending' ? 'You can still approve, or put them on the wait-list.' : 'You can still give them the spot; it is your call.'}
-                </span>
+                <span>Category full. Approval exceeds the limit.</span>
               </p>
             ) : null}
-            {!vendorLive ? (
+            {!canApprove ? (
               <p className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <span>This vendor&apos;s profile is not public right now, so approving may not go through yet.</span>
+                <span>This account is unavailable for approval.</span>
               </p>
+            ) : !vendorLive ? (
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">Approval adds this vendor to your private roster only.</p>
             ) : null}
 
+            <details>
+              <summary className="cursor-pointer py-3 text-sm font-medium">
+                {note.trim() ? 'Edit email note' : 'Add an email note'}
+              </summary>
+              <Field label="Note to vendor" optional>
+                {(control) => (
+                  <TextArea
+                    {...control}
+                    value={note}
+                    maxLength={MAX_NOTE}
+                    rows={2}
+                    disabled={isPending}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                )}
+              </Field>
+            </details>
             {error && !denyOpen ? <FormAlert>{error}</FormAlert> : null}
 
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 onClick={() => decide(true)}
-                disabled={isPending}
-                className={cn(PRIMARY_BUTTON, 'w-full basis-full sm:w-auto sm:basis-auto sm:px-5')}
+                disabled={isPending || !canApprove}
+                className={cn(PRIMARY_BUTTON, 'basis-full')}
               >
                 {spinner('approve') ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Check aria-hidden="true" />}
-                {status === 'waitlisted' ? 'Give them the spot' : 'Approve'}
+                {status === 'waitlisted' ? 'Give them the spot' : 'Approve vendor'}
               </Button>
               {status === 'pending' ? (
-                <Button type="button" variant="outline" onClick={waitlist} disabled={isPending} className="h-11 flex-1 sm:h-10 sm:flex-none">
+                <Button type="button" variant="outline" onClick={waitlist} disabled={isPending} className="flex-1">
                   {spinner('waitlist') ? <Loader2 aria-hidden="true" className="animate-spin" /> : <ListOrdered aria-hidden="true" />}
                   Wait-list
                 </Button>
@@ -222,7 +223,7 @@ export function ApplicationDecision({
                 }}
               >
                 <DialogTrigger asChild>
-                  <Button type="button" variant="outline" disabled={isPending} className={cn(DENY_BUTTON, 'w-auto flex-1 sm:flex-none')}>
+                  <Button type="button" variant="outline" disabled={isPending} className={cn(DENY_BUTTON, 'w-auto flex-1')}>
                     <X aria-hidden="true" />
                     Deny
                   </Button>
@@ -230,7 +231,7 @@ export function ApplicationDecision({
                 <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
                   <DialogHeader>
                     <DialogTitle className="break-words">Deny {vendorName}?</DialogTitle>
-                    <DialogDescription>We email them your decision. It cannot be changed afterwards; they would have to apply again.</DialogDescription>
+                    <DialogDescription>We’ll email the vendor. This is final unless they reapply.</DialogDescription>
                   </DialogHeader>
                   <Field label="Note to the vendor" optional hint="Included in the email.">
                     {(control) => (
@@ -248,7 +249,7 @@ export function ApplicationDecision({
                   {error ? <FormAlert>{error}</FormAlert> : null}
                   <DialogFooter className="gap-2">
                     <DialogClose asChild>
-                      <Button type="button" variant="outline" disabled={isPending} className="h-11 w-full sm:h-10 sm:w-auto">
+                      <Button type="button" variant="outline" disabled={isPending} className="w-full sm:w-auto">
                         Cancel
                       </Button>
                     </DialogClose>
@@ -256,7 +257,7 @@ export function ApplicationDecision({
                       type="button"
                       onClick={() => decide(false)}
                       disabled={isPending}
-                      className="h-11 w-full bg-red-700 text-white hover:bg-red-800 sm:h-10 sm:w-auto dark:bg-red-700 dark:hover:bg-red-600"
+                      className="w-full bg-red-700 text-white hover:bg-red-800 sm:w-auto dark:bg-red-700 dark:hover:bg-red-600"
                     >
                       {spinner('deny') ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
                       Deny
@@ -265,17 +266,20 @@ export function ApplicationDecision({
                 </DialogContent>
               </Dialog>
             </div>
+            <p className="text-xs text-muted-foreground">The vendor receives your decision by email.</p>
           </>
         ) : null}
 
         {status === 'approved' ? (
           <>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              {upcoming
-                ? `${vendorName} is approved for the ${seasonName} and shows on your market page when that season starts.`
-                : ended
-                  ? `${vendorName} was approved for the ${seasonName}.`
-                  : `${vendorName} is approved and shows on your market page.`}
+              {ended
+                ? `Approved for ${seasonName}.`
+                : !vendorLive
+                  ? `Approved for ${seasonName} · Private roster only`
+                  : upcoming
+                    ? `Approved. Visible when ${seasonName} starts.`
+                    : 'Approved and listed on your market page.'}
             </p>
             {decisionNote ? <NoteQuote label="Your note" note={decisionNote} /> : null}
             <Dialog
@@ -297,7 +301,7 @@ export function ApplicationDecision({
                 <DialogHeader>
                   <DialogTitle className="break-words">Remove {vendorName} from this market?</DialogTitle>
                   <DialogDescription>
-                    They stop showing on your market page, and we email them to let them know.
+                    We’ll email the vendor and remove them from your roster and market page.
                   </DialogDescription>
                 </DialogHeader>
                 <Field label="Note to the vendor" optional hint="Included in the email.">
@@ -316,7 +320,7 @@ export function ApplicationDecision({
                 {error ? <FormAlert>{error}</FormAlert> : null}
                 <DialogFooter className="gap-2">
                   <DialogClose asChild>
-                    <Button type="button" variant="outline" disabled={isPending} className="h-11 w-full sm:h-10 sm:w-auto">
+                    <Button type="button" variant="outline" disabled={isPending} className="w-full sm:w-auto">
                       Cancel
                     </Button>
                   </DialogClose>
@@ -324,7 +328,7 @@ export function ApplicationDecision({
                     type="button"
                     onClick={() => decide(false)}
                     disabled={isPending}
-                    className="h-11 w-full bg-red-700 text-white hover:bg-red-800 sm:h-10 sm:w-auto dark:bg-red-700 dark:hover:bg-red-600"
+                    className="w-full bg-red-700 text-white hover:bg-red-800 sm:w-auto dark:bg-red-700 dark:hover:bg-red-600"
                   >
                     {spinner('deny') ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
                     Remove
@@ -339,13 +343,13 @@ export function ApplicationDecision({
 
         {status === 'denied' ? (
           <>
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">This vendor is not approved for your market. There is nothing more to do here.</p>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">Application denied.</p>
             {decisionNote ? <NoteQuote label="Note sent to the vendor" note={decisionNote} /> : null}
           </>
         ) : null}
 
         {status === 'withdrawn' ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">The vendor withdrew this application. There is nothing more to do here.</p>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">Withdrawn by the vendor.</p>
         ) : null}
       </div>
     </section>

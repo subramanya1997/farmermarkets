@@ -20,18 +20,23 @@ export const metadata: Metadata = {
  * enters their email, types the code we send, and lands on the application
  * for this market, setting up their vendor page first if they have none.
  */
-export default async function MarketApplyPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function MarketApplyPage({ params, searchParams }: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ season?: string | string[] }>;
+}) {
+  const { season } = await searchParams;
+  if (season !== undefined && (typeof season !== 'string' || !/^[a-f0-9-]{36}$/.test(season))) notFound();
   const { slug: rawSlug } = await params;
   // A link shared last season may carry an old slug: follow it to the
   // current one so the URL the vendor sees matches the market.
   const slug = resolveMarketSlug(rawSlug);
   if (!slug) notFound();
-  if (slug !== rawSlug) redirect(`/markets/${slug}/apply`);
+  if (slug !== rawSlug) redirect(`/markets/${slug}/apply${season ? `?season=${season}` : ''}`);
 
   const market = await getPublishedMarket(slug);
   if (!market) notFound();
 
-  const next = `/vendor/markets/apply?market=${encodeURIComponent(market.slug)}`;
+  const next = `/vendor/markets/apply?market=${encodeURIComponent(market.slug)}${season ? `&season=${season}` : ''}`;
   const user = await getSessionUser();
   if (user?.emailVerified) redirect(next);
 

@@ -2,6 +2,7 @@
  * The daily vendor paperwork job (`crons` in vercel.json): emails vendors
  * whose documents reach 30 days, 7 days or the day they expire, and on
  * Mondays sends each market's organizers a digest of what is expiring.
+ * Also checks nearby openings for vendors who opted in to in-app alerts.
  *
  * Vercel calls it with `Authorization: Bearer $CRON_SECRET`; anything else
  * gets a 401, and with no secret configured (or one under 32 characters)
@@ -14,6 +15,7 @@
 import { NextResponse } from 'next/server';
 import { bearerTokenMatches } from '@/lib/botRequests';
 import { runPaperworkReminders } from '@/lib/compliance';
+import { runVendorMarketAlerts } from '@/lib/vendorMarketAlerts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -32,7 +34,13 @@ export async function GET(request: Request) {
     if (digest === 'force' || digest === 'skip') options.digest = digest;
   }
   try {
-    const run = await runPaperworkReminders(options);
+    const [reminders, openings] = await Promise.allSettled([
+      runPaperworkReminders(options),
+      runVendorMarketAlerts({ today: options.today }),
+    ]);
+    if (reminders.status === 'rejected') throw reminders.reason;
+    if (openings.status === 'rejected') throw openings.reason;
+    const run = { ...reminders.value, marketAlerts: openings.value };
     console.info('[paperwork reminders]', JSON.stringify(run));
     return NextResponse.json({ ok: true, ...run }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {

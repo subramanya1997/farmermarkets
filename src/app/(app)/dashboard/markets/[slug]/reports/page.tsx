@@ -53,7 +53,7 @@ export default async function MarketReportsPage({ params, searchParams }: { para
           <span className="sr-only">Reports for </span>
           {market.name}
         </h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">{[place, `Reports for ${range.label}`].filter(Boolean).join(' · ')}</p>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">{[place, range.label].filter(Boolean).join(' · ')}</p>
       </header>
 
       <RangePicker base={base} tab={tab} range={range} today={today} />
@@ -73,7 +73,7 @@ export default async function MarketReportsPage({ params, searchParams }: { para
             </Link>
           </div>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Download everything gives you one zip with every table as a spreadsheet file, for all time. Your records are yours to keep.
+            The ZIP includes all dates, regardless of the selected range.
           </p>
         </>
       ) : null}
@@ -85,8 +85,8 @@ export default async function MarketReportsPage({ params, searchParams }: { para
             csv={csv}
             empty={
               reports.settings.enabled
-                ? 'Listed vendors are asked for their total after each market day. Their numbers show up here. You can also type in a paper slip for them.'
-                : 'Sales reporting is turned off. Turn it on below and listed vendors are asked after each market day.'
+                ? 'Vendors report after each market day. You can enter paper slips below.'
+                : 'Turn on sales reporting to request totals after each market day.'
             }
           />
           {silent.length > 0 && lastDay ? (
@@ -117,7 +117,7 @@ export default async function MarketReportsPage({ params, searchParams }: { para
             reports={reports}
             csv={csv}
             dayHref={(day) => `${base}/tokens?day=${day}`}
-            empty="After each market day, log the SNAP dollars and tokens your booth handed out and what each vendor turned back in. You get a running balance and totals ready for your funders."
+            empty="Log SNAP dollars and tokens issued and redeemed each market day."
           />
         </>
       ) : null}

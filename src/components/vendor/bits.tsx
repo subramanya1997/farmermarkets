@@ -4,14 +4,16 @@
  */
 import type { ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Clock, Info, ListOrdered, MinusCircle, XCircle } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-/** The green primary button, full width on phones. */
-export const PRIMARY =
-  'h-12 w-full bg-green-700 px-5 text-base text-white hover:bg-green-800 sm:h-11 sm:w-auto sm:text-sm dark:bg-green-700 dark:hover:bg-green-600';
+/** Keep the action column aligned across search results, maps and drafts. */
+export const PRIMARY_COLOR = 'bg-green-700 text-white hover:bg-green-800 dark:bg-green-700 dark:hover:bg-green-600';
+export const PRIMARY = cn(PRIMARY_COLOR, 'w-full sm:w-auto');
 
-/** A secondary button sized for thumbs. */
-export const SECONDARY = 'h-12 w-full px-5 text-base sm:h-11 sm:w-auto sm:text-sm';
+export function resultAction(primary: boolean) {
+  return cn(buttonVariants({ variant: primary ? 'default' : 'outline' }), 'w-[6.5rem]', primary && PRIMARY_COLOR);
+}
 
 export const LINK = 'font-medium text-green-700 underline underline-offset-2 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300';
 
@@ -91,7 +93,7 @@ export function ApplicationBadge({ status }: { status: ApplicationStatusCode }) 
     case 'pending':
       return <Pill tone="amber" icon={<Clock />}>Waiting</Pill>;
     case 'approved':
-      return <Pill tone="green" icon={<CheckCircle2 />}>Listed</Pill>;
+      return <Pill tone="green" icon={<CheckCircle2 />}>Approved</Pill>;
     case 'denied':
       return <Pill tone="zinc" icon={<XCircle />}>Not approved</Pill>;
     case 'waitlisted':

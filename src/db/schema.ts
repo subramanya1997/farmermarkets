@@ -1,3 +1,5 @@
+import type { VendorProfile } from '../lib/vendorProfile';
+import type { SeasonDraft, SeasonSubmission, SeasonDecisions, PublishedForm } from '../lib/seasonOffer';
 import {
   type AnyPgColumn,
   pgTable,
@@ -413,6 +415,8 @@ export const vendors = pgTable(
     userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
     slug: text('slug').notNull(),
     name: text('name').notNull(),
+    /** Set for private onboarding until the vendor separately requests directory publication. */
+    marketOnly: boolean('market_only').notNull().default(false),
     /** The live `VendorProfile` (src/lib/vendorProfile.ts); null until an admin approves one. */
     profile: jsonb('profile'),
     /** The profile being edited or waiting for review; null when it matches `profile`. */
@@ -462,6 +466,10 @@ export const vendorApplications = pgTable(
     category: text('category'),
     /** Answers to the season's questions, keyed by question id. */
     answers: jsonb('answers').notNull().default({}),
+    /** Private business details submitted to an organizer. Never used as a public profile. */
+    business: jsonb('market_business').$type<VendorProfile>(),
+    submission: jsonb('season_submission').$type<SeasonSubmission>(),
+    decisions: jsonb('season_decisions').$type<SeasonDecisions>(),
     /** Order on the wait-list while `status` is `waitlisted`; lowest is next. */
     waitlistPosition: integer('waitlist_position'),
     /** Weekday codes the vendor attends. */
@@ -779,3 +787,41 @@ export * from './schemaMessages';
 export * from './salesSchema';
 // Teams, self-serve publishing, roster import, setup checklist, notifications.
 export * from './schemaTeams';
+
+// A draft never counts toward a wait list or a market roster.
+export const seasonApplicationDrafts = pgTable('season_application_drafts', {
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  seasonId: uuid('season_id').notNull().references(() => marketSeasons.id, { onDelete: 'cascade' }),
+  draft: jsonb('draft').$type<SeasonDraft>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.vendorId, t.seasonId] })]);
+
+// Populated by database triggers in the same transaction as the change.
+export const seasonFormHistory = pgTable('season_form_history', {
+  seasonId: uuid('season_id').notNull().references(() => marketSeasons.id, { onDelete: 'cascade' }),
+  revision: integer('revision').notNull(),
+  form: jsonb('form').$type<PublishedForm>().notNull(),
+}, t => [primaryKey({ columns: [t.seasonId, t.revision] })]);
+
+export const seasonApplicationHistory = pgTable('season_application_history', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  applicationId: uuid('application_id').notNull().references(() => vendorApplications.id, { onDelete: 'cascade' }),
+  submission: jsonb('submission').$type<SeasonSubmission>().notNull(),
+  decisions: jsonb('decisions').$type<SeasonDecisions>().notNull(),
+  status: vendorApplicationStatus('status').notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [index('season_application_history_idx').on(t.applicationId)]);
+
+// A row means the account opted in. Opting out deletes the saved area.
+// Store hundredths of a degree, never the device's precise coordinates.
+export const vendorMarketAlerts = pgTable('vendor_market_alerts', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  area: text('area').notNull(),
+  latHundredths: integer('lat_hundredths').notNull(),
+  lonHundredths: integer('lon_hundredths').notNull(),
+  radiusMiles: integer('radius_miles').notNull(),
+  // Already open at opt-in. Removed once a daily check observes a closure.
+  baseline: text('baseline').array().notNull().default([]),
+  revision: uuid('revision').notNull().defaultRandom(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PRIMARY } from './bits';
 import { applyAgainAction } from '@/app/(app)/vendor/markets/seasonActions';
 
 /**
@@ -58,7 +59,7 @@ export function ReapplyButton({
           onClick={apply}
           disabled={isPending}
           aria-label={`Apply again to ${marketName} for the ${seasonName}`}
-          className={className ?? 'h-11 w-full bg-green-700 text-white hover:bg-green-800 sm:w-auto dark:bg-green-700 dark:hover:bg-green-600'}
+          className={className ?? PRIMARY}
         >
           {isPending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <RotateCcw aria-hidden="true" />}
           {isPending ? 'Applying' : 'Apply again'}

@@ -22,6 +22,7 @@
  * claim first (the message row), then a check against earlier rows.
  */
 import 'server-only';
+import { approvedSeasonDates } from './seasonOffer';
 import { randomBytes } from 'node:crypto';
 import { and, count, desc, eq, gt, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
@@ -88,19 +89,21 @@ export interface MessageDesk {
   history: MessageSummary[];
 }
 
-/** Vendors with an approved, waiting or wait-listed application in the current season whose profile is live. Null when the account does not manage the market. */
+/** Vendors with an approved, waiting or wait-listed application in the current season with a submitted business or public profile. Null when the account does not manage the market. */
 async function candidatesFor(user: SessionUser, market: FarmerMarket): Promise<MessageCandidate[] | null> {
   const desk = await marketVendorDesk(user, market);
   if (!desk) return null;
   return desk.applications.flatMap((application): MessageCandidate[] =>
-    application.vendor.live && (application.status === 'approved' || application.status === 'pending' || application.status === 'waitlisted')
+    application.vendor.canApprove && (application.status === 'approved' || application.status === 'pending' || application.status === 'waitlisted')
       ? [
           {
             vendorId: application.vendor.id,
             name: application.vendor.name,
             status: application.status,
             products: application.vendor.products,
-            days: application.days,
+            days: approvedSeasonDates(application.seasonLines ?? null)?.map(day =>
+              new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }).toLowerCase()
+            ) ?? application.days,
             needsPaperwork: application.progress.missingRequired > 0 || application.progress.rejected > 0,
           },
         ]

@@ -36,14 +36,16 @@ export function OrganizersTable({ rows }: { rows: OrganizerRow[] }) {
   const [query, setQuery] = useState('');
   const text = useDeferredValue(query.trim());
   const visible = useMemo(() => rows.filter((row) => matches(row, text)), [rows, text]);
+  const managing = useMemo(() => rows.filter(row => row.manages.length > 0).length, [rows]);
 
   return (
     <section className="rounded-lg border bg-white dark:bg-zinc-900">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5">
         <h2 className="text-sm font-semibold">
-          Accounts{' '}
+          <span className="sr-only">Organizer accounts</span>
           <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">
-            {text ? `${visible.length} of ${rows.length}` : rows.length}
+            {text ? `${visible.length} of ${rows.length}` : rows.length} {rows.length === 1 ? 'account' : 'accounts'} · {managing} managing markets
+            <span className="sr-only"> · Newest first</span>
           </span>
         </h2>
         <div className="relative w-full sm:w-72">

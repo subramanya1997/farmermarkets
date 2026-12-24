@@ -6,7 +6,6 @@ import { deskVendor } from '@/lib/vendors';
 import { vendorFootprint } from '@/lib/vendorReach';
 import { vendorPagePublic } from '@/lib/vendorRules';
 import { qrSvg, scanUrl } from '@/lib/vendorQr';
-import { PageHeader } from '@/components/dashboard/DocBits';
 import { FootprintChart } from '@/components/vendor/FootprintChart';
 import { Callout, LINK } from '@/components/vendor/bits';
 import { buttonVariants } from '@/components/ui/button';
@@ -35,14 +34,14 @@ export default async function VendorFootprintPage() {
   const live = vendor ? vendorPagePublic({ hasLiveProfile: vendor.profile !== null, suspended: vendor.suspendedAt !== null }) : false;
   const [footprint, svg] = await Promise.all([vendorFootprint(user), vendor && live ? qrSvg(vendor.slug) : Promise.resolve(null)]);
   const url = vendor && live ? scanUrl(vendor.slug) : null;
-  const download = cn(buttonVariants({ variant: 'outline' }), 'h-12 w-full text-base sm:h-10 sm:w-auto sm:text-sm');
+  const download = cn(buttonVariants({ variant: 'outline' }), 'w-full sm:w-auto');
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Footprint"></PageHeader>
+      <h1 className="sr-only">Reach and QR code</h1>
 
       {svg && url ? (
-        <section aria-labelledby="qr-heading" className="border-t pt-4">
+        <section aria-labelledby="qr-heading">
           <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6">
             <div
               role="img"
@@ -55,9 +54,7 @@ export default async function VendorFootprintPage() {
               <h2 id="qr-heading" className="text-lg font-semibold tracking-tight">
                 Your stall QR code
               </h2>
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                Print at least 2 inches wide. Shoppers scan to follow you.
-              </p>
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">Print at least 2 inches wide. Shoppers scan to follow you.</p>
               <p className="text-sm break-all text-zinc-500 dark:text-zinc-400">{url.replace(/^https?:\/\//, '')}</p>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <a href="/vendor/footprint/qr?format=png" download className={download}>
@@ -73,8 +70,7 @@ export default async function VendorFootprintPage() {
           </div>
         </section>
       ) : (
-        <Callout tone="info" title="Your QR code is ready once your page is live">
-          We check every new page.{' '}
+        <Callout tone="info" title="QR code available when your page goes live">
           <Link href="/vendor/profile" className={LINK}>
             See your profile
           </Link>
@@ -95,7 +91,7 @@ export default async function VendorFootprintPage() {
             <FootprintChart hours={footprint.hours} serverToday={new Date().toISOString().slice(0, 10)} />
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Counts only. We never show who scanned or follows, and repeat scans from the same phone within 30 minutes count once.
+            Only totals are shown. Repeat scans from one phone within 30 minutes count once.
           </p>
         </section>
       ) : null}

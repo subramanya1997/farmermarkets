@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronLeft, ClipboardList } from 'lucide-react';
+import { ClipboardList } from 'lucide-react';
 import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
 import { complianceBoard } from '@/lib/compliance';
 import { getChecklist } from '@/lib/vendors';
@@ -43,12 +43,9 @@ export default async function PaperworkPage({
   return (
     <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-4">
       <header className="min-w-0">
-        <Link href={base} className="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-green-700 hover:underline dark:text-green-400">
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Vendors
-        </Link>
-        <h1 className="text-2xl font-semibold tracking-tight break-words">Paperwork</h1>
-        <p className="text-sm break-words text-zinc-600 dark:text-zinc-400">{market.name}</p>
+        <h1 className="text-2xl font-semibold tracking-tight break-words">
+          <span className="sr-only">Paperwork for </span>{market.name}
+        </h1>
       </header>
 
       <PaperworkTabs
@@ -68,8 +65,7 @@ export default async function PaperworkPage({
                 </Link>
               }
             >
-              Pick what your market asks vendors for, like liability insurance or an egg license. Then this board shows who is missing what and
-              what is about to expire.
+              Choose required documents to track missing and expiring paperwork.
             </EmptyPanel>
           ) : (
             <ComplianceBoard slug={market.slug} board={board} />

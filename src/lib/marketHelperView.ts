@@ -6,6 +6,8 @@
 import 'server-only';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
+import { approvedSeasonDates } from './seasonOffer';
+import { inCurrentSeason } from './seasonsSql';
 import { marketAccess } from './marketAccess';
 import type { SessionUser } from './organizer';
 
@@ -16,6 +18,7 @@ export interface HelperVendor {
   name: string;
   slug: string;
   days: string[];
+  approvedDates: string[] | null;
   stallNote: string | null;
 }
 
@@ -28,12 +31,17 @@ export async function approvedVendorsFor(user: SessionUser, marketId: string): P
       name: vendors.name,
       slug: vendors.slug,
       days: vendorApplications.days,
+      decisions: vendorApplications.decisions,
       stallNote: vendorApplications.stallNote,
     })
     .from(vendorApplications)
     .innerJoin(vendors, eq(vendors.id, vendorApplications.vendorId))
-    .where(and(eq(vendorApplications.marketId, marketId), eq(vendorApplications.status, 'approved'), isNull(vendors.suspendedAt)))
+    .where(and(eq(vendorApplications.marketId, marketId), eq(vendorApplications.status, 'approved'), inCurrentSeason(), isNull(vendors.suspendedAt)))
     .orderBy(asc(vendors.name))
     .limit(300);
-  return rows.map((row) => ({ ...row, days: Array.isArray(row.days) ? (row.days as string[]) : [] }));
+  return rows.map(({ decisions, ...row }) => ({
+    ...row,
+    days: Array.isArray(row.days) ? (row.days as string[]) : [],
+    approvedDates: approvedSeasonDates(decisions),
+  }));
 }

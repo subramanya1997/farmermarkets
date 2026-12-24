@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  activeAssignments,
+  allowedOn,
+  rosterDays,
   assignStall,
   attendanceTally,
   autoFill,
@@ -9,6 +12,7 @@ import {
   dayChanges,
   dayOutcome,
   expectedOn,
+  hereToday,
   flatStalls,
   layoutOnMap,
   makeRow,
@@ -213,4 +217,60 @@ test('stall search matches every word across name, products and stall label', ()
 test('stalls flatten in walking order', () => {
   const layout = layoutOf(2, 1);
   assert.deepEqual(flatStalls(layout).map((stall) => `${stall.rowName}:${stall.label}:${stall.order}`), ['A:A1:0', 'A:A2:1', 'B:B1:2']);
+});
+
+test('explicit dates override repeating defaults, including the empty schedule', () => {
+  const exact = { approvedDates: [SAT] };
+  const empty = { approvedDates: [] };
+  const legacy = { approvedDates: null };
+  assert.equal(allowedOn(exact, SAT), true);
+  assert.equal(allowedOn(exact, NEXT_SAT), false);
+  assert.equal(allowedOn(exact, null), false);
+  assert.equal(allowedOn(empty, SAT), false);
+  assert.equal(allowedOn(empty, null), false);
+  assert.equal(allowedOn(legacy, SAT), true);
+  assert.equal(allowedOn(legacy, null), true);
+});
+
+test('withdrawn, inactive and unapproved assignments cannot displace a vendor or reserve a space', () => {
+  const roster = [{ id: 'truck', approvedDates: [SAT] }, { id: 'farm', approvedDates: null }];
+  const active = activeAssignments([
+    { stallId: 'A', vendorId: 'farm', weekday: 'saturday', day: null },
+    { stallId: 'B', vendorId: 'truck', weekday: 'saturday', day: null },
+    { stallId: 'A', vendorId: 'truck', weekday: null, day: NEXT_SAT },
+    { stallId: 'B', vendorId: 'truck', weekday: null, day: SAT },
+    { stallId: 'C', vendorId: 'gone', weekday: 'saturday', day: null },
+    { stallId: 'A', vendorId: null, weekday: null, day: SAT },
+  ], roster);
+  assert.deepEqual(resolveDay(active, SAT).plan, { B: 'truck' });
+  assert.deepEqual(resolveDay(active, NEXT_SAT).plan, { A: 'farm' });
+});
+
+test('date pickers include special openings and deduplicate exact and recurring market days', () => {
+  const exact = { approvedDates: [SAT, SUN] };
+  const mixed = [exact, { approvedDates: null }];
+  assert.deepEqual(rosterDays([exact], SAT, ['saturday'], 4), [SAT, SUN]);
+  assert.deepEqual(rosterDays(mixed, SAT, ['saturday'], 3), [SAT, SUN, NEXT_SAT]);
+  assert.deepEqual(rosterDays(mixed, NEXT_SAT, ['saturday'], 2, 14, true), [SAT, SUN]);
+  assert.deepEqual(rosterDays([], SAT, ['saturday'], 2), [SAT, NEXT_SAT]);
+});
+
+test('Here today is independent of a layout, excludes stale and self-reported arrivals and projects only public identifiers', () => {
+  const truck = {
+    slug: 'soup-truck', name: 'Soup Truck', approvedDates: [SAT], day: SAT, checkIn: 'present',
+    lead: 'Private', phone: '555', signature: 'Private', note: 'Private', vendorStatus: 'coming',
+  };
+  const rows = [
+    truck,
+    { ...truck, name: 'Orchard', slug: 'orchard', approvedDates: null },
+    { ...truck, slug: 'yesterday', day: SUN },
+    { ...truck, slug: 'withdrawn', approvedDates: [] },
+    { ...truck, slug: 'no-show', checkIn: 'absent' },
+    { ...truck, slug: 'self-report', checkIn: null },
+    { ...truck, slug: 'no-profile', name: null },
+    truck,
+  ];
+  assert.deepEqual(hereToday(rows, SAT), [{ name: 'Orchard', slug: 'orchard' }, { name: 'Soup Truck', slug: 'soup-truck' }]);
+  assert.deepEqual(hereToday([{ ...truck, checkIn: null }], SAT), []);
+  assert.deepEqual(hereToday(rows, NEXT_SAT), []);
 });

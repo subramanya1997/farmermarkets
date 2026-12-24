@@ -45,11 +45,11 @@ export default async function EnterSalesPage({ params, searchParams }: { params:
       <div className="mx-auto flex max-w-2xl min-w-0 flex-col gap-5">
         {back}
         <header>
-          <h1 className="text-2xl font-semibold tracking-tight">Enter sales for a vendor</h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">For vendors who hand you a paper slip. They see the entry in their own account and can fix it.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Choose a vendor</h1>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">{market.name} · Vendors can review and edit their sales.</p>
         </header>
         {listed.length === 0 ? (
-          <Empty title="No listed vendors yet">Approve a vendor first, then you can enter their sales here.</Empty>
+          <Empty title="No listed vendors yet">Approve a vendor to enter sales.</Empty>
         ) : (
           <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
             {listed.map((row) => (
@@ -74,7 +74,7 @@ export default async function EnterSalesPage({ params, searchParams }: { params:
       {back}
       <header className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-tight break-words">{chosen.vendor.name}</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Sales at {market.name}. The vendor sees what you enter and can fix it.</p>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">Sales at {market.name} · The vendor can edit this entry.</p>
       </header>
       <SalesPanel
         key={chosen.vendor.id}

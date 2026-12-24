@@ -7,7 +7,7 @@ import { removeDocumentAction, updateDocumentAction } from '@/app/(app)/vendor/a
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldErrorsContext, TextInput } from './fields';
-import { Pill, fileKind, fileSize, formatDay, plural, type LockerDocument } from './bits';
+import { PRIMARY, PRIMARY_COLOR, Pill, fileKind, fileSize, formatDay, plural, type LockerDocument } from './bits';
 import { ExpiryPicker } from './ExpiryPicker';
 import { ReplaceDocumentDialog } from '@/components/compliance/ReplaceDocument';
 import { toErrorMap } from './StickyBar';
@@ -99,7 +99,7 @@ function DocumentRow({ document, limits }: { document: LockerDocument; limits?: 
         </details>
       ) : null}
       <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-        <Button asChild variant="outline" className="h-11 sm:h-9">
+        <Button asChild variant="outline">
           <a href={`/api/vendor/documents/${document.id}`} aria-label={`Open ${document.label}`}>
             <Download aria-hidden="true" />
             Open
@@ -109,7 +109,7 @@ function DocumentRow({ document, limits }: { document: LockerDocument; limits?: 
           <Button
             type="button"
             variant={document.expired ? 'default' : 'outline'}
-            className={document.expired ? 'h-11 bg-green-700 text-white hover:bg-green-800 sm:h-9 dark:bg-green-700 dark:hover:bg-green-600' : 'h-11 sm:h-9'}
+            className={document.expired ? PRIMARY_COLOR : undefined}
             onClick={() => setReplacing(true)}
             aria-label={`Replace ${document.label} with a new copy`}
           >
@@ -117,14 +117,14 @@ function DocumentRow({ document, limits }: { document: LockerDocument; limits?: 
             Replace
           </Button>
         ) : null}
-        <Button type="button" variant="outline" className="h-11 sm:h-9" onClick={() => setEditing(true)} aria-label={`Edit ${document.label}`}>
+        <Button type="button" variant="outline" onClick={() => setEditing(true)} aria-label={`Edit ${document.label}`}>
           <Pencil aria-hidden="true" />
           Edit
         </Button>
         <Button
           type="button"
           variant="outline"
-          className="h-11 text-red-700 hover:bg-red-50 hover:text-red-800 sm:h-9 dark:text-red-400 dark:hover:bg-red-950/40"
+          className="text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:bg-red-950/40"
           onClick={() => setDeleting(true)}
           aria-label={`Delete ${document.label}`}
         >
@@ -210,14 +210,14 @@ function EditDialog({ document, onClose }: { document: LockerDocument; onClose: 
             ) : null}
             <DialogFooter className={DIALOG_FOOTER}>
               <DialogClose asChild>
-                <Button type="button" variant="outline" className="h-12 w-full sm:h-10 sm:w-auto">
+                <Button type="button" variant="outline" className="w-full sm:w-auto">
                   Cancel
                 </Button>
               </DialogClose>
               <Button
                 type="submit"
                 disabled={saving}
-                className="h-12 w-full bg-green-700 text-white hover:bg-green-800 sm:h-10 sm:w-auto dark:bg-green-700 dark:hover:bg-green-600"
+                className={PRIMARY}
               >
                 {saving ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
                 {saving ? 'Saving' : 'Save'}
@@ -270,11 +270,11 @@ function DeleteDialog({ document, onClose }: { document: LockerDocument; onClose
         ) : null}
         <DialogFooter className={DIALOG_FOOTER}>
           <DialogClose asChild>
-            <Button type="button" variant="outline" className="h-12 w-full sm:h-10 sm:w-auto">
+            <Button type="button" variant="outline" className="w-full sm:w-auto">
               Keep it
             </Button>
           </DialogClose>
-          <Button type="button" variant="destructive" disabled={deleting} onClick={remove} className="h-12 w-full sm:h-10 sm:w-auto">
+          <Button type="button" variant="destructive" disabled={deleting} onClick={remove} className="w-full sm:w-auto">
             {deleting ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Trash2 aria-hidden="true" />}
             {deleting ? 'Deleting' : 'Delete document'}
           </Button>

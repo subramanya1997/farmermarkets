@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { emailDomainHint, getClaimForReview, managersFor, requireAdmin } from '@/lib/organizer';
-import { SECTION_LABELS, changedSections } from '@/lib/listingEdits';
+import { changedSections } from '@/lib/listingEdits';
 import { DecisionForm } from '@/components/admin/DecisionForm';
 import { DoneNotice } from '@/components/admin/DoneNotice';
 import { SectionDiff } from '@/components/admin/SectionDiff';
@@ -162,10 +162,9 @@ export default async function ClaimReviewPage({
 
       {claim.status === 'pending' && change && sections.length ? (
         <section className="space-y-3">
-          <h2 className="text-base font-semibold">What they already changed</h2>
+          <h2 className="text-base font-semibold">Proposed changes</h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {sections.map((section) => SECTION_LABELS[section]).join(', ')}. Compared with the live listing now. Approving the claim
-            publishes this.
+            Approving the claim publishes these changes to the live listing.
           </p>
           {sections.map((section) => (
             <SectionDiff key={section} section={section} before={change.published} after={change.proposed} />
@@ -174,7 +173,7 @@ export default async function ClaimReviewPage({
       ) : null}
 
       {claim.status === 'pending' && photos.length ? (
-        <Panel title={`Photos they uploaded (${photos.length})`}>
+        <Panel title={`Submitted photos (${photos.length})`}>
           <ul className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
             {photos.map((photo) => (
               <li key={photo.id}>

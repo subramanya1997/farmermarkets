@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { upload } from '@vercel/blob/client';
 import { AlertCircle, ArrowDown, ArrowUp, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PRIMARY } from './bits';
 import type { VendorPhoto } from '@/lib/vendorProfile';
 import { PHOTO_FORMATS_LABEL, PHOTO_TYPE_ERROR, isHeicType, photoAccept, photoContentType, photoFileName } from '@/lib/photoTypes';
 import { cn } from '@/lib/utils';
@@ -184,7 +185,7 @@ export function VendorPhotos({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={slotsLeft <= 0}
-          className="h-12 w-full bg-green-700 px-5 text-base text-white hover:bg-green-800 sm:h-11 sm:w-auto sm:text-sm dark:bg-green-700 dark:hover:bg-green-600"
+          className={PRIMARY}
         >
           <ImagePlus aria-hidden="true" />
           {slotsLeft <= 0 ? 'Photo limit reached' : 'Add photos'}
@@ -236,7 +237,7 @@ function UploadRow({ item, onDismiss }: { item: UploadItem; onDismiss: () => voi
         )}
         <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
         {failed ? (
-          <Button type="button" variant="ghost" className="h-11 px-3" onClick={onDismiss}>
+          <Button type="button" variant="ghost" onClick={onDismiss}>
             Dismiss
           </Button>
         ) : (
@@ -303,7 +304,7 @@ function PhotoCard({
           <Button
             type="button"
             variant="outline"
-            className="size-11"
+            size="icon"
             disabled={index === 0}
             onClick={() => onMove(-1)}
             aria-label={index === 1 ? `Make ${name} the cover` : `Move ${name} earlier`}
@@ -314,7 +315,7 @@ function PhotoCard({
           <Button
             type="button"
             variant="outline"
-            className="size-11"
+            size="icon"
             disabled={index === count - 1}
             onClick={() => onMove(1)}
             aria-label={`Move ${name} later`}
@@ -325,7 +326,7 @@ function PhotoCard({
           <Button
             type="button"
             variant="ghost"
-            className="ml-auto h-11 text-zinc-600 hover:bg-red-50 hover:text-red-700 dark:text-zinc-400 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+            className="ml-auto text-zinc-600 hover:bg-red-50 hover:text-red-700 dark:text-zinc-400 dark:hover:bg-red-950/40 dark:hover:text-red-400"
             onClick={onRemove}
             aria-label={`Remove ${name}`}
           >

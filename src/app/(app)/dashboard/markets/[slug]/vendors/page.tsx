@@ -1,3 +1,6 @@
+import { buttonVariants } from '@/components/ui/button';
+import { SEASON_SWITCH } from '@/components/organizer/season/bits';
+import { SeasonPlan } from '@/components/organizer/vendors/SeasonPlan';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
@@ -57,6 +60,7 @@ export default async function VendorDeskPage({
   if (!desk) notFound();
   const { season, seasons } = desk;
   const ended = season.status === 'past';
+  const canShare = !ended && !season.privateDraft && !season.paused && season.window !== 'closed';
   // Organizer only: which vendors have an expired document. Never shown on a public page.
   const expiredPaperwork = new Set((paperwork?.vendors ?? []).filter((vendor) => vendor.buckets.includes('expired')).map((vendor) => vendor.applicationId));
 
@@ -81,15 +85,18 @@ export default async function VendorDeskPage({
         {place ? <p className="text-sm text-zinc-600 dark:text-zinc-400">{place}</p> : null}
       </header>
 
-      <details className="rounded-lg border bg-white dark:bg-zinc-900">
-        <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium">
-          Share application link
-          {!desk.checklist.settings.accepting ? ' · Applications paused' : ''}
-        </summary>
-        <ApplyLink url={desk.applyUrl} accepting={desk.checklist.settings.accepting} />
-      </details>
-
       <SeasonStrip base={base} slug={market.slug} accepting={desk.checklist.settings.accepting} season={season} current={seasons.current} upcoming={seasons.upcoming} past={seasons.past} waitingElsewhere={desk.waitingElsewhere} />
+      {canShare ? (
+        <details className="rounded-lg border bg-white dark:bg-zinc-900">
+          <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium">
+            Share application link
+            {!desk.checklist.settings.accepting ? ' · Applications paused' : ''}
+          </summary>
+          <ApplyLink url={desk.applyUrl} accepting={desk.checklist.settings.accepting} />
+        </details>
+      ) : null}
+
+      <SeasonPlan desk={desk} base={base} />
       {paperwork ? <PaperworkLink href={`${base}/paperwork`} rules={paperwork.rules} counts={paperwork.counts} /> : null}
 
       <DeskTabs
@@ -104,21 +111,16 @@ export default async function VendorDeskPage({
             )}
             {pending.length === 0 ? (
               <EmptyState icon={<Inbox aria-hidden="true" className="size-6" />} title={ended ? 'Nothing was left waiting' : 'No applications waiting'}>
-                {ended
-                  ? 'This season has ended. Its vendors are under Vendors.'
-                  : 'Vendors apply from your application link above. Once they send one, it shows up here and we email you. Set the documents you want them to send under Checklist.'}
+                {canShare && desk.checklist.settings.accepting ? 'We’ll email you when a vendor applies.' : null}
               </EmptyState>
             ) : (
-              <>
-                <p className="text-sm text-zinc-600 dark:text-zinc-400">Oldest first, so nobody waits too long.</p>
-                <ul className="flex flex-col gap-3">
-                  {pending.map((application) => (
-                    <li key={application.id}>
-                      <PendingCard application={application} href={`${base}/${application.id}`} />
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <ul className="flex flex-col gap-3" aria-label="Applications, oldest first">
+                {pending.map((application) => (
+                  <li key={application.id}>
+                    <PendingCard application={application} href={`${base}/${application.id}`} />
+                  </li>
+                ))}
+              </ul>
             )}
             {waitlisted.length > 0 ? (
               <section aria-labelledby="waitlist" className="mt-3 flex flex-col gap-2">
@@ -127,7 +129,7 @@ export default async function VendorDeskPage({
                     Wait-list <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{waitlisted.length}</span>
                   </h2>
                   <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                    In line for a spot, first at the top. Give the spot to approve a vendor and email them.
+                    {ended ? null : 'Giving a spot approves the vendor and emails them.'}
                   </p>
                 </div>
                 <WaitlistList
@@ -137,9 +139,9 @@ export default async function VendorDeskPage({
                     id: application.id,
                     place: application.waitlistPlace ?? 0,
                     name: application.vendor.name,
-                    detail: categoryLabel(application.category) || productsLabel(application.vendor.products),
+                    detail: [categoryLabel(application.category) || productsLabel(application.vendor.products), reviewSummary(application)].filter(Boolean).join(' · '),
                     categoryFull: Boolean(application.category && fullCodes.has(application.category)),
-                    canApprove: application.vendor.live,
+                    canApprove: application.vendor.canApprove,
                   }))}
                 />
               </section>
@@ -154,11 +156,7 @@ export default async function VendorDeskPage({
               </h2>
               <CategoryStandings standings={desk.standings} limited={season.categories.limited} />
               {approved.length === 0 ? (
-                <EmptyState icon={<Users aria-hidden="true" className="size-6" />} title="No approved vendors yet">
-                  {season.status === 'upcoming'
-                    ? `Vendors you approve for the ${season.name} show up here, and on your market page once that season starts.`
-                    : 'Vendors you approve show up here and on your market page.'}
-                </EmptyState>
+                <EmptyState icon={<Users aria-hidden="true" className="size-6" />} title="No approved vendors yet" />
               ) : (
                 <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
                   {approved.map((application) => (
@@ -194,13 +192,12 @@ export default async function VendorDeskPage({
   );
 }
 
-const SEASON_TAB =
-  'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-green-700/40';
-
 function windowLine(season: SeasonView): string {
   if (season.status === 'past') return 'This season has ended.';
   if (season.window === 'not_yet') return `Applications open on ${formatDay(season.applicationsOpenOn!)}.`;
-  if (season.window === 'closed') return `Applications closed on ${formatDay(season.applicationsCloseOn!)}.`;
+  if (season.privateDraft) return 'Private draft. Publish your form to accept applications.';
+  if (season.paused) return 'New applications are paused.';
+  if (season.window === 'closed') return 'Applications are closed.';
   return season.applicationsCloseOn ? `Taking applications until ${formatDay(season.applicationsCloseOn)}.` : 'Taking applications.';
 }
 
@@ -246,7 +243,7 @@ function SeasonStrip({
         {season.status === 'past' ? null : (
           <Link
             href={settingsHref}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-zinc-200 px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            className={buttonVariants({ variant: 'outline' })}
           >
             <Settings2 aria-hidden="true" className="size-4" />
             Season and form
@@ -263,13 +260,13 @@ function SeasonStrip({
                 href={tab.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  SEASON_TAB,
+                  SEASON_SWITCH,
                   active
                     ? 'border-green-700 bg-green-700 text-white dark:border-green-600'
                     : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300',
                 )}
               >
-                <span className="break-words">{tab.season.name}</span>
+                <span className="min-w-0 break-words">{tab.season.name}</span>
                 <span className={cn('text-xs font-normal', active ? 'text-green-100' : 'text-zinc-500 dark:text-zinc-400')}>{tab.tag}</span>
                 {!active && waitingElsewhere > 0 && season.status !== 'past' ? (
                   <span className="rounded-full bg-green-700 px-1.5 py-px text-xs font-semibold text-white tabular-nums">
@@ -362,22 +359,30 @@ function PaperworkLink({ href, rules, counts }: { href: string; rules: number; c
   );
 }
 
-function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center rounded-xl border border-dashed border-zinc-300 bg-white px-5 py-8 text-center dark:border-zinc-700 dark:bg-zinc-900">
       <span className="flex size-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
         {icon}
       </span>
       <p className="mt-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">{title}</p>
-      <p className="mt-1 max-w-md text-sm text-zinc-600 dark:text-zinc-400">{children}</p>
+      {children ? <p className="mt-1 max-w-md text-sm text-zinc-600 dark:text-zinc-400">{children}</p> : null}
     </div>
   );
+}
+
+function reviewSummary(application: DeskApplication): string | null {
+  if (!application.seasonLines) return null;
+  const { dates, products } = application.seasonLines;
+  const approved = Object.values(dates).filter(value => value === 'approved').length;
+  const pending = [...Object.values(dates), ...Object.values(products)].filter(value => value === 'pending').length;
+  return `${approved}/${Object.keys(dates).length} dates approved · ${pending ? `${pending} choices pending` : 'Review complete'}`;
 }
 
 /** A pending application as a card; the whole card opens it. */
 function PendingCard({ application, href }: { application: DeskApplication; href: string }) {
   const sells = productsLabel(application.vendor.products);
-  const days = attendanceLabel(application.days);
+  const days = reviewSummary(application) ?? attendanceLabel(application.days);
   const docs = progressSummary(application.progress);
   return (
     <article className="relative flex gap-3 rounded-xl border border-zinc-200 bg-white p-3 shadow-xs transition-colors focus-within:ring-2 focus-within:ring-green-700/40 hover:border-zinc-300 sm:gap-4 sm:p-4 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700">
@@ -413,7 +418,7 @@ function VendorRow({
   expiredPaperwork?: boolean;
 }) {
   const sells = productsLabel(application.vendor.products);
-  const days = attendanceLabel(application.days);
+  const days = reviewSummary(application) ?? attendanceLabel(application.days);
   const detail = [sells, days].filter(Boolean).join(' · ');
   return (
     <Link
@@ -468,13 +473,11 @@ function NearbyOutreach({ vendors }: { vendors: OutreachVendor[] }) {
           Vendors near you <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{vendors.length}</span>
         </h2>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Farms and makers based within about 30 miles. Reach out on their site or socials and send your application link.
+          Farms and makers within about 30 miles.
         </p>
       </div>
       {vendors.length === 0 ? (
-        <EmptyState icon={<MapPinned aria-hidden="true" className="size-6" />} title="No vendors listed nearby yet">
-          As more vendors join Farmer Markets, the ones close to you show up here.
-        </EmptyState>
+        <EmptyState icon={<MapPinned aria-hidden="true" className="size-6" />} title="No vendors listed nearby yet" />
       ) : (
         <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
           {vendors.map((vendor) => {

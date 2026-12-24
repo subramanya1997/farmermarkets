@@ -1,6 +1,5 @@
 /**
- * Opens one vendor document for someone allowed to see it: the vendor, an
- * admin, or an organizer of a market the document was sent to
+ * Opens a current document for its owner or an authorized application reviewer
  * (`documentForDownload` decides). Everyone else gets a plain 404, signed
  * in or not, so the route never confirms that a document exists.
  *
@@ -24,9 +23,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const user = await getSessionUser();
   const token = documentsToken();
   if (!user?.emailVerified || !token) return notFound();
-  // `?version=` opens an earlier copy the vendor replaced; the same people may read it.
+  // Only the vendor who owns the file may open earlier versions.
   const version = new URL(request.url).searchParams.get('version');
-  const document = version ? await versionForDownload(user, id, version) : await documentForDownload(user, id);
+  const document = version !== null ? await versionForDownload(user, id, version) : await documentForDownload(user, id);
   if (!document) return notFound();
 
   const file = await get(document.pathname, { access: 'private', token, useCache: false }).catch((error) => {

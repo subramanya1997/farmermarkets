@@ -66,9 +66,9 @@ export default async function AdminOverviewPage() {
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 id="edit-any" className="flex items-center gap-2 text-sm font-semibold">
             <PencilLine aria-hidden="true" className="size-4 text-green-700 dark:text-green-400" />
-            Edit any market
+            Edit a market
           </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">Changes you publish go live right away.</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">Edits publish immediately.</p>
         </div>
         <MarketSearch />
       </section>
@@ -92,18 +92,12 @@ export default async function AdminOverviewPage() {
         <StatCard href="/admin/organizers" icon={Users} label="Organizer accounts" value={counts.accounts}>
           {counts.verifiedAccounts} of {counts.accounts} verified
         </StatCard>
-        <StatCard href="/admin/markets" icon={Store} label="Markets with organizers" value={counts.managedMarkets}>
-          At least one manager
-        </StatCard>
-        <StatCard href="/admin/markets" icon={BadgeCheck} label="Markets with published edits" value={counts.editedMarkets}>
-          Differ from the original data
-        </StatCard>
-        <StatCard icon={Images} label="Live photos" value={counts.photosLive}>
-          Approved and on market pages
-        </StatCard>
+        <StatCard href="/admin/markets" icon={Store} label="Managed markets" value={counts.managedMarkets} />
+        <StatCard href="/admin/markets" icon={BadgeCheck} label="Markets with published edits" value={counts.editedMarkets} />
+        <StatCard icon={Images} label="Live photos" value={counts.photosLive} />
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Panel title="Recent activity">
           {activity.length === 0 ? (
             <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">No claims, updates or photos yet.</p>
@@ -202,7 +196,7 @@ function StatCard({
   value: number;
   tone?: 'default' | 'attention';
   className?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const body = (
     <>
@@ -216,7 +210,7 @@ function StatCard({
       <div className={cn('mt-1 text-2xl font-semibold tabular-nums', value === 0 && 'text-zinc-400 dark:text-zinc-600')}>
         {value.toLocaleString('en-US')}
       </div>
-      <div className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">{children}</div>
+      {children ? <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{children}</div> : null}
     </>
   );
   const base = cn(

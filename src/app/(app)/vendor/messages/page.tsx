@@ -4,7 +4,6 @@ import { ChevronRight } from 'lucide-react';
 import { requireOrganizer } from '@/lib/organizer';
 import { vendorInbox } from '@/lib/marketMessages';
 import { TimeAgo } from '@/components/admin/bits';
-import { PageHeader } from '@/components/dashboard/DocBits';
 import { MarketEmailSwitch } from '@/components/vendor/messages/MarketEmailSwitch';
 import { cn } from '@/lib/utils';
 
@@ -21,21 +20,18 @@ export default async function VendorMessagesPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Messages" />
+      <h1 className="sr-only">Messages</h1>
       {inbox.messages.length === 0 ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">No messages from your markets yet.</p>
       ) : (
-        <ul className={cn('border-y divide-y divide-zinc-200 overflow-hidden dark:divide-zinc-800')}>
+        <ul className="divide-y overflow-hidden">
           {inbox.messages.map((message) => (
             <li key={message.id}>
               <Link
                 href={`/vendor/messages/${message.id}`}
                 className="flex min-h-16 items-center gap-3 px-3 py-3 outline-none hover:bg-zinc-50 focus-visible:bg-zinc-50 sm:px-4 dark:hover:bg-zinc-800/60 dark:focus-visible:bg-zinc-800/60"
               >
-                <span
-                  aria-hidden="true"
-                  className={cn('size-2 shrink-0 rounded-full', message.unread ? 'bg-green-600' : 'bg-transparent')}
-                />
+                <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', message.unread ? 'bg-green-600' : 'bg-transparent')} />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-baseline justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
                     <span className="min-w-0 truncate">{message.marketName}</span>
@@ -45,7 +41,7 @@ export default async function VendorMessagesPage() {
                     {message.unread ? <span className="sr-only">Unread: </span> : null}
                     {message.subject}
                   </span>
-                  <span className="line-clamp-2 text-sm break-words text-zinc-600 dark:text-zinc-400">{message.snippet}</span>
+                  <span className="line-clamp-1 text-sm break-words text-zinc-600 dark:text-zinc-400">{message.snippet}</span>
                 </span>
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
               </Link>
@@ -55,21 +51,19 @@ export default async function VendorMessagesPage() {
       )}
 
       {inbox.markets.length > 0 ? (
-        <section aria-labelledby="market-emails" className="space-y-2">
+        <details className="border-t text-sm">
+          <summary id="market-emails" className="scroll-mt-4 cursor-pointer py-3 font-medium">
+            Market email preferences
+          </summary>
           <div>
-            <h2 id="market-emails" className="text-base font-semibold tracking-tight">
-              Email me too
-            </h2>
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Turning email off also stops closure alerts. Messages stay here.
-            </p>
+            <p className="mb-2 text-zinc-600 dark:text-zinc-400">Turning email off stops closure alerts too. Messages stay here.</p>
+            <div className="divide-y">
+              {inbox.markets.map((market) => (
+                <MarketEmailSwitch key={market.id} marketId={market.id} marketName={market.name} emailOn={market.emailOn} />
+              ))}
+            </div>
           </div>
-          <div className={cn('border-y divide-y divide-zinc-200 dark:divide-zinc-800')}>
-            {inbox.markets.map((market) => (
-              <MarketEmailSwitch key={market.id} marketId={market.id} marketName={market.name} emailOn={market.emailOn} />
-            ))}
-          </div>
-        </section>
+        </details>
       ) : null}
     </div>
   );

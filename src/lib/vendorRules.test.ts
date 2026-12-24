@@ -128,9 +128,9 @@ test('who decides and when a vendor is public', () => {
   assert.equal(confirmedByMarket({ status: 'pending', decidedRole: 'organizer' }), false);
 });
 
-test('documents open only for the vendor, the admin and organizers they were sent to', () => {
+test('documents open only for the vendor and authorized reviewers of a recipient market', () => {
   const document = { vendorId: 'v1', attachedMarketIds: ['m1'] };
-  assert.equal(canReadDocument({ isAdmin: true, vendorId: null, managedMarketIds: [] }, document), true);
+  assert.equal(canReadDocument({ isAdmin: true, vendorId: null, managedMarketIds: [] }, document), false);
   assert.equal(canReadDocument({ isAdmin: false, vendorId: 'v1', managedMarketIds: [] }, document), true);
   assert.equal(canReadDocument({ isAdmin: false, vendorId: 'v2', managedMarketIds: [] }, document), false);
   assert.equal(canReadDocument({ isAdmin: false, vendorId: null, managedMarketIds: ['m1'] }, document), true);

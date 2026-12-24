@@ -16,13 +16,14 @@
  * validation are in ./rosterImport.ts.
  */
 import 'server-only';
+import { applySeason, ensureCurrentSeason, seasonOf, seasonsFor } from './seasonsData';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
 import type { FarmerMarket } from '@/app/api/markets/data';
 import { getMarketsByIds, type ActionResult, type SessionUser } from './organizer';
 import { adminEmails, sendOrganizerEmail } from './organizerEmails';
-import { marketAccess } from './marketAccess';
+import { canReviewApplications } from './applicationAccess';
 import { notifyMarketTeam } from './notify';
 import { rosterInviteEmail } from './teamEmails';
 import { absoluteUrl } from './site';
@@ -85,7 +86,7 @@ export interface RosterImportResult {
 
 /** Step three of the import: the confirmed rows become invitations and emails. */
 export async function importRoster(user: SessionUser, market: FarmerMarket, input: unknown): Promise<RosterImportResult | { ok: false; error: string }> {
-  if (!(await marketAccess(user, market.id)).can('manage')) return NOT_ALLOWED;
+  if (!(await canReviewApplications(user, market.id))) return NOT_ALLOWED;
   const parsed = rosterRowsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'That list could not be read.' };
   const db = getDb();
@@ -132,12 +133,18 @@ export async function importRoster(user: SessionUser, market: FarmerMarket, inpu
     return { ok: false, error: `You can send ${MAX_ROSTER_EMAILS_PER_DAY} invitations a day and have ${Math.max(0, MAX_ROSTER_EMAILS_PER_DAY - today)} left today. Import the rest tomorrow.` };
   }
 
+  const target = applySeason(await seasonsFor(market.id));
+  if (!target || !(await getChecklist(market.id)).settings.accepting) {
+    return { ok: false, error: 'Open applications before inviting vendors.' };
+  }
+  const seasonId = target.id ?? (await ensureCurrentSeason(market.id, user.id)).id;
   const tokens = new Map(fresh.map((row) => [row.email, newToken()]));
   const inserted = await db
     .insert(marketVendorInvites)
     .values(
       fresh.map((row) => ({
         marketId: market.id,
+        seasonId,
         email: row.email,
         businessName: row.name,
         products: row.products,
@@ -214,7 +221,7 @@ function productsOf(value: unknown): ProductCode[] {
 }
 
 export async function marketRoster(user: SessionUser, market: FarmerMarket): Promise<MarketRoster | null> {
-  if (!(await marketAccess(user, market.id)).can('manage')) return null;
+  if (!(await canReviewApplications(user, market.id))) return null;
   const db = getDb();
   const [rows, checklist, today] = await Promise.all([
     db
@@ -222,7 +229,7 @@ export async function marketRoster(user: SessionUser, market: FarmerMarket): Pro
         invite: marketVendorInvites,
         applicationStatus: vendorApplications.status,
         vendorName: vendors.name,
-        vendorLive: sql<boolean>`${vendors.profile} is not null and ${vendors.suspendedAt} is null`,
+        vendorLive: sql<boolean>`(${vendors.profile} is not null or ${vendorApplications.business} is not null) and ${vendors.suspendedAt} is null`,
       })
       .from(marketVendorInvites)
       .leftJoin(vendorApplications, eq(vendorApplications.id, marketVendorInvites.applicationId))
@@ -267,7 +274,7 @@ export async function marketRoster(user: SessionUser, market: FarmerMarket): Pro
 /** One reminder per invitation (or the first send, when it failed). The old link stops working. */
 export async function resendRosterInvite(user: SessionUser, market: FarmerMarket, inviteId: string): Promise<ActionResult> {
   if (!UUID.test(inviteId)) return { ok: false, error: 'Unknown invitation.' };
-  if (!(await marketAccess(user, market.id)).can('manage')) return NOT_ALLOWED;
+  if (!(await canReviewApplications(user, market.id))) return NOT_ALLOWED;
   if ((await emailsSentToday(market.id)) >= MAX_ROSTER_EMAILS_PER_DAY) return { ok: false, error: 'You have sent all of today’s invitations. Try again tomorrow.' };
   const token = newToken();
   const [invite] = await getDb()
@@ -294,7 +301,7 @@ export async function resendRosterInvite(user: SessionUser, market: FarmerMarket
 /** Take back an invitation nobody answered. The emailed link stops working. */
 export async function cancelRosterInvite(user: SessionUser, market: FarmerMarket, inviteId: string): Promise<ActionResult> {
   if (!UUID.test(inviteId)) return { ok: false, error: 'Unknown invitation.' };
-  if (!(await marketAccess(user, market.id)).can('manage')) return NOT_ALLOWED;
+  if (!(await canReviewApplications(user, market.id))) return NOT_ALLOWED;
   const [invite] = await getDb()
     .delete(marketVendorInvites)
     .where(and(eq(marketVendorInvites.id, inviteId), eq(marketVendorInvites.marketId, market.id), eq(marketVendorInvites.status, 'invited')))
@@ -315,7 +322,7 @@ export async function approveReturningVendors(user: SessionUser, market: FarmerM
     if (result.ok) approved += 1;
   }
   return approved
-    ? { ok: true, approved, message: `${approved} ${approved === 1 ? 'vendor' : 'vendors'} approved. They are on your market page now.` }
+    ? { ok: true, approved, message: `${approved} ${approved === 1 ? 'vendor' : 'vendors'} approved for this market.` }
     : { ok: false, error: 'Those applications changed while you were looking. Reload the page.' };
 }
 
@@ -360,7 +367,13 @@ export async function acceptRosterInvite(
   if (!invite || invite.status === 'cancelled') return { ok: false, error: 'This invitation is no longer open. Ask the market to send a new one.' };
   const [market] = await getMarketsByIds([invite.marketId]);
   if (!market) return { ok: false, error: 'This market is no longer in the directory.' };
-  const next = `/vendor/markets/apply?market=${encodeURIComponent(market.slug)}`;
+  const seasons = await seasonsFor(market.id);
+  const target = invite.seasonId ? seasonOf(seasons, invite.seasonId) : applySeason(seasons);
+  if (!target || target.status === 'past' || target.privateDraft || (invite.status !== 'accepted' &&
+    (target.window !== 'open' || !(await getChecklist(market.id)).settings.accepting))) {
+    return { ok: false, error: 'The season for this invitation is closed. Ask the market for a current link.' };
+  }
+  const next = `/vendor/markets/apply?market=${encodeURIComponent(market.slug)}${target?.id ? `&season=${target.id}` : ''}`;
   if (invite.status === 'accepted') {
     return invite.acceptedUserId === user.id
       ? { ok: true, message: 'You already accepted this invitation.', next }
@@ -378,7 +391,7 @@ export async function acceptRosterInvite(
         fieldErrors: start.error.issues.map((issue) => ({ path: String(issue.path[0] ?? ''), message: issue.message })),
       };
     }
-    const started = await startVendor(user, start.data);
+    const started = await startVendor(user, { ...start.data, applicationMarket: market.slug });
     if (!started.ok) return { ok: false, error: started.error, fieldErrors: started.fieldErrors };
     [vendor] = await db.select().from(vendors).where(eq(vendors.userId, user.id)).limit(1);
   }
@@ -386,7 +399,7 @@ export async function acceptRosterInvite(
 
   // Resolve the same season as the application screen. A past or withdrawn
   // application must not count as a current spot on the roster.
-  const form = await applicationFormFor(user, market);
+  const form = await applicationFormFor(user, market, target?.id);
   const existing = form.application;
   let applicationId = existing?.id ?? null;
   if (!existing || existing.status === 'denied' || existing.status === 'withdrawn') {
@@ -408,14 +421,14 @@ export async function acceptRosterInvite(
     await notifyMarketTeam(market.id, {
       kind: 'vendor_invite_accepted',
       title: `${vendor.name || invite.businessName || 'A vendor'} accepted your invitation`,
-      body: !applicationId ? 'Waiting for the application.' : vendor.profile ? 'Ready for you to approve.' : 'We are checking their profile. Then you can approve them.',
+      body: !applicationId ? 'Waiting for the application.' : 'Ready for you to approve.',
       href: `/dashboard/markets/${market.slug}/roster`,
     });
   }
   if (!applicationId) return { ok: true, message: 'Invitation accepted. Finish your application.', next };
   return {
     ok: true,
-    message: vendor.profile ? 'Done. The market will confirm you shortly.' : 'Done. We check new vendor pages, usually within two business days, then the market confirms you.',
+    message: 'The organizer will review your application.',
     next,
   };
 }

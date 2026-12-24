@@ -395,7 +395,7 @@ function PhotoCard({
             <Button
               type="button"
               variant="outline"
-              className="size-11"
+              size="icon"
               disabled={busy || index === 0}
               onClick={() => onMove(-1)}
               aria-label={`Move ${label} earlier`}
@@ -406,7 +406,7 @@ function PhotoCard({
             <Button
               type="button"
               variant="outline"
-              className="size-11"
+              size="icon"
               disabled={busy || index === count - 1}
               onClick={() => onMove(1)}
               aria-label={`Move ${label} later`}

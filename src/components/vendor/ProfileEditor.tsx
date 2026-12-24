@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, Info } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { submitVendorProfileAction } from '@/app/(app)/vendor/actions';
 import { PRODUCT_CODES } from '@/lib/listingEdits';
 import { parseVendorProfile, type VendorPhoto, type VendorProfile } from '@/lib/vendorProfile';
@@ -83,17 +83,19 @@ export interface ProfileEditorProps {
   initial: VendorProfile;
   /** Something is already live, so a send is a change, not a first review. */
   hasLive: boolean;
+  marketOnly: boolean;
   /** A draft nobody has sent yet may go as it is. */
   canSendUnchanged: boolean;
   limits: { maxPhotos: number; maxPhotoBytes: number; photoTypes: string[] };
 }
 
-export function ProfileEditor({ initial, match, existing, linked, hasLive, canSendUnchanged, limits }: ProfileEditorProps) {
+export function ProfileEditor({ initial, match, existing, linked, hasLive, marketOnly, canSendUnchanged, limits }: ProfileEditorProps) {
   const router = useRouter();
   const formRef = useRef<HTMLDivElement>(null);
-  const [form, setForm] = useState<ProfileForm>(() => match ? autofill(toForm(initial), match, false) : toForm(initial));
+  const [form, setForm] = useState<ProfileForm>(() => (match ? autofill(toForm(initial), match, false) : toForm(initial)));
   const [listing, setListing] = useState<SelectedListing | undefined>(() =>
-    match ? { slug: match.slug, name: match.profile.name, place: match.place, center: match.center, zip: match.zip } : existing ?? undefined);
+    match ? { slug: match.slug, name: match.profile.name, place: match.place, center: match.center, zip: match.zip } : (existing ?? undefined),
+  );
   const before = useRef(match ? { original: toForm(initial), filled: form } : null);
   const [baseline, setBaseline] = useState(() => fingerprint(toForm(initial)));
   const [sentOnce, setSentOnce] = useState(false);
@@ -163,7 +165,7 @@ export function ProfileEditor({ initial, match, existing, linked, hasLive, canSe
     setNotice(null);
     startSending(async () => {
       try {
-        const result = await submitVendorProfileAction(payload, linked ? null : listing?.slug ?? null);
+        const result = await submitVendorProfileAction(payload, linked ? null : (listing?.slug ?? null));
         if (result.ok) {
           setBaseline(fingerprint(payload));
           setSentOnce(true);
@@ -226,10 +228,7 @@ export function ProfileEditor({ initial, match, existing, linked, hasLive, canSe
 
           <p className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
             <Eye aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
-            <span>
-              The phone and email below are <span className="font-medium">shown on your public page</span>. Leave them blank if you would rather not.
-              The email you sign in with is never shown.
-            </span>
+            <span>These contact details are public. Your sign-in email stays private.</span>
           </p>
 
           <div className="grid gap-5 sm:grid-cols-2">
@@ -264,17 +263,18 @@ export function ProfileEditor({ initial, match, existing, linked, hasLive, canSe
           </div>
         </FormSection>
 
-        <p className="flex items-start gap-2 px-1 text-sm text-zinc-600 dark:text-zinc-400">
-          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-400" />
-          {hasLive
-            ? 'Your live page stays as it is until we approve the changes.'
-            : 'We check every new profile, usually within two business days, and email you when it is live.'}
-        </p>
-
         <StickyBar
           notice={notice}
-          idle={uploading ? 'Waiting for photos to finish uploading.' : 'We review changes before publishing.'}
-          label="Send for review"
+          idle={
+            uploading
+              ? 'Uploading photos…'
+              : marketOnly
+                ? 'Public listing review is separate from your market applications.'
+                : hasLive
+                  ? 'Your page stays live during review.'
+                  : 'Review usually takes two business days. We’ll email you when it’s live.'
+          }
+          label={marketOnly ? 'Request a public page' : 'Send for review'}
           busyLabel="Sending"
           busy={sending}
           disabled={!canSend || uploading}

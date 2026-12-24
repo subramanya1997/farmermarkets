@@ -91,6 +91,8 @@ export const marketVendorInvites = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     marketId: text('market_id').notNull(),
+    /** Pin new invitations to the season that was open when sent. */
+    seasonId: uuid('season_id'),
     /** Lower-cased and trimmed. */
     email: text('email').notNull(),
     businessName: text('business_name').notNull().default(''),
@@ -129,11 +131,16 @@ export const notifications = pgTable(
     kind: text('kind').notNull(),
     title: text('title').notNull(),
     body: text('body'),
+    /** Set only for notifications delivered once, even after they are read. */
+    deliveryKey: text('delivery_key'),
     /** Same-site path the notification opens. */
     href: text('href').notNull(),
     marketId: text('market_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp('read_at', { withTimezone: true }),
   },
-  (t) => [index('notifications_user_created_idx').on(t.userId, t.createdAt)],
+  (t) => [
+    index('notifications_user_created_idx').on(t.userId, t.createdAt),
+    uniqueIndex('notifications_delivery_idx').on(t.userId, t.deliveryKey).where(sql`${t.deliveryKey} is not null`),
+  ],
 );

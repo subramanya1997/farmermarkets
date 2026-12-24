@@ -138,10 +138,10 @@ export default async function EditMarketPage({ params, searchParams }: {
           <p className="flex items-start gap-1.5 pt-1 text-sm text-amber-900 dark:text-amber-200">
             <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             {othersPending
-              ? `An update from someone else on the team is waiting for review, sent ${formatDate(othersPending.createdAt)}.`
+              ? `Team update in review since ${formatDate(othersPending.createdAt)}.`
               : direct
-                ? `A name, address or special date change is waiting for a quick check, sent ${formatDate((pending ?? anyPending).createdAt)}.`
-                : `Your last update is waiting for review, sent ${formatDate((pending ?? anyPending).createdAt)}.`}
+                ? `Listing change in review since ${formatDate((pending ?? anyPending).createdAt)}.`
+                : `Your update is in review since ${formatDate((pending ?? anyPending).createdAt)}.`}
           </p>
         )}
       </header>
@@ -172,7 +172,7 @@ export default async function EditMarketPage({ params, searchParams }: {
           <MessageSquareWarning aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-zinc-500" />
           <div>
             <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-              The last update was not approved
+              Update declined
               {rejection.reviewedAt ? <span className="font-normal text-zinc-500"> on {formatDate(rejection.reviewedAt)}</span> : null}
             </p>
             {rejection.reviewNote ? (
@@ -189,7 +189,7 @@ export default async function EditMarketPage({ params, searchParams }: {
           {awaitingClaim ? null : (
             <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
               {direct
-                ? 'Changes go live immediately except names, addresses and special dates.'
+                ? 'Names, addresses and special dates need review. Other edits publish immediately.'
                 : 'We’ll email you after review, usually within two business days.'}
             </p>
           )}

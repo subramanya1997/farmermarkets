@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DESK_TABS, type DeskTab } from './bits';
 
 const TRIGGER =
-  'min-h-10 flex-1 px-3 text-sm data-[state=active]:text-zinc-950 dark:data-[state=active]:text-zinc-50';
+  'market-control flex-auto px-3 text-sm data-[state=active]:text-zinc-950 dark:data-[state=active]:text-zinc-50';
 
 /**
  * The desk's three tabs. The chosen tab is kept in `?tab=` (replaceState, so
@@ -38,8 +38,8 @@ export function DeskTabs({
 
   return (
     <Tabs value={tab} onValueChange={choose} className="gap-4">
-      <TabsList className="h-12 w-full group-data-[orientation=horizontal]/tabs:h-12 sm:w-fit">
-        <TabsTrigger value="applications" className={TRIGGER}>
+      <TabsList className="w-full flex-wrap group-data-[orientation=horizontal]/tabs:h-auto sm:w-fit">
+        <TabsTrigger value="applications" className={TRIGGER + ' max-[400px]:basis-full'}>
           Applications
           {pendingCount > 0 ? (
             <span className="rounded-full bg-green-700 px-1.5 py-px text-xs font-semibold text-white tabular-nums dark:bg-green-600">

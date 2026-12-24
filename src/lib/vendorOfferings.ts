@@ -9,18 +9,13 @@
  * does nothing.
  */
 import 'server-only';
-import { and, desc, eq, gte, isNull, ne } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, ne, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { dbSchema, getDb } from '@/db';
 import { getMarketsByIds, getPublishedMarket, revalidateMarket, type SessionUser } from './organizer';
-import {
-  MAX_OPEN_OFFERINGS,
-  offeringRefusal,
-  parseOfferingInput,
-  readOfferingItems,
-  usToday,
-  type OfferingItem,
-} from './offeringRules';
+import { MAX_OPEN_OFFERINGS, offeringRefusal, parseOfferingInput, readOfferingItems, usToday, type OfferingItem } from './offeringRules';
+import { approvedOffering, offeringSelection, postingChoices, type OfferingSelection } from './seasonOfferings';
+import { marketDay } from './seasonOffer';
 import { readDays } from './vendorProfile';
 import { resolveMarketId, type ApplicationStatus } from './vendorRules';
 import { deskVendor, getVendorForUser, type VendorActionResult } from './vendors';
@@ -39,6 +34,7 @@ export interface DeskOffering {
   items: OfferingItem[];
   note: string | null;
   updatedAt: string;
+  hidden: boolean;
 }
 
 export interface OfferingMarket {
@@ -50,6 +46,8 @@ export interface OfferingMarket {
   state?: string;
   /** Weekday codes from the application, to suggest market days. */
   days: string[];
+  selection: OfferingSelection | null;
+  marketToday: string | null;
   /** Posts that are not withdrawn and not over, soonest first. */
   offerings: DeskOffering[];
   /** Items of the latest post here, even an old one, to start the next post from. */
@@ -66,27 +64,43 @@ export interface OfferingsDesk {
 /** The vendor's applications keyed by canonical market id (a merged market answers to its survivor). */
 async function applicationsByMarket(vendorId: string) {
   const rows = await getDb()
-    .select({ marketId: vendorApplications.marketId, status: vendorApplications.status, days: vendorApplications.days, updatedAt: vendorApplications.updatedAt })
+    .select({
+      marketId: vendorApplications.marketId,
+      status: vendorApplications.status,
+      days: vendorApplications.days,
+      decisions: vendorApplications.decisions,
+      timezone: sql<string | null>`${vendorApplications.submission}->'offer'->>'timezone'`,
+    })
     .from(vendorApplications)
     // Posting is for the season being sold now.
     .where(and(eq(vendorApplications.vendorId, vendorId), inCurrentSeason()));
-  const byMarket = new Map<string, { status: ApplicationStatus; days: string[] }>();
+  const byMarket = new Map<string, Pick<OfferingMarket, 'days' | 'selection' | 'marketToday'> & { status: ApplicationStatus }>();
+  rows.sort((a, b) => Number(Boolean(b.decisions)) - Number(Boolean(a.decisions)));
   for (const row of rows) {
     const marketId = resolveMarketId(row.marketId, MERGES);
     const seen = byMarket.get(marketId);
     // Two applications can meet at one market after a merge: approved wins.
     if (seen?.status === 'approved') continue;
-    byMarket.set(marketId, { status: row.status, days: readDays(row.days) });
+    const approval = offeringSelection(row.decisions);
+    const marketToday = row.timezone ? marketDay(row.timezone) : null;
+    byMarket.set(marketId, {
+      status: row.status,
+      days: readDays(row.days),
+      selection: approval && postingChoices(approval, marketToday ?? usToday().from),
+      marketToday,
+    });
   }
   return byMarket;
 }
 
-function deskOffering(row: typeof vendorOfferings.$inferSelect): DeskOffering {
+function deskOffering(row: typeof vendorOfferings.$inferSelect, selection: OfferingSelection | null): DeskOffering {
+  const items = readOfferingItems(row.items);
   return {
     id: row.id,
     startsOn: row.startsOn,
     endsOn: row.endsOn,
-    items: readOfferingItems(row.items),
+    items,
+    hidden: !approvedOffering(selection, { startsOn: row.startsOn, endsOn: row.endsOn, items }),
     note: row.note,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -128,8 +142,14 @@ export async function offeringsDesk(user: SessionUser): Promise<OfferingsDesk> {
             city: market.city || undefined,
             state: market.state || undefined,
             days: application.days,
-            offerings: rows.filter((row) => row.marketId === market.id).map(deskOffering),
-            lastItems: lastItems.get(market.id) ?? [],
+            selection: application.selection,
+            marketToday: application.marketToday,
+            offerings: rows
+              .filter((row) => row.marketId === market.id && row.endsOn >= (application.marketToday ?? today.from))
+              .map((row) => deskOffering(row, application.selection)),
+            lastItems: (lastItems.get(market.id) ?? []).filter(
+              (item) => !application.selection || application.selection.products.includes(item.name),
+            ),
           },
         ];
       })
@@ -153,15 +173,20 @@ export async function postOffering(user: SessionUser, input: unknown, replaces?:
   if (!vendor) return { ok: false, error: offeringRefusal({ ownVendor: true, applicationStatus: null })! };
 
   const today = usToday();
-  const parsed = parseOfferingInput(input, today.from);
+  const slug = input && typeof input === 'object' && 'market' in input ? input.market : null;
+  if (typeof slug !== 'string' || !/^[a-z0-9-]{1,200}$/.test(slug)) return { ok: false, error: 'Pick a market.' };
+  const market = await getPublishedMarket(slug);
+  if (!market) return { ok: false, error: 'We could not find that market.' };
+  const application = (await applicationsByMarket(vendor.id)).get(market.id);
+  const parsed = parseOfferingInput(input, application?.marketToday ?? today.from);
   if (!parsed.ok) return { ok: false, error: 'Check the highlighted fields.', fieldErrors: parsed.errors };
   const { offering } = parsed;
 
-  const market = await getPublishedMarket(offering.market);
-  if (!market) return { ok: false, error: 'We could not find that market.' };
-  const application = (await applicationsByMarket(vendor.id)).get(market.id);
   const refusal = offeringRefusal({ ownVendor: true, applicationStatus: application?.status ?? null });
   if (refusal) return { ok: false, error: refusal };
+  if (application?.selection && !approvedOffering(application.selection, offering)) {
+    return { ok: false, error: 'Choose one approved market date and only products approved for this market. Reload to see any changes.' };
+  }
 
   const db = getDb();
   const editing = replaces && UUID.test(replaces) ? replaces : null;
@@ -199,7 +224,14 @@ export async function postOffering(user: SessionUser, input: unknown, replaces?:
     const [old] = await db
       .update(vendorOfferings)
       .set({ withdrawnAt: now, updatedAt: now })
-      .where(and(eq(vendorOfferings.id, editing), eq(vendorOfferings.vendorId, vendor.id), isNull(vendorOfferings.withdrawnAt), ne(vendorOfferings.id, saved.id)))
+      .where(
+        and(
+          eq(vendorOfferings.id, editing),
+          eq(vendorOfferings.vendorId, vendor.id),
+          isNull(vendorOfferings.withdrawnAt),
+          ne(vendorOfferings.id, saved.id),
+        ),
+      )
       .returning({ marketId: vendorOfferings.marketId });
     movedFrom = old?.marketId ?? null;
   }
@@ -210,7 +242,10 @@ export async function postOffering(user: SessionUser, input: unknown, replaces?:
     if (previous) await revalidateMarket(previous.slug);
   }
   const live = vendor.profile !== null && vendor.suspendedAt === null;
-  return { ok: true, message: live ? 'Posted. Shoppers see it on your page and the market page.' : 'Saved. Shoppers see it once your page is live.' };
+  return {
+    ok: true,
+    message: live ? 'Posted. Shoppers see it on your page and the market page.' : 'Saved. Shoppers see it once your page is live.',
+  };
 }
 
 /** Take a post down. */

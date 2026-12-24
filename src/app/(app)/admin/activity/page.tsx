@@ -36,10 +36,9 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Activity</h1>
+        <h1 className="sr-only">Activity</h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          What claimed markets published without review. Open one to see before and after, and undo it if it is wrong. To make a market wait for review
-          again, use the switch on its admin page.
+          Published without review. Undo changes here or enable review on the market page.
         </p>
         {marketId ? (
           <p className="text-sm">
@@ -53,7 +52,7 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
 
       {entries.length === 0 ? (
         <p className="rounded-lg border bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
-          Nothing yet. When a market&rsquo;s team publishes an edit, a photo or an update, it shows up here.
+          No published changes yet.
         </p>
       ) : (
         <ul className="space-y-3">

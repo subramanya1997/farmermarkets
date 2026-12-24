@@ -9,6 +9,7 @@
  * organizer, who are not in the admin's queue to begin with.
  */
 import 'server-only';
+import { organizerIntake } from './applicationAccess';
 import { and, eq, inArray } from 'drizzle-orm';
 import { dbSchema, getDb } from '@/db';
 import type { FarmerMarket } from '@/app/api/markets/data';
@@ -365,7 +366,7 @@ export interface ItemState {
 }
 
 /** Where an item stands now, or null when there is no such item. */
-async function itemState(kind: ReviewKind, id: string): Promise<ItemState | null> {
+async function itemState(kind: ReviewKind, id: string): Promise<ItemState | 'organizer' | null> {
   const db = getDb();
   const state = (row: { status: string; at: Date | null; by?: string | null; note?: string | null } | undefined): ItemState | null =>
     row ? { status: row.status, decided_at: row.at?.toISOString() ?? null, decided_by: row.by ?? null, note: row.note ?? null } : null;
@@ -394,14 +395,22 @@ async function itemState(kind: ReviewKind, id: string): Promise<ItemState | null
     }
     case 'vendor_profile': {
       const t = vendors;
+      if ((await db.select({ private: t.marketOnly }).from(t).where(eq(t.id, id)))[0]?.private) return null;
       return state((await db.select({ status: t.status, at: t.reviewedAt, by: t.reviewedBy, note: t.reviewNote }).from(t).where(eq(t.id, id)))[0]);
     }
     case 'vendor_application': {
       const t = vendorApplications;
+      const [app] = await db.select({ market: t.marketId }).from(t).where(eq(t.id, id));
+      if (!app) return null;
+      if (await organizerIntake(app.market)) return 'organizer';
       return state((await db.select({ status: t.status, at: t.decidedAt, by: t.decidedBy, note: t.decisionNote }).from(t).where(eq(t.id, id)))[0]);
     }
     case 'vendor_document': {
       const t = vendorDocumentSubmissions;
+      const [app] = await db.select({ market: vendorApplications.marketId }).from(t)
+        .innerJoin(vendorApplications, eq(t.applicationId, vendorApplications.id)).where(eq(t.id, id));
+      if (!app) return null;
+      if (await organizerIntake(app.market)) return 'organizer';
       return state((await db.select({ status: t.status, at: t.decidedAt, by: t.decidedBy, note: t.note }).from(t).where(eq(t.id, id)))[0]);
     }
   }
@@ -461,6 +470,8 @@ export async function decideForBot(input: { kind: ReviewKind; id: string; approv
   const { kind, approve, note } = input;
   const id = rowIdOf(input.id);
   const before = await itemState(kind, id);
+  const restricted = { ok: false, status: 403, error: 'Only the market organizer can review this item.' } as const;
+  if (before === 'organizer') return restricted;
   if (!before) return { ok: false, status: 404, error: 'Nothing in the review queue has that kind and id.' };
   const current = (state: ItemState) => ({ id: input.id, kind, ...state });
   if (before.status !== 'pending') return { ok: false, status: 409, error: 'This was already decided.', item: current(before) };
@@ -477,6 +488,7 @@ export async function decideForBot(input: { kind: ReviewKind; id: string; approv
 
   const result = await decideReviewItem(OPS_BOT, decisionFor(row, id, { approve, note }));
   const after = (await itemState(kind, id)) ?? before;
+  if (after === 'organizer') return restricted;
   if (!result.ok) return { ok: false, status: 409, error: result.error, item: current(after) };
   const decided = { ...after, decided_by: OPS_BOT.id };
   const auditId = await recordDecision(row.item, { approve, note }, decided);

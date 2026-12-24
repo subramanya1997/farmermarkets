@@ -84,7 +84,7 @@ export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 
 
 /** The scrolling strip of day chips. */
 export const DAY_CHIP =
-  'inline-flex min-h-11 shrink-0 flex-col items-center justify-center rounded-lg border px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-green-700/40 sm:min-h-10';
+  'market-action inline-flex shrink-0 items-center justify-center border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-green-700/40';
 export const DAY_CHIP_ON = 'border-green-700 bg-green-700 text-white dark:border-green-600 dark:bg-green-700';
 export const DAY_CHIP_OFF = 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300';
 

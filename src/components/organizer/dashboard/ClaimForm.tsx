@@ -107,7 +107,7 @@ export function ClaimForm({ marketSlug, marketId, askName, previousRole }: Claim
               key={value}
               value={value}
               className={cn(
-                'h-11 rounded-full bg-white px-4 text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:bg-zinc-950 dark:text-zinc-300',
+                'market-action bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:bg-zinc-950 dark:text-zinc-300',
                 'focus-visible:border-green-700 focus-visible:ring-green-600/40',
                 'data-[state=on]:border-green-700 data-[state=on]:bg-green-700 data-[state=on]:text-white data-[state=on]:hover:bg-green-800 dark:data-[state=on]:border-green-600',
               )}

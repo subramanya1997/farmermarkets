@@ -12,6 +12,7 @@ import {
   inviteReturningVendors,
   makeSeasonCurrent,
   moveOnWaitlist,
+  saveOffer,
   saveSeasonCategories,
   saveSeasonDetails,
   saveSeasonQuestions,
@@ -31,22 +32,22 @@ async function context(slug: string) {
 const id = (value: unknown): string | null => (typeof value === 'string' && value ? value.slice(0, 40) : null);
 
 /** `seasonId`: the upcoming season's id, or null for the current season. */
-export async function saveSeasonDetailsAction(slug: string, seasonId: string | null, details: unknown): Promise<VendorActionResult> {
+export async function saveSeasonDetailsAction(slug: string, seasonId: string | null, details: unknown, version?: number): Promise<VendorActionResult> {
   const found = await context(slug);
   if ('error' in found) return found.error!;
-  return saveSeasonDetails(found.user, found.market, id(seasonId), details);
+  return saveSeasonDetails(found.user, found.market, id(seasonId), details, version);
 }
 
-export async function saveSeasonQuestionsAction(slug: string, seasonId: string | null, questions: unknown): Promise<VendorActionResult> {
+export async function saveSeasonQuestionsAction(slug: string, seasonId: string | null, questions: unknown, version?: number): Promise<VendorActionResult> {
   const found = await context(slug);
   if ('error' in found) return found.error!;
-  return saveSeasonQuestions(found.user, found.market, id(seasonId), questions);
+  return saveSeasonQuestions(found.user, found.market, id(seasonId), questions, version);
 }
 
-export async function saveSeasonCategoriesAction(slug: string, seasonId: string | null, categories: unknown): Promise<VendorActionResult> {
+export async function saveSeasonCategoriesAction(slug: string, seasonId: string | null, categories: unknown, version?: number): Promise<VendorActionResult> {
   const found = await context(slug);
   if ('error' in found) return found.error!;
-  return saveSeasonCategories(found.user, found.market, id(seasonId), categories);
+  return saveSeasonCategories(found.user, found.market, id(seasonId), categories, version);
 }
 
 export async function startNextSeasonAction(slug: string): Promise<VendorActionResult & { seasonId?: string }> {
@@ -84,4 +85,11 @@ export async function moveOnWaitlistAction(slug: string, applicationId: string, 
   const result = await moveOnWaitlist(found.user, found.market, String(applicationId), direction === 'up' ? 'up' : 'down');
   if (result.ok) revalidatePath(`/dashboard/markets/${found.market.slug}/vendors`);
   return result;
+}
+
+export async function saveOfferAction(slug: string, seasonId: string | null, version: number,
+  mode: 'save' | 'publish' | 'pause' | 'resume', offer: unknown): Promise<VendorActionResult> {
+  const found = await context(slug);
+  if ('error' in found) return found.error!;
+  return saveOffer(found.user, found.market, id(seasonId), version, mode, offer);
 }

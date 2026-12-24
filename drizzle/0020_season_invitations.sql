@@ -1,0 +1,1 @@
+ALTER TABLE "market_vendor_invites" ADD COLUMN "season_id" uuid;

@@ -60,7 +60,7 @@ export function NotificationMenu({ items, unread }: { items: NotificationItem[];
           variant="ghost"
           size="icon"
           aria-label={left > 0 ? `Notifications, ${left} unread` : 'Notifications'}
-          className="relative size-9 text-zinc-600 dark:text-zinc-400"
+          className="relative text-zinc-600 dark:text-zinc-400"
         >
           <Bell aria-hidden="true" />
           {left > 0 ? (
@@ -77,7 +77,7 @@ export function NotificationMenu({ items, unread }: { items: NotificationItem[];
         <div className="flex items-center justify-between gap-2 px-2 py-1">
           <DropdownMenuLabel className="p-0 text-sm font-semibold">Notifications</DropdownMenuLabel>
           {left > 0 ? (
-            <Button type="button" variant="ghost" size="sm" onClick={readAll} className="h-9 px-2 text-xs text-green-700 dark:text-green-400">
+            <Button type="button" variant="ghost" onClick={readAll} className="text-green-700 dark:text-green-400">
               <CheckCheck aria-hidden="true" />
               Mark all read
             </Button>
@@ -86,7 +86,7 @@ export function NotificationMenu({ items, unread }: { items: NotificationItem[];
         <DropdownMenuSeparator />
         {items.length === 0 ? (
           <p className="px-3 py-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
-            Nothing yet. New applications, decisions and team changes show up here.
+            No notifications yet.
           </p>
         ) : (
           <div className="max-h-[min(26rem,60dvh)] overflow-y-auto">

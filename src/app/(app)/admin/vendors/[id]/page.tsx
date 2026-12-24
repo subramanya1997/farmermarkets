@@ -1,23 +1,20 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowRight } from 'lucide-react';
-import { startVendorPreviewAction } from '@/app/(app)/vendor/actions';
 import { requireAdmin } from '@/lib/organizer';
 import { adminVendor } from '@/lib/vendors';
 import { claimedListingFor } from '@/lib/directoryClaims';
 import { attendanceLabel } from '@/lib/vendorRules';
-import { Fact, Facts, Muted, Panel, TimeAgo } from '@/components/admin/bits';
-import { formatDay, placeLabel } from '@/components/admin/format';
+import { Fact, Facts, Muted, Panel, StatusPill, TimeAgo } from '@/components/admin/bits';
+import { placeLabel } from '@/components/admin/format';
 import { VendorApplicationAdmin, type AdminApplicationProps } from '@/components/admin/VendorApplicationAdmin';
 import { PRODUCT_LABELS } from '@/components/organizer/editor/labels';
 import { answerText } from '@/lib/seasonRules';
 import { VendorDangerZone } from '@/components/admin/VendorDangerZone';
 import { VendorDecisionForm } from '@/components/admin/VendorDecisionForm';
 import { DoneNotice } from '@/components/admin/DoneNotice';
-import { SubmitButton } from '@/components/admin/SubmitButton';
 import { ProfileDiff, ProfileReadOnly } from '@/components/admin/VendorProfileView';
-import { SOURCE_LABELS, VENDOR_STATUS_LABELS, VendorStatusPill, vendorStatus } from '@/components/admin/VendorStatus';
+import { privateVendorName, SOURCE_LABELS, VendorStatusPill, vendorStatus } from '@/components/admin/VendorStatus';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,17 +23,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-function documentType(contentType: string): string {
-  if (contentType === 'application/pdf') return 'PDF';
-  if (contentType === 'image/jpeg') return 'JPEG image';
-  if (contentType === 'image/png') return 'PNG image';
-  return contentType;
-}
-
-function fileSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
+const recordStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  denied: 'rejected',
+  waitlisted: 'Wait-listed',
+  withdrawn: 'Withdrawn',
+} as const;
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 export default async function AdminVendorPage({
   params,
@@ -51,39 +45,56 @@ export default async function AdminVendorPage({
   const vendor = await adminVendor(id);
   if (!vendor) notFound();
 
+  // A private application never creates a directory review or grants impersonation access.
+  if (vendor.marketOnly) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight">{privateVendorName(vendor.id)}</h1>
+          <VendorStatusPill status="private" />
+        </div>
+        <MarketRecords records={vendor.applications} />
+      </div>
+    );
+  }
+
   const claimed = await claimedListingFor(vendor.id, vendor.requestedListingId);
   const name = vendor.live?.name || vendor.proposed?.name || vendor.accountName || 'No name yet';
   const isLive = vendor.live !== null && !vendor.suspended;
   const status = vendorStatus({ state: vendor.state, live: isLive, suspended: vendor.suspended });
-  const applications: AdminApplicationProps[] = vendor.applications.map((application) => ({
-    id: application.id,
-    market: application.market
-      ? { slug: application.market.slug, name: application.market.name, place: placeLabel(application.market) }
-      : null,
-    status: application.status,
-    season: application.season ? { name: application.season.name, status: application.season.status } : null,
-    category: (application.category && PRODUCT_LABELS[application.category as keyof typeof PRODUCT_LABELS]) || '',
-    waitlistPlace: application.waitlist?.place ?? null,
-    answers: application.answers.map((line) => ({
-      id: line.question.id,
-      label: line.question.label,
-      required: line.question.required,
-      text: line.value === null ? '' : answerText(line.value),
-    })),
-    decider: application.decider,
-    waitingOnProfile: application.waitingOnProfile,
-    days: attendanceLabel(application.days),
-    stallNote: application.stallNote,
-    message: application.message,
-    decisionNote: application.decisionNote,
-    createdAt: application.createdAt.toISOString(),
-    checklist: application.checklist.map((line) => ({
-      key: line.item.id,
-      label: line.item.label,
-      required: line.item.required,
-      submission: line.submission,
-    })),
-  }));
+  // Only the legacy fallback review may cross into the interactive admin component.
+  // Keep the organizer's submission, checklist and decision notes on the server.
+  const records = vendor.applications.filter((application) => application.decider === 'organizer');
+  const applications: AdminApplicationProps[] = vendor.applications
+    .filter((application) => application.decider === 'admin')
+    .map((application) => ({
+      id: application.id,
+      market: application.market
+        ? { slug: application.market.slug, name: application.market.name, place: placeLabel(application.market) }
+        : null,
+      status: application.status,
+      season: application.season ? { name: application.season.name, status: application.season.status } : null,
+      category: (application.category && PRODUCT_LABELS[application.category as keyof typeof PRODUCT_LABELS]) || '',
+      waitlistPlace: application.waitlist?.place ?? null,
+      answers: application.answers.map((line) => ({
+        id: line.question.id,
+        label: line.question.label,
+        required: line.question.required,
+        text: line.value === null ? '' : answerText(line.value),
+      })),
+      waitingOnProfile: application.waitingOnProfile,
+      days: attendanceLabel(application.days),
+      stallNote: application.stallNote,
+      message: application.message,
+      decisionNote: application.decisionNote,
+      createdAt: application.createdAt.toISOString(),
+      checklist: application.checklist.map((line) => ({
+        key: line.item.id,
+        label: line.item.label,
+        required: line.item.required,
+        submission: line.submission,
+      })),
+    }));
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -93,27 +104,19 @@ export default async function AdminVendorPage({
           <h1 className="text-2xl font-semibold tracking-tight break-words">{name}</h1>
           <VendorStatusPill status={status} />
         </div>
-        <form action={startVendorPreviewAction.bind(null, vendor.id)}>
-          <SubmitButton variant="link" className="h-11 gap-1 p-0 text-green-700 has-[>svg]:px-0 sm:h-auto dark:text-green-400">
-            Preview as vendor
-            <ArrowRight aria-hidden="true" className="size-3.5" />
-          </SubmitButton>
-        </form>
       </div>
 
       <Panel title="Account">
         <Facts>
-          <Fact label="Business name">{name}</Fact>
-          <Fact label="Account email">
+          <Fact label="Email">
             <a href={`mailto:${vendor.email}`} className="text-green-700 underline-offset-2 hover:underline dark:text-green-400">
               {vendor.email}
             </a>
             {vendor.accountName ? <Muted>{` (${vendor.accountName})`}</Muted> : null}
           </Fact>
-          <Fact label="Status">{VENDOR_STATUS_LABELS[status]}</Fact>
           <Fact label="Source">{SOURCE_LABELS[vendor.source] ?? vendor.source}</Fact>
           {claimed ? (
-            <Fact label={vendor.requestedListingId ? "Requested listing" : "Claimed listing"}>
+            <Fact label={vendor.requestedListingId ? 'Requested listing' : 'Claimed listing'}>
               <Link href={`/vendors/${claimed.slug}`} className="text-green-700 underline-offset-2 hover:underline dark:text-green-400">
                 {claimed.name}
               </Link>
@@ -139,50 +142,56 @@ export default async function AdminVendorPage({
 
       <ProfileSection vendor={vendor} />
 
-      <Panel title={`Applications (${applications.length})`}>
-        {applications.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">No applications yet.</p>
-        ) : (
+      {records.length > 0 && <MarketRecords records={records} />}
+
+      {applications.length > 0 && (
+        <Panel title={`Markets without an organizer (${applications.length})`}>
           <div className="divide-y">
             {applications.map((application) => (
               <VendorApplicationAdmin key={application.id} vendorId={vendor.id} application={application} />
             ))}
           </div>
-        )}
-      </Panel>
-
-      <Panel title={`Documents (${vendor.documents.length})`}>
-        {vendor.documents.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">Nothing uploaded.</p>
-        ) : (
-          <ul className="divide-y">
-            {vendor.documents.map((document) => (
-              <li key={document.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
-                <div className="min-w-0">
-                  <p className="font-medium break-words">{document.label}</p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {documentType(document.contentType)}, {fileSize(document.size)}
-                    {document.expiresOn ? `, ${document.expired ? 'expired' : 'expires'} ${formatDay(document.expiresOn)}` : ', no expiry'}
-                    {`, used by ${document.usedBy} ${document.usedBy === 1 ? 'application' : 'applications'}`}
-                  </p>
-                </div>
-                {/* A plain link: the file downloads, it is not a page. */}
-                <a
-                  href={`/api/vendor/documents/${document.id}`}
-                  className="inline-flex min-h-11 items-center text-green-700 underline-offset-2 hover:underline sm:min-h-0 dark:text-green-400"
-                >
-                  Open
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+        </Panel>
+      )}
 
       <Panel title="Danger zone" className="border-red-200 dark:border-red-900/60">
         <VendorDangerZone vendorId={vendor.id} name={name} suspended={vendor.suspended} />
       </Panel>
     </div>
+  );
+}
+
+function MarketRecords({ records }: { records: NonNullable<Awaited<ReturnType<typeof adminVendor>>>['applications'] }) {
+  if (!records.length) return <Muted>No market records yet.</Muted>;
+  return (
+    <Panel title={`Market records (${records.length})`}>
+      <p className="px-4 pt-3 text-sm text-muted-foreground">
+        The organizer reviews the application. Amounts are estimates. No payment was collected here.
+      </p>
+      <ul className="divide-y">
+        {records.map(({ id, market, season, createdAt, status, estimateCents, approvedEstimateCents }) => (
+          <li key={id} id={`app-${id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+            <div className="min-w-0 flex-1 basis-48">
+              <p className="font-medium break-words">{market?.name ?? 'Unknown market'}</p>
+              <p className="text-xs text-muted-foreground">
+                {season?.name && `${season.name} · `}Submitted <TimeAgo date={createdAt} /> · Ref {id.slice(0, 8)}
+              </p>
+            </div>
+            <StatusPill status={recordStatus[status]} />
+            <dl className="flex gap-5 text-right tabular-nums">
+              <div>
+                <dt className="text-xs text-muted-foreground">Original estimate</dt>
+                <dd>{estimateCents == null ? '—' : dollars.format(estimateCents / 100)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Approved estimate</dt>
+                <dd>{approvedEstimateCents == null ? '—' : dollars.format(approvedEstimateCents / 100)}</dd>
+              </div>
+            </dl>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 

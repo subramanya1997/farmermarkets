@@ -134,6 +134,34 @@
       "when": 1797632323478,
       "tag": "0018_vendor_listing_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798093830992,
+      "tag": "0019_season_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798094347659,
+      "tag": "0020_season_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798096566653,
+      "tag": "0021_organizer_intake",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798098135105,
+      "tag": "0022_vendor_market_alerts",
+      "breakpoints": true
     }
   ]
 }

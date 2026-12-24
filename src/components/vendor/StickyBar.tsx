@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PRIMARY } from './bits';
 import { cn } from '@/lib/utils';
 
 export type Notice = { tone: 'success' | 'error'; text: string; extra?: ReactNode } | null;
@@ -63,7 +64,7 @@ export function StickyBar({
             type="button"
             onClick={onSubmit}
             disabled={busy || disabled}
-            className="h-12 w-full shrink-0 bg-green-700 px-6 text-base text-white hover:bg-green-800 sm:h-11 sm:w-auto sm:text-sm dark:bg-green-700 dark:hover:bg-green-600"
+            className={PRIMARY}
           >
             {busy ? <Loader2 aria-hidden="true" className="animate-spin" /> : (icon ?? <Send aria-hidden="true" />)}
             {busy ? busyLabel : label}

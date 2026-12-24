@@ -25,11 +25,10 @@ export default async function MarketUpdatesPage({ params }: { params: Promise<{ 
     <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-5">
       <header className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-tight break-words">
-          Shopper updates<span className="sr-only"> for {market.name}</span>
+          <span className="sr-only">Shopper updates for </span>{market.name}
         </h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          A short note at the top of your market page, like a closure or a special day. No review needed: it goes up on the
-          first day you pick and comes down on its own after the last day.
+          Shoppers see your update on the dates you choose. No review needed.
         </p>
       </header>
       <UpdatesManager

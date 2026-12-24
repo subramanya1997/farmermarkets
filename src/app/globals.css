@@ -264,3 +264,91 @@ a.market-popup-card:hover .market-popup-cta {
 .maplibregl-ctrl-attrib {
   font-size: 10px;
 }
+
+/* Keep emphasis for section headings, selected tabs and primary actions.
+   Leave the navigation, printable sheets and public site on their own scale. */
+main.market-controls,
+body:has(main.market-controls) :is([data-slot="dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) {
+  --font-weight-medium: 400;
+  --font-weight-semibold: 500;
+
+  & [data-slot="tabs-trigger"][data-state="active"] {
+    font-weight: 500;
+  }
+}
+
+/* Shared by all three dashboards, including actions rendered as links.
+   Radix mounts dialogs and menus outside the dashboard shell. */
+.market-controls,
+body:has(.market-controls) :is([data-slot="dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="sheet-content"]) {
+  --control-height: 2.75rem;
+  --control-radius: 0.5rem;
+
+  & :is(.market-action, .market-icon, .market-control, [data-slot="input"]:not([type="hidden"]), [data-slot="select-trigger"]) {
+    min-height: var(--control-height);
+    height: auto;
+    border-radius: var(--control-radius);
+  }
+
+  & :is(.market-action, .market-icon) {
+    max-width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: var(--font-weight-medium);
+    line-height: 1.25rem;
+    white-space: normal;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  & .market-primary {
+    font-weight: 500;
+  }
+
+  & .market-icon {
+    width: var(--control-height);
+    padding: 0;
+    flex-shrink: 0;
+  }
+
+  & :is(.market-action, .market-icon) > svg {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+
+  & [data-slot="tabs-list"] {
+    height: auto;
+  }
+
+  & [data-slot="tabs-trigger"] {
+    min-height: var(--control-height);
+    border-radius: var(--control-radius);
+  }
+
+  & .maplibregl-ctrl-group button {
+    height: var(--control-height);
+    width: var(--control-height);
+  }
+
+  & [data-slot="textarea"] {
+    border-radius: var(--control-radius);
+  }
+
+  @media (width < 40rem) {
+    & .market-mobile-icon {
+      width: var(--control-height);
+      padding: 0;
+    }
+  }
+}
+
+/* Select menus mount at the document root. Keep their options easy to tap. */
+@media (pointer: coarse), (width < 40rem) {
+  body:has(.market-controls) :is([data-slot="select-item"], [data-slot="dropdown-menu-item"]) {
+    min-height: 2.75rem;
+  }
+}

@@ -67,10 +67,10 @@ export function VendorInviteForm() {
   }
 
   return (
-    <section className="rounded-lg border bg-white dark:bg-zinc-900" aria-label="Invite a vendor">
-      <div className="border-b px-4 py-2.5">
-        <h2 className="text-sm font-semibold">Invite a vendor</h2>
-      </div>
+    <details className="rounded-lg border bg-white dark:bg-zinc-900">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
+        <h2 className="inline">Invite a vendor</h2>
+      </summary>
       <FieldErrorsContext.Provider value={errors}>
         <form onSubmit={submit} className="space-y-4 px-4 py-4" noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -163,6 +163,6 @@ export function VendorInviteForm() {
           ) : null}
         </form>
       </FieldErrorsContext.Provider>
-    </section>
+    </details>
   );
 }

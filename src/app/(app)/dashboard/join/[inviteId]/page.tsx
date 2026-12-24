@@ -32,7 +32,7 @@ export default async function JoinTeamPage({ params }: { params: Promise<{ invit
         <span aria-hidden="true" className="flex size-10 items-center justify-center rounded-full bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300">
           <Users className="size-5" />
         </span>
-        <h1 className="pt-2 text-2xl font-semibold tracking-tight">Help run {market.name}</h1>
+        <h1 className="pt-2 text-2xl font-semibold tracking-tight">Join {market.name}</h1>
         {place ? (
           <p className="flex items-center gap-1 text-sm text-zinc-500 dark:text-zinc-400">
             <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
@@ -59,13 +59,13 @@ export default async function JoinTeamPage({ params }: { params: Promise<{ invit
               ? 'You are already on this team.'
               : invite.state === 'other_account'
                 ? `This invitation was sent to ${invite.sentTo}, and you are signed in as ${user.email}. Sign out and sign in with that address to accept it.`
-                : 'This invitation is no longer open. Ask the market owner to send a new one.'}
+                : 'Invitation closed. Ask the owner for a new one.'}
           </p>
           <Link
             href={invite.state === 'already_member' ? `/dashboard/markets/${market.slug}` : '/dashboard'}
             className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full')}
           >
-            {invite.state === 'already_member' ? 'Open the market' : 'Go to your dashboard'}
+            {invite.state === 'already_member' ? 'Open the market' : 'Dashboard'}
           </Link>
         </div>
       )}

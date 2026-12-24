@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { localDay, weekdayOf } from '@/lib/offeringDays';
+import { dayIn, localDay, weekdayOf } from '@/lib/offeringDays';
 import { stallCount, type AssignmentRecord, type AttendanceRecord } from '@/lib/stallRules';
 import type { StallDesk as StallDeskData } from '@/lib/stalls';
 import { AssignBoard } from './AssignBoard';
@@ -20,12 +20,12 @@ const noop = () => () => {};
  * chosen tab is kept in `?tab=` so a refresh lands on the same one.
  */
 export function StallDesk({ slug, desk, initialTab }: { slug: string; desk: StallDeskData; initialTab: StallTab | null }) {
-  // The organizer's own date decides what "today" is; the server's is only the first paint.
-  const today = useSyncExternalStore(noop, () => localDay(), () => desk.today);
+  // A travelling organizer still checks vendors in on the market’s local date.
+  const today = useSyncExternalStore(noop, () => desk.timezone ? dayIn(desk.timezone) : localDay(), () => desk.today);
   const hasStalls = stallCount(desk.layout) > 0;
   const marketDay = desk.weekdays.length > 0 && desk.weekdays.includes(weekdayOf(today) as (typeof desk.weekdays)[number]);
   const [tab, setTab] = useState<StallTab>(() => {
-    if (!desk.canEdit || initialTab === 'checkin') return 'checkin';
+    if (!desk.canEdit || initialTab === 'checkin' || (!initialTab && desk.vendors.some(v => v.approvedDates?.includes(today)))) return 'checkin';
     if (!hasStalls) return 'layout';
     return initialTab ?? (marketDay && desk.assignments.length > 0 ? 'checkin' : 'assign');
   });

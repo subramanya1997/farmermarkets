@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { LayoutGrid, Megaphone, Store } from 'lucide-react';
+import { Megaphone, Store } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export function MarketHomeLinks({
@@ -21,14 +22,9 @@ export function MarketHomeLinks({
     <nav aria-label="Run your market">
       <ul className="flex flex-wrap gap-2">
         <Tile href={`${base}/updates`} icon={<Megaphone />} label="Shopper updates" detail={updates} attention={false} />
-        <Tile
-          href={`${base}/vendors`}
-          icon={<Store />}
-          label="Vendors"
-          detail={vendorsWaiting > 0 ? `${vendorsWaiting} to review` : ''}
-          attention={vendorsWaiting > 0}
-        />
-        <Tile href={`${base}/stalls`} icon={<LayoutGrid />} label="Stalls" detail="" attention={false} />
+        {vendorsWaiting > 0 && (
+          <Tile href={`${base}/vendors`} icon={<Store />} label="Vendors" detail={`${vendorsWaiting} to review`} attention />
+        )}
       </ul>
     </nav>
   );
@@ -48,8 +44,8 @@ function Tile({
   attention: boolean;
 }) {
   return (
-    <li>
-      <Link href={href} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800">
+    <li className="min-w-0">
+      <Link href={href} className={buttonVariants({ variant: 'outline' })}>
         <span aria-hidden="true" className="text-green-700 dark:text-green-400 [&_svg]:size-4">{icon}</span>
         {label}
         {detail ? <span className={cn('text-xs', attention && 'text-amber-800 dark:text-amber-200')}>{detail}</span> : null}

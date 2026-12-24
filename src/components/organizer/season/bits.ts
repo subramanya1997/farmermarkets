@@ -4,7 +4,9 @@
  */
 import type { WindowState } from '@/lib/seasonRules';
 
-export const SEASON_TABS = ['season', 'form', 'categories'] as const;
+export const SEASON_SWITCH = 'market-action inline-flex min-w-0 border outline-none focus-visible:ring-2 focus-visible:ring-green-700/40';
+
+export const SEASON_TABS = ['season', 'application', 'form', 'categories'] as const;
 export type SeasonTab = (typeof SEASON_TABS)[number];
 
 export function readSeasonTab(value: string | string[] | undefined): SeasonTab {
@@ -25,9 +27,9 @@ export function formatDay(isoDay: string): string {
 
 /** A season's application window in one plain sentence. */
 export function windowSentence(window: WindowState, opensOn: string | null, closesOn: string | null): string {
-  if (window === 'not_yet') return opensOn ? `Applications open on ${formatDay(opensOn)}.` : 'Applications are not open yet.';
-  if (window === 'closed') return closesOn ? `Applications closed on ${formatDay(closesOn)}.` : 'Applications are closed.';
-  return closesOn ? `Vendors can apply now, until ${formatDay(closesOn)}.` : 'Vendors can apply now.';
+  if (window === 'not_yet') return opensOn ? `Opens ${formatDay(opensOn)}` : 'Scheduled';
+  if (window === 'closed') return closesOn ? `Closed ${formatDay(closesOn)}` : 'Applications closed';
+  return closesOn ? `Open through ${formatDay(closesOn)}` : 'Applications open';
 }
 
 export function plural(count: number, one: string, many: string): string {

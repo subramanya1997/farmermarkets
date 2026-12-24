@@ -17,11 +17,11 @@ export interface WaitlistEntry {
   detail: string;
   /** Their category has reached its limit. */
   categoryFull: boolean;
-  /** False while the vendor's profile is not public, so approving would not go through. */
+  /** Eligibility for this market, independent of whether the vendor has a public profile. */
   canApprove: boolean;
 }
 
-const ICON_BUTTON = 'size-11 shrink-0 text-zinc-600 dark:text-zinc-300';
+const ICON_BUTTON = 'text-zinc-600 dark:text-zinc-300';
 
 /**
  * The wait-list in line order. Each vendor can be moved up or down, or given
@@ -75,10 +75,11 @@ export function WaitlistList({ slug, entries, readOnly = false }: { slug: string
               </div>
             </div>
             {readOnly ? null : (
-              <div className="flex shrink-0 items-center gap-1 pl-11 sm:pl-0">
+              <div className="flex flex-wrap items-center gap-1 sm:shrink-0">
                 <Button
                   type="button"
                   variant="ghost"
+                  size="icon"
                   className={ICON_BUTTON}
                   disabled={isPending || index === 0}
                   aria-label={`Move ${entry.name} up`}
@@ -89,6 +90,7 @@ export function WaitlistList({ slug, entries, readOnly = false }: { slug: string
                 <Button
                   type="button"
                   variant="ghost"
+                  size="icon"
                   className={ICON_BUTTON}
                   disabled={isPending || index === entries.length - 1}
                   aria-label={`Move ${entry.name} down`}
@@ -99,10 +101,10 @@ export function WaitlistList({ slug, entries, readOnly = false }: { slug: string
                 <Button
                   type="button"
                   disabled={isPending || !entry.canApprove}
-                  title={entry.canApprove ? undefined : 'Their profile is not public right now'}
-                  className="ml-1 h-11 flex-1 bg-green-700 px-4 text-white hover:bg-green-800 sm:h-9 sm:flex-none dark:bg-green-700 dark:hover:bg-green-600"
+                  title={entry.canApprove ? undefined : 'This account is unavailable for approval'}
+                  className="ml-1 flex-1 basis-32 bg-green-700 text-white hover:bg-green-800 sm:flex-none dark:bg-green-700 dark:hover:bg-green-600"
                   onClick={() =>
-                    run(`${entry.id}:approve`, () => decideApplicationAction(slug, entry.id, true), `${entry.name} has the spot. We emailed them.`)
+                    run(`${entry.id}:approve`, () => decideApplicationAction(slug, entry.id, true), `${entry.name} is approved for your roster. We emailed them.`)
                   }
                 >
                   {busy === `${entry.id}:approve` ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Check aria-hidden="true" />}

@@ -132,40 +132,37 @@ function Avatar({ name, email, className }: { name: string; email: string; class
 
 /** Top of the sidebar: the product and area, and a switch between areas (Linear and Vercel do the same). */
 function AreaSwitcher({ title, areas }: { title: string; areas: DashboardArea[] }) {
+  const brand = (
+    <>
+      <BrandMark className="size-7" />
+      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        <span className="truncate text-[13px] font-semibold text-zinc-900 dark:text-zinc-50">Farmer Markets</span>
+        <span className="truncate text-xs text-zinc-500 dark:text-zinc-400">{title}</span>
+      </span>
+    </>
+  );
+  if (areas.length === 1) {
+    return <div className="flex min-w-0 items-center gap-2 p-1.5">{brand}</div>;
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1.5 text-left outline-none hover:bg-zinc-200/60 focus-visible:ring-2 focus-visible:ring-green-600 data-[state=open]:bg-zinc-200/60 dark:hover:bg-zinc-800 dark:data-[state=open]:bg-zinc-800">
-        <BrandMark className="size-7" />
-        <span className="flex min-w-0 flex-1 flex-col leading-tight">
-          <span className="truncate text-[13px] font-semibold text-zinc-900 dark:text-zinc-50">Farmer Markets</span>
-          <span className="truncate text-xs text-zinc-500 dark:text-zinc-400">{title}</span>
-        </span>
+        {brand}
         <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-zinc-400" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60">
-        {areas.length > 1 ? (
-          <>
-            <DropdownMenuLabel className="text-xs font-normal text-zinc-500 dark:text-zinc-400">Switch to</DropdownMenuLabel>
-            <DropdownMenuGroup>
-              {areas.map((area) => (
-                <DropdownMenuItem key={area.href} asChild>
-                  <Link href={area.href}>
-                    <BrandMark className={cn('size-5', !area.current && 'bg-zinc-700')} />
-                    {area.label}
-                    {area.current ? <Check aria-label="Current" className="ml-auto text-green-700 dark:text-green-400" /> : null}
-                  </Link>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-          </>
-        ) : null}
-        <DropdownMenuItem asChild>
-          <Link href="/">
-            <ArrowUpRight />
-            Go to farmermarkets.app
-          </Link>
-        </DropdownMenuItem>
+        <DropdownMenuLabel className="text-xs font-normal text-zinc-500 dark:text-zinc-400">Switch to</DropdownMenuLabel>
+        <DropdownMenuGroup>
+          {areas.map((area) => (
+            <DropdownMenuItem key={area.href} asChild>
+              <Link href={area.href}>
+                <BrandMark className={cn('size-5', !area.current && 'bg-zinc-700')} />
+                {area.label}
+                {area.current ? <Check aria-label="Current" className="ml-auto text-green-700 dark:text-green-400" /> : null}
+              </Link>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -233,12 +230,6 @@ function AccountMenu({ user, settingsHref, helpHref, onNavigate }: Pick<Dashboar
             <Link href={helpHref} onClick={onNavigate}>
               <LifeBuoy />
               Help
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href="/">
-              <ArrowUpRight />
-              View public site
             </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
@@ -327,11 +318,9 @@ function NavBody({ title, groups, footer, areas, user, settingsHref, helpHref, o
             </div>
           ) : null,
         )}
-        {footer.length > 0 ? (
-          <div className="mt-auto pt-5">
-            <NavList items={footer} path={path} onNavigate={onNavigate} />
-          </div>
-        ) : null}
+        <div className="mt-auto pt-5">
+          <NavList items={[...footer, { href: '/', label: 'View site', exact: true, icon: <ArrowUpRight /> }]} path={path} onNavigate={onNavigate} />
+        </div>
       </nav>
 
       <div className="border-t border-zinc-200/80 pt-2 dark:border-zinc-800">
@@ -365,7 +354,7 @@ export function DashboardTopBar(props: DashboardNavProps) {
   const crumbLink = 'rounded-sm hover:text-zinc-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 dark:hover:text-zinc-50';
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-200/80 px-4 dark:border-zinc-800">
+    <header className="market-controls flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200/80 px-4 dark:border-zinc-800">
       <nav aria-label="Breadcrumb" className="min-w-0">
         <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
           <li className="hidden shrink-0 text-zinc-500 sm:block dark:text-zinc-400">
@@ -419,23 +408,17 @@ export function DashboardTopBar(props: DashboardNavProps) {
           <Link
             href={props.mobileLink.href}
             aria-label={props.mobileLink.ariaLabel}
-            className="mr-1 inline-flex h-9 items-center gap-1.5 rounded-full bg-amber-50 px-3 text-xs font-medium text-amber-900 ring-1 ring-amber-200 lg:hidden dark:bg-amber-900/30 dark:text-amber-200 dark:ring-amber-800 [&_svg]:size-3.5"
+            className="market-action mr-1 inline-flex items-center gap-1.5 bg-amber-50 text-amber-900 ring-1 ring-amber-200 lg:hidden dark:bg-amber-900/30 dark:text-amber-200 dark:ring-amber-800 [&_svg]:size-3.5"
           >
             {props.mobileLink.icon ? <span aria-hidden="true" className="flex">{props.mobileLink.icon}</span> : null}
             {props.mobileLink.label}
           </Link>
         ) : null}
         {props.bell}
-        <Button asChild variant="ghost" size="sm" className="hidden h-8 px-2.5 text-[13px] text-zinc-600 sm:inline-flex dark:text-zinc-400">
+        <Button asChild variant="ghost" className="hidden text-zinc-600 sm:inline-flex dark:text-zinc-400">
           <Link href={props.helpHref}>
             <LifeBuoy aria-hidden="true" />
             Help
-          </Link>
-        </Button>
-        <Button asChild variant="outline" size="sm" className="h-8 px-2.5 text-[13px]">
-          <Link href="/">
-            <span className={props.mobileLink ? 'max-sm:sr-only' : undefined}>View site</span>
-            <ArrowUpRight aria-hidden="true" />
           </Link>
         </Button>
       </div>
@@ -454,6 +437,7 @@ export function DashboardTabBar(props: DashboardNavProps) {
   const area = props.title.toLowerCase();
   const all = [...props.groups.flatMap((group) => group.items), ...props.footer];
   const tabs = all.filter((item) => item.tab).slice(0, 4);
+  const more = props.groups.map(group => ({ ...group, items: group.items.filter(item => !tabs.includes(item)) }));
   const elsewhere = all.some((item) => !tabs.includes(item) && isActive(item, path));
   const tabClass = (active: boolean) =>
     cn(
@@ -495,7 +479,7 @@ export function DashboardTabBar(props: DashboardNavProps) {
         <SheetContent side="left" showClose={false} className="w-72 gap-0 bg-zinc-100 p-0 dark:bg-zinc-950">
           <SheetTitle className="sr-only">{props.title} menu</SheetTitle>
           <SheetDescription className="sr-only">Pages of the {area} area</SheetDescription>
-          <NavBody {...props} onNavigate={() => setOpen(false)} />
+          <NavBody {...props} groups={more} onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
     </nav>

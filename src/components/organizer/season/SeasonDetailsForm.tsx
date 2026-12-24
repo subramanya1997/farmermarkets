@@ -9,7 +9,7 @@ import { FormAlert, PRIMARY_BUTTON } from '@/components/organizer/auth/FormBits'
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 import { saveSeasonDetailsAction } from '@/app/(app)/dashboard/markets/[slug]/season/actions';
 import { seasonDetailsSchema } from '@/lib/seasonRules';
-import { cn } from '@/lib/utils';
+import { useTabChanges } from './SeasonTabs';
 
 export interface SeasonDetailsValues {
   name: string;
@@ -29,13 +29,17 @@ function fingerprint(values: SeasonDetailsValues): string {
 export function SeasonDetailsForm({
   slug,
   seasonId,
+  version,
   initial,
+  suggestedYear,
   windowText,
 }: {
   slug: string;
-  /** Null saves to the current season; otherwise the upcoming season's id. */
+  /** Null until the default current season is saved. */
   seasonId: string | null;
+  version: number;
   initial: SeasonDetailsValues;
+  suggestedYear: number;
   /** The saved application window in one sentence. */
   windowText: string;
 }) {
@@ -47,7 +51,9 @@ export function SeasonDetailsForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const year = Number(values.name.match(/\b20\d{2}\b/)?.[0] ?? suggestedYear);
   const changed = fingerprint(values) !== baseline;
+  useTabChanges('season', changed || isPending);
 
   function set<K extends keyof SeasonDetailsValues>(key: K, value: string) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -68,7 +74,7 @@ export function SeasonDetailsForm({
       return;
     }
     startTransition(async () => {
-      const result = await saveSeasonDetailsAction(slug, seasonId, payload);
+      const result = await saveSeasonDetailsAction(slug, seasonId, payload, version);
       if (!result.ok) {
         const errors: Record<string, string> = {};
         for (const issue of result.fieldErrors ?? []) errors[issue.path] ??= issue.message;
@@ -83,8 +89,8 @@ export function SeasonDetailsForm({
     });
   }
 
-  const dateField = (key: Exclude<keyof SeasonDetailsValues, 'name'>, label: string, hint?: string) => (
-    <Field label={label} optional path={key} hint={hint}>
+  const dateField = (key: Exclude<keyof SeasonDetailsValues, 'name'>, label: string) => (
+    <Field label={label} optional={key.startsWith('applications_')} path={key}>
       {(control) => <TextInput {...control} type="date" value={values[key]} onChange={(event) => set(key, event.target.value)} />}
     </Field>
   );
@@ -99,35 +105,43 @@ export function SeasonDetailsForm({
           save();
         }}
       >
-        <SectionCard title="Season" description="Vendors see the name and dates when they apply.">
-          <Field label="Name" path="name" hint="For example, 2027 season or Summer market.">
+        <div className="grid gap-4">
+          <Field label="Season name" path="name">
             {(control) => (
               <TextInput {...control} value={values.name} maxLength={MAX_NAME} onChange={(event) => set('name', event.target.value)} />
             )}
           </Field>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline" onClick={() => {
+              set('starts_on', `${year}-01-01`);
+              set('ends_on', `${year}-12-31`);
+            }}>
+              Use full year · {year}
+            </Button>
+            {(!values.starts_on || !values.ends_on) && <p className="text-sm text-muted-foreground">Both dates are required to publish.</p>}
+          </div>
           <div className="grid gap-5 sm:grid-cols-2">
             {dateField('starts_on', 'First market day')}
             {dateField('ends_on', 'Last market day')}
           </div>
-        </SectionCard>
+        </div>
 
-        <SectionCard title="Applications" description="When vendors can apply for this season.">
-          <p aria-live="polite" className="text-sm font-medium break-words text-zinc-900 dark:text-zinc-100">
-            {windowText}
-          </p>
+        <SectionCard title="Application window" description={windowText}>
           <div className="grid gap-5 sm:grid-cols-2">
-            {dateField('applications_open_on', 'Applications open on', 'Leave empty to take applications any time.')}
-            {dateField('applications_close_on', 'Applications close on', 'Leave empty to keep them open.')}
+            {dateField('applications_open_on', 'Applications open on')}
+            {dateField('applications_close_on', 'Applications close on')}
           </div>
         </SectionCard>
 
-        <div className="flex flex-col gap-3" aria-live="polite">
+        <div className="flex flex-col gap-3 empty:hidden" aria-live="polite">
           {error ? <FormAlert>{error}</FormAlert> : null}
           {notice && !changed ? <FormAlert tone="success">{notice}</FormAlert> : null}
-          <Button type="submit" disabled={!changed || isPending} className={cn(PRIMARY_BUTTON, 'sm:h-11')}>
-            {isPending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
-            {isPending ? 'Saving' : 'Save season'}
-          </Button>
+          {(changed || isPending || !initial.starts_on || !initial.ends_on) && (
+            <Button type="submit" disabled={!changed || isPending} className={PRIMARY_BUTTON}>
+              {isPending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
+              {isPending ? 'Saving' : 'Save season'}
+            </Button>
+          )}
         </div>
       </form>
       <LeaveGuard

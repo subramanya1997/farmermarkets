@@ -131,12 +131,12 @@ export function UpdatesManager({
         className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900"
       >
         <h2 id="new-update" className="text-base font-semibold tracking-tight">
-          New update
+          New shopper update
         </h2>
         <div className="mt-3">
           {full ? (
             <FormAlert tone="info">
-              You have {maxOpen} updates up or scheduled, the most at once. Withdraw one to post another.
+              You have {maxOpen} live or scheduled updates. Withdraw one to post another.
             </FormAlert>
           ) : (
             <UpdateForm
@@ -150,21 +150,11 @@ export function UpdatesManager({
         </div>
       </section>
 
-      <section aria-labelledby="open-updates" className="flex flex-col gap-3">
-        <h2 id="open-updates" className="text-base font-semibold tracking-tight">
-          On your page <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{open.length}</span>
-        </h2>
-        {open.length === 0 ? (
-          <div className="flex flex-col items-center rounded-xl border border-dashed border-zinc-300 bg-white px-5 py-8 text-center dark:border-zinc-700 dark:bg-zinc-900">
-            <span className="flex size-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-              <Megaphone aria-hidden="true" className="size-6" />
-            </span>
-            <p className="mt-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">Nothing up right now</p>
-            <p className="mt-1 max-w-md text-sm text-zinc-600 dark:text-zinc-400">
-              Post one when shoppers need to know something this week: closed for weather, a special market day, a favorite vendor out.
-            </p>
-          </div>
-        ) : (
+      {open.length > 0 && (
+        <section aria-labelledby="open-updates" className="flex flex-col gap-3">
+          <h2 id="open-updates" className="text-base font-semibold tracking-tight">
+            Live and scheduled ({open.length})
+          </h2>
           <ul className="flex flex-col gap-3">
             {open.map((update) => (
               <li key={update.id}>
@@ -172,8 +162,8 @@ export function UpdatesManager({
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
 
       {past.length > 0 ? (
         <section aria-labelledby="past-updates" className="flex flex-col gap-2">

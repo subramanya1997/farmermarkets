@@ -1,13 +1,13 @@
 import 'server-only';
 import { cache } from 'react';
 import { organizerOverview, type OrganizerMarketSummary, type SessionUser } from '@/lib/organizer';
-import { pendingApplicationsByMarket } from '@/lib/vendors';
+import { pendingApplicationsByMarket, type WaitingApplication } from '@/lib/vendors';
 
 /** A market on the organizer's home, with what its vendor desk is waiting on. */
 export interface OrganizerHomeMarket extends OrganizerMarketSummary {
   /** Vendor applications waiting for this organizer's decision. */
   vendorsWaiting: number;
-  firstApplication: { id: string; name: string } | null;
+  reviewQueue: WaitingApplication[];
 }
 
 /**
@@ -18,11 +18,11 @@ export interface OrganizerHomeMarket extends OrganizerMarketSummary {
  */
 export const cachedOrganizerOverview = cache(async (user: SessionUser): Promise<OrganizerHomeMarket[]> => {
   const summaries = await organizerOverview(user);
-  const desks = summaries.filter((summary) => !summary.awaitingClaim && summary.role !== 'helper').map((summary) => summary.market.id);
+  const desks = summaries.filter((summary) => !summary.awaitingClaim && (summary.role === 'owner' || summary.role === 'manager')).map((summary) => summary.market.id);
   const waiting = await pendingApplicationsByMarket(desks);
   return summaries.map((summary) => ({
     ...summary,
     vendorsWaiting: waiting.get(summary.market.id)?.n ?? 0,
-    firstApplication: waiting.get(summary.market.id) ?? null,
+    reviewQueue: waiting.get(summary.market.id)?.applications ?? [],
   }));
 });

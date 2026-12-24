@@ -12,15 +12,26 @@ import { dbSchema, getDb } from '@/db';
 import type { MarketRole } from './marketRoles';
 import type { MarketSettings } from './marketSettings';
 import { checklistsFor } from './vendors';
+import { seasonView, type SeasonView } from './seasonsData';
 
-const { marketManagers, marketTeamInvites, marketVendorInvites, vendorApplications } = dbSchema;
+const { marketManagers, marketTeamInvites, marketVendorInvites, vendorApplications, marketSeasons } = dbSchema;
 
-export type SetupStepKey = 'listing' | 'photo' | 'vendors' | 'team';
+export type SetupStepKey = 'listing' | 'photo' | 'team';
+
+/** Only status and routing information. Never serialize the season editor on Home. */
+export type HomeSeason = Pick<SeasonView, 'name' | 'id' | 'window' | 'paused' | 'privateDraft' | 'applicationsOpenOn'> & {
+  next: boolean;
+  hasDates: boolean;
+  draft: boolean;
+  published: boolean;
+};
 
 export interface SetupChecklist {
   steps: { key: SetupStepKey; done: boolean }[];
   collapsed: boolean;
   accepting: boolean;
+  shared: boolean;
+  season: HomeSeason | null;
 }
 
 interface SetupMarket {
@@ -60,23 +71,22 @@ async function countsBy(table: 'team' | 'teamInvites' | 'vendorInvites' | 'appli
   return new Map(rows.map((row) => [row.id, row.n]));
 }
 
-/**
- * The checklist for each market that should still show one: the viewer is
- * an owner or manager, the claim is approved and at
- * least one step is open. Managers do not get the team step, which only an
- * owner can do.
- */
+/** Keep intake status available even after all of the optional setup steps are complete. */
 export async function setupChecklists(summaries: readonly SetupMarket[], settings: ReadonlyMap<string, MarketSettings>): Promise<Map<string, SetupChecklist>> {
   const eligible = summaries.filter((summary) => !summary.awaitingClaim && (summary.role === 'owner' || summary.role === 'manager'));
   const result = new Map<string, SetupChecklist>();
   if (eligible.length === 0) return result;
   const ids = eligible.map((summary) => summary.market.id);
-  const [checklists, team, teamInvites, vendorInvites, applications] = await Promise.all([
+  const [checklists, team, teamInvites, vendorInvites, applications, seasons] = await Promise.all([
     checklistsFor(ids),
     countsBy('team', ids),
     countsBy('teamInvites', ids),
     countsBy('vendorInvites', ids),
     countsBy('applications', ids),
+    getDb().select().from(marketSeasons).where(and(
+      inArray(marketSeasons.marketId, ids),
+      inArray(marketSeasons.status, ['current', 'upcoming']),
+    )),
   ]);
   for (const summary of eligible) {
     const id = summary.market.id;
@@ -84,17 +94,26 @@ export async function setupChecklists(summaries: readonly SetupMarket[], setting
     const steps: SetupChecklist['steps'] = [
       { key: 'listing', done: Boolean(flags?.setupListingCheckedAt || summary.lastApprovedAt) },
       { key: 'photo', done: summary.photos.live + summary.photos.waiting > 0 },
-      { key: 'vendors', done: Boolean(flags?.setupLinkSharedAt) || (vendorInvites.get(id) ?? 0) > 0 || (applications.get(id) ?? 0) > 0 },
       ...(summary.role === 'owner' ? [{ key: 'team' as const, done: (team.get(id) ?? 0) > 1 || (teamInvites.get(id) ?? 0) > 0 }] : []),
     ];
-    const done = steps.filter((step) => step.done).length;
-    if (done < steps.length) {
-      result.set(id, {
-        steps,
-        collapsed: Boolean(flags?.setupDismissedAt) || steps.some((step) => step.key === 'vendors' && step.done),
-        accepting: checklists.get(id)?.settings.accepting ?? true,
-      });
-    }
+    const shared = Boolean(flags?.setupLinkSharedAt || vendorInvites.get(id) || applications.get(id));
+    // Once a next season exists, point setup at it. Do not share a fallback
+    // current-season link while the organizer is working on next season.
+    const row = seasons.find(s => s.marketId === id && s.status === 'upcoming') ?? seasons.find(s => s.marketId === id);
+    const view = row && seasonView(row);
+    result.set(id, {
+      steps,
+      collapsed: Boolean(flags?.setupDismissedAt || shared),
+      accepting: checklists.get(id)?.settings.accepting ?? true,
+      shared,
+      season: row && view ? {
+        id: row.id, name: view.name, window: view.window, paused: view.paused,
+        privateDraft: view.privateDraft, applicationsOpenOn: view.applicationsOpenOn,
+        next: row.status === 'upcoming', hasDates: Boolean(row.startsOn && row.endsOn),
+        draft: Boolean(view.privateDraft || (row.offerDraft && !row.publishedForm)),
+        published: Boolean(row.publishedForm),
+      } : null,
+    });
   }
   return result;
 }

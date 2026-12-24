@@ -3,17 +3,29 @@
 import { useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, FileText, Loader2, Send, Sparkles } from 'lucide-react';
-import { attachApplicationDocumentAction, submitApplicationAction } from '@/app/(app)/vendor/actions';
+import { AlertCircle, CheckCircle2, ChevronRight, Loader2, Send } from 'lucide-react';
+import { attachApplicationDocumentAction, saveApplicationDraftAction, submitApplicationAction } from '@/app/(app)/vendor/actions';
+import {
+  marketDay,
+  type SeasonDecisions,
+  type SeasonDraft,
+  type SeasonOffer,
+  type SeasonRequest,
+  type SeasonSubmission,
+} from '@/lib/seasonOffer';
+import { reusableFields, type DateConflict, type ReusableApplication } from '@/lib/applicationReuse';
+import { initialRequest, starterPrefills, updateRequest, type RequestSuggestions } from './seasonRequest';
+import { SeasonAgreement, SeasonApplicationFields, SeasonReceipt } from './SeasonApplicationFields';
+import { cn } from '@/lib/utils';
 import { WEEKDAYS, type Weekday } from '@/lib/listingEdits';
 import { applicationDetailsSchema, type ChecklistItem } from '@/lib/vendorProfile';
 import { SectionCard as FormSection } from './fields';
-import { checkAnswers, type AnswerValue, type Answers, type SeasonQuestion } from '@/lib/seasonRules';
+import { answerText, checkAnswers, type AnswerValue, type Answers, type SeasonQuestion } from '@/lib/seasonRules';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WEEKDAY_LONG, WEEKDAY_SHORT } from '@/components/organizer/editor/labels';
 import { Button } from '@/components/ui/button';
 import { ChipGroup, Field, FieldErrorsContext, FieldGroup, SelectInput, TextArea, TextInput } from './fields';
-import { Callout, DocumentVerdictBadge, LINK, Pill, formatDay, type ApplicationStatusCode, type LockerDocument } from './bits';
+import { PRIMARY, Callout, DocumentVerdictBadge, LINK, Pill, formatDay, plural, type ApplicationStatusCode, type LockerDocument } from './bits';
 import { DocumentUpload } from './DocumentUpload';
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 import { StickyBar, focusFirstInvalid, toErrorMap, type Notice } from './StickyBar';
@@ -43,6 +55,16 @@ export interface CategoryChoice {
 
 export interface ApplicationFormProps {
   slug: string;
+  offer: SeasonOffer | null;
+  managed: boolean;
+  revision: number;
+  draft: SeasonDraft | null;
+  submission: SeasonSubmission | null;
+  decisions: SeasonDecisions | null;
+  catalog: string[];
+  suggestions: RequestSuggestions;
+  reusable?: ReusableApplication[];
+  conflicts?: DateConflict[];
   /** The season applied for; null while the market has not saved one (the server picks it). */
   seasonId: string | null;
   /** The market's questions for this season. */
@@ -67,6 +89,7 @@ const MAX_STALL = 140;
 const MAX_MESSAGE = 600;
 
 interface FormValues {
+  request?: SeasonRequest;
   days: Weekday[];
   stallNote: string;
   message: string;
@@ -90,12 +113,13 @@ function initialValues({ existing, carry, category, answers }: Start): FormValue
 }
 
 const YES_NO =
-  'h-11 flex-1 rounded-full bg-white px-5 text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 sm:flex-none dark:bg-zinc-950 dark:text-zinc-300 ' +
+  'market-action flex-1 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 sm:flex-none dark:bg-zinc-950 dark:text-zinc-300 ' +
   'focus-visible:border-green-700 focus-visible:ring-green-600/40 ' +
   'data-[state=on]:border-green-700 data-[state=on]:bg-green-700 data-[state=on]:text-white data-[state=on]:hover:bg-green-800 dark:data-[state=on]:border-green-600';
 
 function fingerprint(values: FormValues): string {
   return JSON.stringify({
+    request: values.request,
     days: values.days,
     stallNote: values.stallNote.trim(),
     message: values.message.trim(),
@@ -110,6 +134,16 @@ function fingerprint(values: FormValues): string {
 
 export function ApplicationForm({
   slug,
+  offer,
+  managed,
+  revision,
+  draft,
+  submission,
+  decisions,
+  catalog,
+  suggestions,
+  reusable = [],
+  conflicts = [],
   seasonId,
   questions,
   answers,
@@ -125,9 +159,30 @@ export function ApplicationForm({
 }: ApplicationFormProps) {
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [values, setValues] = useState<FormValues>(() => initialValues({ existing, carry, category, answers }));
+  const [step, setStep] = useState(0);
+  const [edited, setEdited] = useState<Set<string>>(() => new Set());
+  const [copied, setCopied] = useState<{ market: string; answers: Answers } | null>(null);
+  const [fromBooth, setFromBooth] = useState<Record<string, string>>({});
+  const steps = ['Dates & booth', 'Questions', 'Review'];
+  const today = offer ? marketDay(offer.timezone) : '';
+  const [values, setValues] = useState<FormValues>(() => {
+    const defaults = initialValues({ existing, carry, category, answers });
+    if (!offer || submission) return defaults;
+    const validAnswers = draft && draft.request.revision === revision ? draft.answers : defaults.answers;
+    return {
+      ...defaults,
+      request: initialRequest(offer, revision, today, draft?.request, suggestions),
+      answers: validAnswers,
+      category: categories.some((choice) => draft?.category === choice.code) ? draft!.category : defaults.category,
+      message: draft?.message ?? defaults.message,
+      stallNote: '',
+      days: [],
+    };
+  });
   // What the market has now. Documents are sent the moment they are attached, so this moves on its own.
-  const [saved, setSaved] = useState<FormValues>(() => initialValues({ existing, carry, category, answers }));
+  const [saved, setSaved] = useState<FormValues>(values);
+  const [removedDraftDates] = useState(() => draft && draft.request.dates.length !== values.request?.dates.length);
+  const [savingDraft, startSavingDraft] = useTransition();
   const [uploaded, setUploaded] = useState<LockerDocument[]>([]);
   const [submitted, setSubmitted] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<Notice>(null);
@@ -148,10 +203,9 @@ export function ApplicationForm({
   // Documents come after applying: a new application only says what the market will ask for.
   const showDocuments = items.length > 0 && (status === 'pending' || status === 'approved' || status === 'waitlisted');
   const pickedCategory = categories.find((choice) => choice.code === values.category);
-  // Anything brought in from elsewhere still has to be sent, so a first send is never "no changes".
-  const prefilled = !existing && (Boolean(carry) || suggested.length > 0);
 
   function answer(id: string, value: AnswerValue | undefined) {
+    setEdited((previous) => new Set(previous).add(id));
     setValues((current) => {
       const next = { ...current.answers };
       if (value === undefined) delete next[id];
@@ -195,20 +249,168 @@ export function ApplicationForm({
     setNotice(null);
   }
 
+  function goTo(next: number) {
+    if (next < step)
+      setValues((current) =>
+        current.request
+          ? {
+              ...current,
+              request: { ...current.request, signature: '', agreed: false },
+            }
+          : current,
+      );
+    setStep(next);
+    setNotice(null);
+    setSubmitted({});
+    requestAnimationFrame(() => {
+      rootRef.current?.focus({ preventScroll: true });
+      rootRef.current?.scrollIntoView({ block: 'start' });
+    });
+  }
+
   function fail(list: { path: string; message: string }[], text: string) {
+    if (values.request) {
+      const stepsForIssues = list.map(({ path }) =>
+        path.startsWith('request.') ? (['request.plan', 'request.signature', 'request.agreed'].includes(path) ? 2 : 0) : 1,
+      );
+      if (stepsForIssues.length) setStep(Math.min(...stepsForIssues));
+    }
     setSubmitted(toErrorMap(list));
     setNotice({ tone: 'error', text });
     focusFirstInvalid(rootRef.current);
   }
 
+  const fields =
+    offer && values.request
+      ? {
+          offer,
+          value: values.request,
+          conflicts,
+          onChange(changes: Partial<SeasonRequest>) {
+            setEdited((previous) => new Set([...previous, ...Object.keys(changes).map((key) => 'request.' + key)]));
+            setValues((current) => ({ ...current, request: updateRequest(offer, current.request!, changes, today) }));
+            setSubmitted((errors) =>
+              Object.fromEntries(Object.entries(errors).filter(([key]) => !Object.keys(changes).some((field) => key === 'request.' + field))),
+            );
+            setNotice(null);
+          },
+        }
+      : null;
+
+  const copies =
+    fields && !copied && step === 0
+      ? reusable.flatMap((source) => {
+          const patch = reusableFields(source, fields.value, values.answers, edited, Boolean(draft));
+          return patch ? [{ market: source.market, ...patch }] : [];
+        })
+      : [];
+
+  function copyDetails({ market, changes, answers }: (typeof copies)[number]) {
+    if (!fields || sending || savingDraft) return;
+    fields.onChange(changes);
+    setValues((current) => ({ ...current, answers: { ...answers, ...current.answers } }));
+    setCopied({ market, answers });
+  }
+
+  function cleanRequest(request: SeasonRequest) {
+    return { ...request, products: request.products.map((product) => product.trim()).filter(Boolean) };
+  }
+
+  function saveDraft() {
+    if (!seasonId || !values.request || savingDraft || sending || submission) return;
+    const request = { ...cleanRequest(values.request), agreed: false, signature: '' };
+    setNotice(null);
+    startSavingDraft(async () => {
+      try {
+        const result = await saveApplicationDraftAction(slug, seasonId, {
+          request,
+          category: values.category,
+          answers: values.answers,
+          message: values.message,
+          stallNote: '',
+        } satisfies SeasonDraft);
+        if (result.ok) {
+          setSaved(values);
+          setNotice({
+            tone: 'success',
+            text: 'Private draft saved without a signature.',
+            extra: (
+              <Link href="/vendor/markets?tab=applications" className={LINK}>
+                View drafts
+              </Link>
+            ),
+          });
+        } else if (result.fieldErrors?.length) {
+          fail(result.fieldErrors, result.error);
+        } else {
+          setNotice({ tone: 'error', text: result.error });
+        }
+      } catch {
+        setNotice({ tone: 'error', text: 'Could not save your draft. Check your connection and try again.' });
+      }
+    });
+  }
+
+  function advance() {
+    if (!values.request || sending || savingDraft) return;
+    if (step === 0) {
+      const request = cleanRequest(values.request);
+      const errors: { path: string; message: string }[] = [];
+      function issue(field: string, message: string) {
+        errors.push({ path: 'request.' + field, message });
+      }
+      if (!request.type) issue('type', 'Choose a vendor type.');
+      if (!request.dates.length) issue('dates', 'Choose at least one available date.');
+      if (!request.products.length) issue('products', 'Add at least one product.');
+      if (request.products.length > 50 || request.products.some((product) => product.length > 120)) {
+        issue('products', 'List up to 50 items of 120 characters each.');
+      }
+      if (new Set(request.products.map((product) => product.toLowerCase())).size !== request.products.length) {
+        issue('products', 'List each product only once.');
+      }
+      if (!request.stall) issue('stall', 'Choose a space.');
+      if (!request.lead.trim()) issue('lead', 'Who will run the booth?');
+      if (!/^[+()\d .-]+$/.test(request.phone) || !/^\d{7,15}$/.test(request.phone.replace(/\D/g, ''))) {
+        issue('phone', 'Enter a phone number with 7 to 15 digits.');
+      }
+      if (errors.length) return fail(errors, 'Check your dates and booth details.');
+      // Regenerate earlier suggestions on a date/space edit. Explicit vendor
+      // answers and draft edits always take precedence, even when cleared.
+      const next = starterPrefills(questions, request);
+      const oldDraft = draft && revision === draft.request.revision ? draft : null;
+      const original = oldDraft ? starterPrefills(questions, oldDraft.request) : {};
+      const updated = { ...values.answers };
+      for (const key of ['starter-products', 'starter-space']) {
+        if (edited.has(key) || (oldDraft?.answers[key] != null && oldDraft.answers[key] !== original[key])) {
+          delete next[key];
+          continue;
+        }
+        if (next[key]) updated[key] = next[key];
+        else if (fromBooth[key] || original[key]) delete updated[key];
+      }
+      setFromBooth(next);
+      setValues({ ...values, answers: updated });
+    } else {
+      const issues = checkAnswers(questions, values.answers).issues;
+      if (categories.length && !values.category) issues.push({ path: 'category', message: 'Choose your main product category.' });
+      if (issues.length) return fail(issues, 'Check the highlighted questions.');
+    }
+    goTo(step + 1);
+  }
+
   function submit() {
-    if (sending) return;
+    if (sending || savingDraft || submission) return;
     const details = applicationDetailsSchema.safeParse({ days: values.days, stall_note: values.stallNote, message: values.message });
     const checked = checkAnswers(questions, values.answers);
     const issues = [
       ...(details.success ? [] : details.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message }))),
       ...checked.issues,
     ];
+    if (values.request) {
+      if (!values.request.plan) issues.push({ path: 'request.plan', message: 'Choose a payment plan.' });
+      if (!values.request.agreed) issues.push({ path: 'request.agreed', message: 'Read and accept the agreement.' });
+      if (!values.request.signature.trim()) issues.push({ path: 'request.signature', message: 'Type your full name to sign.' });
+    }
     if (issues.length) {
       fail(issues, 'A few fields need a fix.');
       return;
@@ -219,6 +421,7 @@ export function ApplicationForm({
     startSending(async () => {
       try {
         const result = await submitApplicationAction(slug, {
+          request: sent.request ? cleanRequest(sent.request) : undefined,
           days: sent.days,
           stall_note: sent.stallNote,
           message: sent.message,
@@ -275,17 +478,32 @@ export function ApplicationForm({
       : status === 'pending' || status === 'waitlisted'
         ? 'Update application'
         : 'Send application';
-  const canSend = status === null || reopening || dirty;
+  const canSend = !submission && (status === null || reopening || dirty);
   const idle = reopening
     ? 'Sending reopens your application.'
     : listed
-      ? 'Changes appear on the market page.'
+      ? 'Changes update your market details.'
       : 'The market will see your sign-in email.';
   const questionHint = (question: SeasonQuestion) =>
-    [question.help, suggested.includes(question.id) && !existing ? 'From an earlier application.' : null].filter(Boolean).join(' ') || undefined;
+    [
+      question.help,
+      Object.hasOwn(fromBooth, question.id)
+        ? values.answers[question.id] === fromBooth[question.id]
+          ? 'From your booth details.'
+          : null
+        : copied && Object.hasOwn(copied.answers, question.id) && !edited.has(question.id)
+          ? `From ${copied.market}.`
+          : suggested.includes(question.id) && !existing && !edited.has(question.id)
+            ? 'From an earlier application.'
+            : null,
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined;
 
   // Group by the saved snapshot so typing never moves the focused field.
-  const remaining = questions.filter((q) => q.required && saved.answers[q.id] == null);
+  const remaining = questions.filter(
+    (q) => q.required && saved.answers[q.id] == null && !Object.hasOwn(fromBooth, q.id) && !Object.hasOwn(copied?.answers ?? {}, q.id),
+  );
   const other = questions.filter((q) => !remaining.includes(q));
   const renderQuestion = (question: SeasonQuestion) => {
     const value = values.answers[question.id];
@@ -361,114 +579,245 @@ export function ApplicationForm({
 
   return (
     <FieldErrorsContext.Provider value={errors}>
-      <div ref={rootRef} className="flex flex-col gap-4">
-        <LeaveGuard when={dirty} />
-        {prefilled ? (
-          <p className="flex items-start gap-2 text-sm text-green-950 dark:text-green-100">
-            <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
-            <span>
-              {carry?.seasonName ? `Check details from your ${carry.seasonName} application.` : 'Check the answers from your previous applications.'}
-            </span>
-          </p>
-        ) : null}
-        {questions.length > 0 && (
-          <div id="questions" className="scroll-mt-16 space-y-3">
-            {remaining.length > 0 && (
-              <FormSection title={remaining.length === 1 ? '1 required question' : `${remaining.length} required questions`}>
-                {remaining.map(renderQuestion)}
-              </FormSection>
+      <div ref={rootRef} tabIndex={-1} className="flex scroll-mt-24 flex-col gap-4 outline-none">
+        <LeaveGuard when={dirty && !sending} />
+        {submission ? (
+          <SeasonReceipt managed={managed} submission={submission} decisions={decisions} />
+        ) : (
+          <div className="flex flex-col gap-4" inert={sending || savingDraft}>
+            {fields && (
+              <nav aria-label="Application progress">
+                <ol className="grid grid-cols-3 gap-2">
+                  {steps.map((name, index) => (
+                    <li
+                      key={name}
+                      aria-current={index === step ? 'step' : undefined}
+                      className={cn(
+                        'border-b-2 pb-2 text-xs sm:text-sm',
+                        index === step
+                          ? 'border-green-700 font-semibold text-green-800 dark:text-green-300'
+                          : 'border-zinc-200 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400',
+                      )}
+                    >
+                      {index < step ? (
+                        <button type="button" className="text-left underline underline-offset-4" onClick={() => goTo(index)}>
+                          {index + 1}. {name}
+                        </button>
+                      ) : (
+                        <span>
+                          {index + 1}. {name}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </nav>
             )}
-            {other.length > 0 && (
-              <details className="border-t" key={other.map((q) => q.id).join(',')} open={(!existing && prefilled) || undefined}>
-                <summary className="cursor-pointer py-3 text-sm font-medium text-green-800 dark:text-green-300">
-                  {other.some((q) => saved.answers[q.id] != null) ? 'Review answers and optional questions' : 'Optional questions'} ({other.length})
-                </summary>
-                <div className="space-y-5 pb-3">{other.map(renderQuestion)}</div>
-              </details>
+            {fields && step === 0 && (
+              <>
+                {draft && (
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                    Private draft
+                    {draft.request.revision !== revision && ' · The form changed. Review your answers.'}
+                    {removedDraftDates && ' · Some dates are no longer available.'}
+                  </p>
+                )}
+                {copies.length > 0 && (
+                  <details className="text-sm">
+                    <summary className="cursor-pointer font-medium text-green-800 dark:text-green-300">
+                      Reuse details from another market
+                    </summary>
+                    <p className="my-2 text-zinc-600 dark:text-zinc-400">
+                      Only the blank fields shown here will be filled. You can edit them before sending.
+                    </p>
+                    {copies.map((copy, index) => (
+                      <div key={index} className="flex flex-wrap items-center justify-between gap-3 border-t py-3">
+                        <div className="min-w-0 flex-auto space-y-1 break-words">
+                          <p className="font-medium">{copy.market}</p>
+                          {copy.changes.products && <p>{copy.changes.products.join(', ')}</p>}
+                          {copy.changes.type && <p>Vendor type · {copy.changes.type}</p>}
+                          {copy.changes.stall && <p>Space · {copy.changes.stall}</p>}
+                          {questions
+                            .filter((q) => Object.hasOwn(copy.answers, q.id))
+                            .map((q) => (
+                              <p key={q.id}>
+                                {q.label} {answerText(copy.answers[q.id])}
+                              </p>
+                            ))}
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={sending || savingDraft}
+                          aria-label={`Use details from ${copy.market}`}
+                          onClick={() => copyDetails(copy)}
+                        >
+                          Use details
+                        </Button>
+                      </div>
+                    ))}
+                  </details>
+                )}
+                {copied && (
+                  <p role="status" className="text-sm text-green-800 dark:text-green-300">
+                    Filled from {copied.market}.
+                  </p>
+                )}
+                <SeasonApplicationFields {...fields} today={today} catalog={catalog} />
+              </>
+            )}
+            {(!fields || step === 1) && (
+              <>
+                {!fields && !existing && carry?.seasonName && (
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400">Details from {carry.seasonName}</p>
+                )}
+                {questions.length > 0 && (
+                  <div id="questions" className="scroll-mt-16 space-y-3">
+                    {remaining.length > 0 && <div className="space-y-4">{remaining.map(renderQuestion)}</div>}
+                    {other.length > 0 && (
+                      <details className="border-t" key={other.map((q) => q.id).join(',')}>
+                        <summary className="cursor-pointer py-3 text-sm font-medium text-green-800 dark:text-green-300">
+                          {other.some(
+                            (q) => saved.answers[q.id] != null || Object.hasOwn(fromBooth, q.id) || Object.hasOwn(copied?.answers ?? {}, q.id),
+                          )
+                            ? 'Prefilled and optional answers'
+                            : 'Optional questions'}{' '}
+                          ({other.length})
+                        </summary>
+                        <div className="space-y-5 pb-3">{other.map(renderQuestion)}</div>
+                      </details>
+                    )}
+                  </div>
+                )}
+                <FormSection id="category" title={listed ? 'Your listing' : 'Market details'}>
+                  {!listed && categories.length > 0 ? (
+                    <Field
+                      label="Main product"
+                      path="category"
+                      hint={pickedCategory?.full ? 'This category is full. You may be waitlisted.' : undefined}
+                    >
+                      {(control) => (
+                        <SelectInput
+                          {...control}
+                          value={values.category || undefined}
+                          options={categories.map((choice) => ({
+                            value: choice.code,
+                            label: choice.full ? `${choice.label} (full)` : choice.label,
+                          }))}
+                          placeholder="Choose a category"
+                          onChange={(value) => set('category', value ?? '')}
+                        />
+                      )}
+                    </Field>
+                  ) : null}
+                  {!fields && (
+                    <FieldGroup
+                      legend="Market days"
+                      hint={listed ? 'Shown on your public market listing.' : 'Optional if your days vary.'}
+                      path="days"
+                    >
+                      <ChipGroup
+                        options={WEEKDAYS}
+                        labels={WEEKDAY_LONG}
+                        short={WEEKDAY_SHORT}
+                        value={values.days}
+                        onChange={(next) => set('days', next)}
+                      />
+                    </FieldGroup>
+                  )}
+                  {listed ? (
+                    <Field label="Where to find your stall" optional path="stall_note" hint="Shown on the market page.">
+                      {(control) => (
+                        <TextInput
+                          {...control}
+                          value={values.stallNote}
+                          maxLength={MAX_STALL}
+                          placeholder="Row B, near the fountain"
+                          onChange={(event) => set('stallNote', event.target.value)}
+                        />
+                      )}
+                    </Field>
+                  ) : (
+                    <Field label="Note to the market" optional path="message">
+                      {(control) => (
+                        <TextArea
+                          {...control}
+                          value={values.message}
+                          maxLength={MAX_MESSAGE}
+                          rows={3}
+                          className="min-h-20"
+                          onChange={(event) => set('message', event.target.value)}
+                        />
+                      )}
+                    </Field>
+                  )}
+                  {!showDocuments && items.length > 0 ? (
+                    <details className="text-sm">
+                      <summary className="cursor-pointer font-medium">
+                        {owed ? `${plural(owed, 'document', 'documents')} required after applying` : 'Optional documents after applying'}
+                      </summary>
+                      <ul className="mt-2 list-inside list-disc">
+                        {items.map((item) => (
+                          <li key={item.id}>
+                            {item.label}
+                            {!item.required && ' (optional)'}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
+                </FormSection>
+              </>
+            )}
+            {fields && step === 2 && (
+              <>
+                <div className="space-y-1 rounded-xl border p-4 text-sm break-words">
+                  <p className="font-semibold">
+                    {fields.value.type} · {fields.value.quantity} × {fields.value.stall}
+                  </p>
+                  <p>{cleanRequest(fields.value).products.join(', ')}</p>
+                  <p>
+                    Booth lead · {fields.value.lead} · {fields.value.phone}
+                  </p>
+                  {fields.value.preference && <p>{fields.value.preference}</p>}
+                  <details>
+                    <summary className="cursor-pointer pt-2 font-medium">Check your answers</summary>
+                    <div className="mt-2 space-y-2">
+                      {pickedCategory && <p>Main product · {pickedCategory.label}</p>}
+                      {questions.map((question) => {
+                        const answer = values.answers[question.id];
+                        return (
+                          <p key={question.id}>
+                            <strong>{question.label}</strong>
+                            <br />
+                            {answerText(answer) || '—'}
+                          </p>
+                        );
+                      })}
+                      {values.message && <p>{values.message}</p>}
+                    </div>
+                  </details>
+                </div>
+                <SeasonAgreement {...fields} />
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">{idle}</p>
+              </>
             )}
           </div>
         )}
-        <FormSection id="category" title={listed ? 'Your listing' : 'Market details'}>
-          {!listed && categories.length > 0 ? (
-            <Field
-              label="Main product"
-              path="category"
-              hint={
-                pickedCategory?.full
-                  ? 'That category is full right now. You can still apply, and the market may put you on its wait-list.'
-                  : undefined
-              }
-            >
-              {(control) => (
-                <SelectInput
-                  {...control}
-                  value={values.category || undefined}
-                  options={categories.map((choice) => ({ value: choice.code, label: choice.full ? `${choice.label} (full)` : choice.label }))}
-                  placeholder="Choose a category"
-                  onChange={(value) => set('category', value ?? '')}
-                />
-              )}
-            </Field>
-          ) : null}
-          <FieldGroup
-            legend="Market days"
-            hint={listed ? 'Shown on the market page as soon as you save.' : 'Optional if your days vary.'}
-            path="days"
-          >
-            <ChipGroup options={WEEKDAYS} labels={WEEKDAY_LONG} short={WEEKDAY_SHORT} value={values.days} onChange={(next) => set('days', next)} />
-          </FieldGroup>
-          {listed ? (
-            <Field label="Where to find your stall" optional path="stall_note" hint="Shown on the market page.">
-              {(control) => (
-                <TextInput
-                  {...control}
-                  value={values.stallNote}
-                  maxLength={MAX_STALL}
-                  placeholder="Row B, near the fountain"
-                  onChange={(event) => set('stallNote', event.target.value)}
-                />
-              )}
-            </Field>
-          ) : (
-            <Field label="Note to the market" optional path="message" hint="Only the market sees this.">
-              {(control) => (
-                <TextArea
-                  {...control}
-                  value={values.message}
-                  maxLength={MAX_MESSAGE}
-                  rows={3}
-                  className="min-h-20"
-                  placeholder="We have sold nearby for three years and bring our own tent."
-                  onChange={(event) => set('message', event.target.value)}
-                />
-              )}
-            </Field>
-          )}
-          {!showDocuments && items.length > 0 ? (
-            <p className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
-              <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-400" />
-              {owed > 0
-                ? `This market asks for ${owed === 1 ? 'a document' : `${owed} documents`}, like a permit or insurance. You can add ${owed === 1 ? 'it' : 'them'} right after you apply.`
-                : 'This market lists a few optional documents. You can add them after you apply.'}
-            </p>
-          ) : null}
-        </FormSection>
 
         {showDocuments ? (
-          // The overview and the top bar link straight here when a market is waiting on a document.
+          // The overview and notification links lead here when a market is waiting on a document.
           <div id="documents" className="scroll-mt-16">
             <FormSection
               title="Documents"
               description={
                 documentsEnabled
-                  ? 'Each one goes to the market as soon as you pick or upload it. Only this market and our team can open it.'
-                  : 'What this market asks vendors for.'
+                  ? 'Selecting or uploading sends the file immediately. Only this market and our team can open it.'
+                  : 'Requested by the market.'
               }
             >
               {!documentsEnabled ? (
-                <Callout title="Document uploads are not available yet">
-                  Your application is in. We will let you know when you can add documents here.
-                </Callout>
+                <Callout title="Document uploads are not available yet">We’ll let you know when you can upload.</Callout>
               ) : null}
               <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {items.map((item) => (
@@ -490,15 +839,43 @@ export function ApplicationForm({
           </div>
         ) : null}
 
-        {!canSend && !listed && <p className="text-sm text-zinc-600 dark:text-zinc-400">The market can see your sign-in email.</p>}
+        {!submission && !canSend && !listed && (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">The market can see your sign-in email.</p>
+        )}
         <StickyBar
-          notice={notice}
-          idle={idle}
-          label={cta}
-          busyLabel={listed ? 'Saving' : 'Sending'}
-          busy={sending}
-          disabled={!canSend}
-          onSubmit={submit}
+          notice={fields ? null : notice}
+          idle={
+            fields ? (
+              <span className="flex flex-wrap items-center gap-1">
+                {notice && (
+                  <span
+                    className={cn(
+                      'basis-full',
+                      notice.tone === 'error' ? 'text-red-700 dark:text-red-400' : 'text-green-800 dark:text-green-300',
+                    )}
+                  >
+                    {notice.text} {notice.extra}
+                  </span>
+                )}
+                {step > 0 && (
+                  <Button type="button" variant="ghost" disabled={sending || savingDraft} onClick={() => goTo(step - 1)}>
+                    Back
+                  </Button>
+                )}
+                <Button type="button" variant="ghost" disabled={sending || savingDraft} onClick={saveDraft}>
+                  Save private draft
+                </Button>
+              </span>
+            ) : (
+              idle
+            )
+          }
+          label={fields && step < 2 ? (step === 0 ? 'Continue to market questions' : 'Continue to review and sign') : cta}
+          icon={fields && step < 2 ? <ChevronRight aria-hidden /> : undefined}
+          busyLabel={savingDraft ? 'Saving draft…' : listed ? 'Saving' : 'Sending'}
+          busy={sending || savingDraft}
+          disabled={!canSend || savingDraft}
+          onSubmit={fields && step < 2 ? advance : submit}
         />
       </div>
     </FieldErrorsContext.Provider>
@@ -611,12 +988,7 @@ function ChecklistRow({
 
           {replacing && chosen ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Button
-                type="button"
-                disabled={sending}
-                onClick={() => void send(chosen, chosenDocument?.label ?? 'it')}
-                className="h-11 w-full bg-green-700 text-white hover:bg-green-800 sm:h-9 sm:w-auto dark:bg-green-700 dark:hover:bg-green-600"
-              >
+              <Button type="button" disabled={sending} onClick={() => void send(chosen, chosenDocument?.label ?? 'it')} className={PRIMARY}>
                 {sending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Send aria-hidden="true" />}
                 {sending ? 'Sending' : 'Send this one instead'}
               </Button>
@@ -628,7 +1000,7 @@ function ChecklistRow({
                   onChoose(sent?.documentId);
                   setPhase({ kind: 'idle' });
                 }}
-                className="h-11 w-full sm:h-9 sm:w-auto"
+                className="w-full sm:w-auto"
               >
                 Keep the one I sent
               </Button>
@@ -636,7 +1008,9 @@ function ChecklistRow({
           ) : null}
           {replacing ? <p className="text-xs text-zinc-500 dark:text-zinc-400">The market checks the new one again.</p> : null}
           {chosenDocument?.expired ? (
-            <p className="text-sm font-medium text-amber-800 dark:text-amber-300">That document has expired. The market may ask for a current one.</p>
+            <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
+              That document has expired. The market may ask for a current one.
+            </p>
           ) : null}
 
           <DocumentUpload
@@ -679,7 +1053,7 @@ function ChecklistRow({
                     type="button"
                     variant="outline"
                     onClick={() => void send(chosen, chosenDocument?.label ?? 'it')}
-                    className="h-11 w-full shrink-0 sm:h-9 sm:w-auto"
+                    className="w-full sm:w-auto"
                   >
                     Try again
                   </Button>

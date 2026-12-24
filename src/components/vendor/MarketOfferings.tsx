@@ -18,7 +18,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { OfferingForm } from './OfferingForm';
+import { OfferingForm, type OfferingFormProps } from './OfferingForm';
 
 export interface DeskPost {
   id: string;
@@ -27,10 +27,11 @@ export interface DeskPost {
   items: OfferingItem[];
   note: string | null;
   updatedAt: string;
+  hidden: boolean;
 }
 
 export interface MarketOfferingsProps {
-  market: { slug: string; name: string; days: string[] };
+  market: OfferingFormProps['market'];
   posts: DeskPost[];
   lastItems: OfferingItem[];
   serverToday: string;
@@ -38,7 +39,9 @@ export interface MarketOfferingsProps {
 
 /** One market on the vendor desk: its open posts, and a form for the next one. */
 export function MarketOfferings({ market, posts, lastItems, serverToday }: MarketOfferingsProps) {
-  const today = useLocalDay(serverToday);
+  const local = useLocalDay(serverToday);
+  const today = market.selection ? serverToday : local;
+  const unavailable = market.selection && (!market.selection.dates.length || !market.selection.products.length);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(posts.length === 0);
   // The form closes once it posts, so the confirmation lives here.
@@ -58,7 +61,7 @@ export function MarketOfferings({ market, posts, lastItems, serverToday }: Marke
         <ul className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {posts.map((post) => (
             <li key={post.id} className="py-4">
-              {editing === post.id ? (
+              {editing === post.id && !post.hidden ? (
                 <OfferingForm
                   market={market}
                   serverToday={serverToday}
@@ -86,7 +89,13 @@ export function MarketOfferings({ market, posts, lastItems, serverToday }: Marke
         </ul>
       ) : null}
 
-      {adding ? (
+      {unavailable ? (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          {market.selection?.dates.length
+            ? 'You need an approved product with a name of up to 80 characters to post here.'
+            : 'There are no approved dates in the next 60 days.'}
+        </p>
+      ) : adding ? (
         <OfferingForm
           key={posts.length}
           market={market}
@@ -107,7 +116,7 @@ export function MarketOfferings({ market, posts, lastItems, serverToday }: Marke
             setEditing(null);
             setPosted(null);
           }}
-          className="h-11 self-start border-dashed px-4 text-green-800 hover:bg-green-50 hover:text-green-900 dark:text-green-400 dark:hover:bg-green-950/30"
+          className="self-start border-dashed text-green-800 hover:bg-green-50 hover:text-green-900 dark:text-green-400 dark:hover:bg-green-950/30"
         >
           <Plus aria-hidden="true" />
           Post for another day
@@ -125,12 +134,12 @@ function PostView({ post, live, marketName, onEdit }: { post: DeskPost; live: bo
         <p className="font-medium text-zinc-900 dark:text-zinc-100">{dates}</p>
         <span
           className={
-            live
+            live && !post.hidden
               ? 'rounded-full bg-green-700 px-2 py-0.5 text-xs font-medium text-white dark:bg-green-600'
               : 'rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700'
           }
         >
-          {live ? 'Showing now' : 'Scheduled'}
+          {post.hidden ? 'Hidden after review' : live ? 'Showing now' : 'Scheduled'}
         </span>
       </div>
       <ul className="space-y-1 text-sm text-zinc-800 dark:text-zinc-200">
@@ -144,10 +153,18 @@ function PostView({ post, live, marketName, onEdit }: { post: DeskPost; live: bo
       {post.note ? <p className="text-sm break-words whitespace-pre-line text-zinc-600 dark:text-zinc-400">{post.note}</p> : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <TakeDownButton offeringId={post.id} label={`${marketName}, ${dates}`} />
-        <Button type="button" variant="outline" onClick={onEdit} className="h-11 w-full sm:h-9 sm:w-auto" aria-label={`Edit the post for ${dates}`}>
-          <Pencil aria-hidden="true" />
-          Edit
-        </Button>
+        {!post.hidden && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onEdit}
+            className="w-full sm:w-auto"
+            aria-label={`Edit the post for ${dates}`}
+          >
+            <Pencil aria-hidden="true" />
+            Edit
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -185,7 +202,7 @@ function TakeDownButton({ offeringId, label }: { offeringId: string; label: stri
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="h-11 w-full sm:h-9 sm:w-auto" aria-label={`Take down the post for ${label}`}>
+        <Button type="button" variant="outline" className="w-full sm:w-auto" aria-label={`Take down the post for ${label}`}>
           <EyeOff aria-hidden="true" />
           Take down
         </Button>
@@ -202,11 +219,11 @@ function TakeDownButton({ offeringId, label }: { offeringId: string; label: stri
         ) : null}
         <DialogFooter className="flex-col-reverse gap-2 sm:flex-row">
           <DialogClose asChild>
-            <Button type="button" variant="outline" className="h-12 w-full sm:h-10 sm:w-auto">
+            <Button type="button" variant="outline" className="w-full sm:w-auto">
               Keep it
             </Button>
           </DialogClose>
-          <Button type="button" variant="destructive" disabled={pending} onClick={takeDown} className="h-12 w-full sm:h-10 sm:w-auto">
+          <Button type="button" variant="destructive" disabled={pending} onClick={takeDown} className="w-full sm:w-auto">
             {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
             {pending ? 'Taking down' : 'Take down'}
           </Button>

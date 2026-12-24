@@ -93,28 +93,27 @@ export function PhotoReviewCard({
           ) : confirmReject ? (
             <div className="space-y-1.5">
               <p className="text-xs">Reject and delete this file?</p>
-              <div className="flex gap-2">
-                <Button size="sm" variant="destructive" onClick={() => decide(false)} disabled={isPending} className="h-11 flex-1 sm:h-8">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="destructive" onClick={() => decide(false)} disabled={isPending} className="grow">
                   {isPending && choice === 'reject' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
                   Reject
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirmReject(false)} disabled={isPending} className="h-11 flex-1 sm:h-8">
+                <Button variant="ghost" onClick={() => setConfirmReject(false)} disabled={isPending} className="grow">
                   Cancel
                 </Button>
               </div>
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => decide(true)} disabled={isPending} aria-label={`Approve ${subject}`} className="h-11 flex-1 sm:h-8">
+              <Button onClick={() => decide(true)} disabled={isPending} aria-label={`Approve ${subject}`} className="grow">
                 {isPending && choice === 'approve' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
                 Approve
               </Button>
               <Button
-                size="sm"
                 variant="outline"
                 onClick={() => setConfirmReject(true)}
                 disabled={isPending}
-                className="h-11 flex-1 text-red-700 hover:text-red-800 sm:h-8 dark:text-red-400"
+                className="grow text-red-700 hover:text-red-800 dark:text-red-400"
                 aria-label={`Reject ${subject}`}
               >
                 <X aria-hidden="true" />

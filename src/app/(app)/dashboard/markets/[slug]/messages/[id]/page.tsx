@@ -1,14 +1,10 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 import { getPublishedMarket, requireOrganizer } from '@/lib/organizer';
 import { marketMessageDetail } from '@/lib/marketMessages';
 import { TimeAgo } from '@/components/admin/bits';
 import { FormAlert } from '@/components/organizer/auth/FormBits';
-import { buttonVariants } from '@/components/ui/button';
 import { SentMessage } from '@/components/organizer/messages/SentMessage';
-import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,20 +27,15 @@ export default async function SentMessagePage({
   if (!market) notFound();
   const message = await marketMessageDetail(user, market, id);
   if (!message) notFound();
-  const base = `/dashboard/markets/${market.slug}/messages`;
 
   return (
     <div className="mx-auto flex max-w-2xl min-w-0 flex-col gap-4">
-      <Link href={base} className={cn(buttonVariants({ variant: 'ghost' }), '-ml-3 h-11 w-fit text-zinc-600 dark:text-zinc-400')}>
-        <ArrowLeft aria-hidden="true" />
-        All messages
-      </Link>
-      {sent ? <FormAlert tone="success">Sent. Delivery and opens fill in below over the next few minutes.</FormAlert> : null}
+      {sent ? <FormAlert tone="success">Sent. Delivery details may take a few minutes.</FormAlert> : null}
       <SentMessage
         message={message}
         meta={
           <>
-            {message.audienceLabel} · <TimeAgo date={message.createdAt} />
+            {market.name} · {message.audienceLabel} · <TimeAgo date={message.createdAt} />
           </>
         }
       />

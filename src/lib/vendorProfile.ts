@@ -149,6 +149,8 @@ export const vendorStartSchema = z
     /** Only editable directory fields, never private contacts, photo paths or ownership ids. */
     claim: vendorProfileSchema.pick({ description: true, website: true, items: true, social_profiles: true })
       .extend({ slug: z.string().regex(/^[a-z0-9-]{1,80}$/) }).optional(),
+    /** A season link continues to a separate signed form. */
+    applicationMarket: z.string().regex(/^[a-z0-9-]{1,200}$/).optional(),
     /** Market slugs. */
     markets: z.array(z.string().regex(/^[a-z0-9-]{1,200}$/)).max(MAX_START_MARKETS),
   })

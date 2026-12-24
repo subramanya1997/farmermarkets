@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import { localDay } from '@/lib/offeringDays';
+import { dayIn, localDay } from '@/lib/offeringDays';
 import { stallSize, vendorMatches } from '@/lib/stallRules';
 import type { PublicStallMap, PublicStallVendor } from '@/lib/stalls';
 import { cn } from '@/lib/utils';
@@ -42,9 +42,9 @@ export function MarketStallMap({ slug, marketName }: { slug: string; marketName:
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then((body: { data: PublicStallMap | null }) => {
         if (cancelled || !body.data) return;
-        const today = localDay();
+        const today = body.data.timezone ? dayIn(body.data.timezone) : localDay();
         setData(body.data);
-        // The first market day that is not over where the shopper is.
+        // The first market day that is not over at the market.
         setDay((body.data.days.find((item) => item.day >= today) ?? body.data.days[0])?.day ?? null);
         setView(body.data.onMap ? 'map' : 'rows');
         const shared = new URLSearchParams(window.location.search).get('stall');
@@ -97,7 +97,7 @@ export function MarketStallMap({ slug, marketName }: { slug: string; marketName:
     return <section ref={sectionRef} id="stall-map" aria-hidden="true" />;
   }
 
-  const today = localDay();
+  const today = data.timezone ? dayIn(data.timezone) : localDay();
   const selectedStall = selected ? board.stalls.find((stall) => stall.id === selected) : undefined;
   const selectedVendor = selectedStall && current.plan[selectedStall.id] ? data.vendors[current.plan[selectedStall.id]] : undefined;
   const selectedAway = selectedVendor ? board.away.has(selectedVendor.slug) : false;
@@ -108,7 +108,7 @@ export function MarketStallMap({ slug, marketName }: { slug: string; marketName:
         Stall map
       </h2>
       <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-        Who is at {marketName} on {longDay(current.day)}, and where to find them.
+        {marketName} · {longDay(current.day)}
       </p>
 
       {data.days.length > 1 ? (

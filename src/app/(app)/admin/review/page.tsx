@@ -42,31 +42,30 @@ export default async function AdminQueuePage({ searchParams }: { searchParams: P
     { id: 'vendor-profiles', label: 'Vendor profiles', count: vendorQueue.profiles.length },
     { id: 'vendor-applications', label: 'Vendor applications', count: vendorQueue.applications.length },
   ];
-  const waiting = counts.reduce((sum, item) => sum + item.count, 0);
+  const sections = counts.filter(item => item.count > 0);
+  const waiting = sections.reduce((sum, item) => sum + item.count, 0);
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <h1 className="sr-only">Review queue</h1>
-      {waiting > 0 ? <p className="text-sm text-zinc-600 dark:text-zinc-400">Oldest first. Approving publishes right away.</p> : null}
+      {waiting > 0 ? <p className="text-sm text-zinc-600 dark:text-zinc-400">Oldest first · Approvals take effect immediately.</p> : null}
 
       <DoneNotice done={done} />
 
-      {waiting > 0 ? (
+      {sections.length > 1 ? (
         <nav aria-label="Jump to a section" className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
-          {counts
-            .filter((item) => item.count > 0)
-            .map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border bg-white px-4 text-sm font-medium hover:bg-zinc-50 sm:h-9 dark:bg-zinc-900 dark:hover:bg-zinc-800/60"
-              >
-                {item.label}
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900 tabular-nums dark:bg-amber-900/40 dark:text-amber-200">
-                  {item.count}
-                </span>
-              </a>
-            ))}
+          {sections.map((item) => (
+            <a
+              key={item.id}
+              href={`#${item.id}`}
+              className="market-action inline-flex shrink-0 border bg-white hover:bg-zinc-50 dark:bg-zinc-900 dark:hover:bg-zinc-800/60"
+            >
+              {item.label}
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900 tabular-nums dark:bg-amber-900/40 dark:text-amber-200">
+                {item.count}
+              </span>
+            </a>
+          ))}
         </nav>
       ) : null}
 
@@ -74,7 +73,6 @@ export default async function AdminQueuePage({ searchParams }: { searchParams: P
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed bg-white px-6 py-14 text-center dark:bg-zinc-900">
           <Inbox className="size-8 text-zinc-400" aria-hidden="true" />
           <p className="font-medium">Nothing is waiting for review</p>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">New claims, listing updates, photos, bot requests and vendor reviews show up here.</p>
         </div>
       ) : (
         <>
@@ -302,7 +300,7 @@ function LegacySection({ rows, markets }: { rows: Queue['legacyClaims']; markets
   return (
     <Panel id="older" title={`Older contact-form claims (${rows.length})`}>
       <p className="border-b px-4 py-2 text-xs text-zinc-500 dark:text-zinc-400">
-        Sent through the contact form before accounts existed. Reply by email, then mark each one handled.
+        Reply by email, then mark handled.
       </p>
       <ul className="divide-y">
         {rows.map((row) => {
@@ -375,7 +373,7 @@ function VendorApplicationsSection({ queue }: { queue: VendorQueue }) {
   return (
     <Panel id="vendor-applications" title={`Vendor applications (${queue.applications.length})`}>
       <p className="border-b px-4 py-2 text-xs text-zinc-500 dark:text-zinc-400">
-        These markets have no organizer on the site, so the decision is yours.
+        These markets have no organizer.
       </p>
       <ul className="divide-y">
         {queue.applications.map((application) => (

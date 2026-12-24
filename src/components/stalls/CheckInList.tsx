@@ -9,8 +9,8 @@ import {
   attendanceTally,
   expectedOn,
   flatStalls,
-  marketDaysBefore,
-  marketDaysFrom,
+  allowedOn,
+  rosterDays,
   resolveDay,
   type AssignmentRecord,
   type AttendanceRecord,
@@ -52,7 +52,10 @@ export function CheckInList({
   today: string;
   onAttendance: (attendance: AttendanceRecord[]) => void;
 }) {
-  const days = useMemo(() => [...marketDaysBefore(today, weekdays, 2), ...marketDaysFrom(today, weekdays, 1)], [today, weekdays]);
+  const days = useMemo(() => [
+    ...rosterDays(vendors, today, weekdays, 2, 30, true),
+    ...rosterDays(vendors, today, weekdays, 1),
+  ], [today, weekdays, vendors]);
   const [day, setDay] = useState(days.includes(today) ? today : (days[days.length - 1] ?? today));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -69,6 +72,7 @@ export function CheckInList({
     const expected: Entry[] = [];
     const calledOff: Entry[] = [];
     for (const vendor of vendors) {
+      if (!allowedOn(vendor, day)) continue;
       const record = dayRecords.get(vendor.id);
       const stall = stallOf.get(vendor.id);
       const entry: Entry = { vendor, stallLabel: stall?.label ?? null, order: stall?.order ?? Number.MAX_SAFE_INTEGER, record };
@@ -129,7 +133,7 @@ export function CheckInList({
       </div>
 
       <section className={cn(CARD, 'flex flex-wrap items-center gap-x-5 gap-y-3 p-4')}>
-        <p className="text-sm">
+        <p role="status" className="text-sm">
           <span className="text-2xl font-semibold tabular-nums">{here}</span>
           <span className="text-zinc-600 dark:text-zinc-400">
             {' '}
@@ -143,12 +147,17 @@ export function CheckInList({
           </span>
         ) : null}
         {!future && unchecked.length > 1 ? (
-          <Button type="button" variant="outline" className="h-11 w-full sm:ml-auto sm:h-9 sm:w-auto" onClick={() => mark(unchecked, 'present')}>
+          <Button type="button" variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={() => mark(unchecked, 'present')}>
             <CheckCheck aria-hidden="true" />
-            Everyone else is here
+            Check in remaining {unchecked.length}
           </Button>
         ) : null}
-        {future ? <p className="w-full text-sm text-zinc-600 dark:text-zinc-400">This is the list for {longDay(day)}. Check-in opens that day.</p> : null}
+        {day === today && expected.length > 0 ? (
+          <p className="w-full text-xs text-muted-foreground">
+            Public profiles appear in “Here today” after check-in. Tap again to undo.
+          </p>
+        ) : null}
+        {future ? <p className="w-full text-sm text-muted-foreground">Check-in opens {longDay(day)}.</p> : null}
         {error ? (
           <div className="w-full">
             <FormAlert>{error}</FormAlert>
@@ -158,7 +167,7 @@ export function CheckInList({
 
       {expected.length === 0 && calledOff.length === 0 ? (
         <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-8 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-          {vendors.length === 0 ? 'No approved vendors yet. Once you approve applications under Vendors, they show up here.' : 'No vendors are expected on this day.'}
+          {vendors.length === 0 ? 'No approved vendors yet.' : 'No vendors scheduled.'}
         </p>
       ) : null}
 
@@ -173,7 +182,7 @@ export function CheckInList({
       {calledOff.length > 0 ? (
         <section aria-labelledby="called-off">
           <h2 id="called-off" className="text-sm font-semibold">
-            Said they are not coming
+            Called off · {calledOff.length}
           </h2>
           <ul className={cn(CARD, 'mt-2 divide-y divide-zinc-200 overflow-hidden dark:divide-zinc-800')}>
             {calledOff.map((entry) => (
@@ -183,33 +192,35 @@ export function CheckInList({
         </section>
       ) : null}
 
-      <section aria-labelledby="attendance-log" className="mt-2">
-        <h2 id="attendance-log" className="text-base font-semibold tracking-tight">
-          Attendance so far
-        </h2>
-        <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">The last four months. A no-show is a vendor you marked absent who had not told you.</p>
+      <details>
+        <summary className="cursor-pointer py-3 text-sm font-medium">
+          <h2 className="inline">Attendance history · Last 4 months</h2>
+        </summary>
         {tallies.length === 0 ? (
           <p className="mt-3 rounded-xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-            Nothing yet. The log fills in as you check vendors in.
+            No attendance recorded.
           </p>
         ) : (
-          <ul className={cn(CARD, 'mt-3 divide-y divide-zinc-200 overflow-hidden dark:divide-zinc-800')}>
-            {tallies.map(({ vendor, tally }) => (
-              <li key={vendor.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
-                <span className="min-w-0 flex-1 basis-40 wrap-anywhere font-medium">{vendor.name}</span>
-                <span className="text-zinc-600 tabular-nums dark:text-zinc-400">{tally.present} here</span>
-                <span className="text-zinc-600 tabular-nums dark:text-zinc-400">{tally.calledOff} called off</span>
-                <span className={cn('tabular-nums', tally.noShows > 0 ? 'font-semibold text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400')}>
-                  {plural(tally.noShows, 'no-show', 'no-shows')}
-                </span>
-                {tally.noShowDays.length > 0 ? (
-                  <span className="w-full text-xs text-zinc-500 dark:text-zinc-400">No-show on {tally.noShowDays.slice(0, 6).map(dayLabel).join(', ')}</span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className="text-sm text-muted-foreground">No-shows are absences without advance notice.</p>
+            <ul className={cn(CARD, 'mt-3 divide-y divide-zinc-200 overflow-hidden dark:divide-zinc-800')}>
+              {tallies.map(({ vendor, tally }) => (
+                <li key={vendor.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
+                  <span className="min-w-0 flex-1 basis-40 wrap-anywhere font-medium">{vendor.name}</span>
+                  <span className="text-zinc-600 tabular-nums dark:text-zinc-400">{tally.present} here</span>
+                  <span className="text-zinc-600 tabular-nums dark:text-zinc-400">{tally.calledOff} called off</span>
+                  <span className={cn('tabular-nums', tally.noShows > 0 ? 'font-semibold text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400')}>
+                    {plural(tally.noShows, 'no-show', 'no-shows')}
+                  </span>
+                  {tally.noShowDays.length > 0 ? (
+                    <span className="w-full text-xs text-zinc-500 dark:text-zinc-400">No-show on {tally.noShowDays.slice(0, 6).map(dayLabel).join(', ')}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
-      </section>
+      </details>
     </div>
   );
 }
@@ -220,14 +231,15 @@ function Row({ entry, disabled, calledOff, onMark }: { entry: Entry; disabled: b
   return (
     <li
       className={cn(
-        'flex items-center gap-3 px-3 py-2.5 sm:px-4',
+        'flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-4',
         state === 'present' && 'bg-green-50 dark:bg-green-950/30',
         state === 'absent' && 'bg-red-50/70 dark:bg-red-950/20',
       )}
     >
       {entry.stallLabel ? <StallBadge label={entry.stallLabel} tone={state === 'present' ? 'taken' : 'plain'} /> : <StallBadge label="No stall" tone="muted" className="min-w-16 text-xs font-medium" />}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-44">
         <p className="wrap-anywhere text-sm font-medium">{entry.vendor.name}</p>
+        {entry.vendor.lead ? <p className="wrap-anywhere text-xs">Booth lead · {entry.vendor.lead}</p> : null}
         <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
           {state === 'present'
             ? 'Here'
@@ -248,7 +260,7 @@ function Row({ entry, disabled, calledOff, onMark }: { entry: Entry; disabled: b
           </p>
         ) : null}
       </div>
-      <div className="flex shrink-0 gap-1.5">
+      <div className="ml-auto flex shrink-0 gap-2">
         <Button
           type="button"
           size="icon"
@@ -257,9 +269,9 @@ function Row({ entry, disabled, calledOff, onMark }: { entry: Entry; disabled: b
           aria-pressed={state === 'absent'}
           aria-label={state === 'absent' ? `Undo: ${entry.vendor.name} is not here` : `${entry.vendor.name} is not here`}
           onClick={() => onMark(state === 'absent' ? null : 'absent')}
-          className={cn('size-12 sm:size-10', state === 'absent' && 'border-red-600 bg-red-600 text-white hover:bg-red-700 hover:text-white dark:bg-red-700')}
+          className={cn(state === 'absent' && 'border-red-600 bg-red-600 text-white hover:bg-red-700 hover:text-white dark:bg-red-700')}
         >
-          <X aria-hidden="true" className="size-5" />
+          <X aria-hidden="true" className="size-4" />
         </Button>
         <Button
           type="button"
@@ -267,9 +279,9 @@ function Row({ entry, disabled, calledOff, onMark }: { entry: Entry; disabled: b
           aria-pressed={state === 'present'}
           aria-label={state === 'present' ? `Undo: ${entry.vendor.name} is here` : `${entry.vendor.name} is here`}
           onClick={() => onMark(state === 'present' ? null : 'present')}
-          className={cn('h-12 min-w-20 text-base sm:h-10 sm:text-sm', state === 'present' ? GREEN_BUTTON : 'border border-green-700 bg-white text-green-800 hover:bg-green-50 dark:bg-zinc-900 dark:text-green-300 dark:hover:bg-green-950/40')}
+          className={cn('min-w-20', state === 'present' ? GREEN_BUTTON : 'border border-green-700 bg-white text-green-800 hover:bg-green-50 dark:bg-zinc-900 dark:text-green-300 dark:hover:bg-green-950/40')}
         >
-          <Check aria-hidden="true" className="size-5" />
+          <Check aria-hidden="true" className="size-4" />
           Here
         </Button>
       </div>

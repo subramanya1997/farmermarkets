@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ChevronRight, MapPin } from 'lucide-react';
-import { place } from './bits';
+import { place, resultAction } from './bits';
 
 /** Markets an invite suggested, each one tap from its application. Server-safe. */
 export function SuggestedList({ markets }: { markets: { id: string; slug: string; name: string; city?: string; state?: string }[] }) {
@@ -21,7 +21,7 @@ export function SuggestedList({ markets }: { markets: { id: string; slug: string
                 </span>
               ) : null}
             </span>
-            <span className="flex shrink-0 items-center gap-0.5 text-sm font-medium text-green-700 dark:text-green-400">
+            <span className={resultAction(true)}>
               Apply
               <ChevronRight aria-hidden="true" className="size-4" />
             </span>

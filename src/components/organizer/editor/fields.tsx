@@ -242,7 +242,7 @@ export function ChipGroup<T extends string>({
           value={option}
           aria-label={short ? labels[option] : undefined}
           className={cn(
-            'h-11 rounded-full bg-white px-4 text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:bg-zinc-950 dark:text-zinc-300',
+            'market-action bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:bg-zinc-950 dark:text-zinc-300',
             'focus-visible:border-green-700 focus-visible:ring-green-600/40',
             'data-[state=on]:border-green-700 data-[state=on]:bg-green-700 data-[state=on]:text-white data-[state=on]:hover:bg-green-800 dark:data-[state=on]:border-green-600',
           )}
@@ -292,7 +292,8 @@ export function RemoveButton({ onClick, label }: { onClick: () => void; label: s
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="size-11 shrink-0 text-zinc-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+      size="icon"
+      className="text-zinc-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/40 dark:hover:text-red-400"
     >
       <Trash2 aria-hidden="true" />
     </Button>

@@ -18,7 +18,7 @@ import {
   optionsFrom,
   useFieldError,
 } from '@/components/vendor/fields';
-import { FormAlert, PRIMARY_BUTTON, TEXT_LINK } from '@/components/organizer/auth/FormBits';
+import { FormAlert, PRIMARY_BUTTON } from '@/components/organizer/auth/FormBits';
 import { LeaveGuard } from '@/components/dashboard/LeaveGuard';
 import { saveSeasonQuestionsAction } from '@/app/(app)/dashboard/markets/[slug]/season/actions';
 import {
@@ -32,7 +32,7 @@ import {
   type QuestionType,
   type SeasonQuestion,
 } from '@/lib/seasonRules';
-import { cn } from '@/lib/utils';
+import { useTabChanges } from './SeasonTabs';
 
 interface Row {
   /** Stable React key. */
@@ -94,18 +94,20 @@ function toQuestion(row: Row & { id: string }) {
   };
 }
 
-const ICON_BUTTON = 'size-11 shrink-0 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100';
+const ICON_BUTTON = 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100';
 
 /** The season's application form: the questions vendors answer when they apply. */
 export function QuestionsEditor({
   slug,
   seasonId,
+  version,
   questions,
   edited,
 }: {
   slug: string;
-  /** Null saves to the current season; otherwise the upcoming season's id. */
+  /** Null until the default current season is saved. */
   seasonId: string | null;
+  version: number;
   questions: SeasonQuestion[];
   /** False while the form is still the starter template. */
   edited: boolean;
@@ -122,6 +124,7 @@ export function QuestionsEditor({
   const [isPending, startTransition] = useTransition();
 
   const changed = fingerprint(rows) !== baseline;
+  useTabChanges('form', changed || isPending);
 
   function update(next: (current: Row[]) => Row[], clearErrors = false) {
     setRows(next);
@@ -156,6 +159,9 @@ export function QuestionsEditor({
     setFocusKey(key);
   }
 
+  const repeated = (row: Row) => (row.id === 'starter-products' || row.id === 'starter-space')
+    && STARTER_QUESTIONS.some((question) => question.id === row.id && fingerprint(toRows([question])) === fingerprint([row]));
+
   function putStarterBack() {
     update(() => toRows(STARTER_QUESTIONS, true), true);
     setFocusKey(null);
@@ -185,7 +191,7 @@ export function QuestionsEditor({
     }
 
     startTransition(async () => {
-      const result = await saveSeasonQuestionsAction(slug, seasonId, payload);
+      const result = await saveSeasonQuestionsAction(slug, seasonId, payload, version);
       if (!result.ok) {
         const errors: Record<string, string> = {};
         for (const issue of result.fieldErrors ?? []) errors[issue.path] ??= issue.message;
@@ -210,14 +216,20 @@ export function QuestionsEditor({
           save();
         }}
       >
-        <SectionCard title="Application form" description="The questions vendors answer when they apply for this season.">
-          {edited ? null : <FormAlert tone="info">This is the starter form. It works as it is. Change anything you like.</FormAlert>}
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Every application already asks which days the vendor comes and for a note to the market, so you do not need questions for those.
-          </p>
+        <SectionCard title="Additional questions">
+          {!edited && !changed && <p className="text-sm text-muted-foreground">Edit or remove the starter questions.</p>}
+          {rows.some(repeated) && (
+            <div className="rounded-lg bg-muted/40 p-3 text-sm">
+              The new form already asks about products and space.
+              <Button type="button" variant="outline" className="mt-2 flex"
+                onClick={() => update((current) => current.filter((row) => !repeated(row)), true)}>
+                Remove repeated questions
+              </Button>
+            </div>
+          )}
 
           {rows.length === 0 ? (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">No questions yet. Vendors only pick their days and write a note.</p>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">No additional questions yet.</p>
           ) : (
             <ol className="flex flex-col gap-3">
               {rows.map((row, index) => (
@@ -242,18 +254,18 @@ export function QuestionsEditor({
           </AddButton>
 
           <div>
-            <button type="button" onClick={putStarterBack} className={cn(TEXT_LINK, 'inline-flex min-h-11 items-center text-sm')}>
-              Put the starter questions back
-            </button>
+            <Button type="button" variant="outline" onClick={putStarterBack}>
+              Restore starter questions
+            </Button>
           </div>
         </SectionCard>
 
         <div className="flex flex-col gap-3" aria-live="polite">
           {error ? <FormAlert>{error}</FormAlert> : null}
           {notice && !changed ? <FormAlert tone="success">{notice}</FormAlert> : null}
-          <Button type="submit" disabled={!changed || isPending} className={cn(PRIMARY_BUTTON, 'sm:h-11')}>
+          <Button type="submit" disabled={!changed || isPending} className={PRIMARY_BUTTON}>
             {isPending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
-            {isPending ? 'Saving' : 'Save form'}
+            {isPending ? 'Saving' : 'Save questions'}
           </Button>
         </div>
       </form>
@@ -295,10 +307,10 @@ function QuestionRow({
         <p className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-800 dark:text-zinc-200">
           {index + 1}. {row.label.trim() || 'New question'}
         </p>
-        <Button type="button" variant="ghost" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${name} up`} title="Move up" className={ICON_BUTTON}>
+        <Button type="button" variant="ghost" size="icon" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${name} up`} title="Move up" className={ICON_BUTTON}>
           <ArrowUp aria-hidden="true" />
         </Button>
-        <Button type="button" variant="ghost" disabled={last} onClick={() => onMove(1)} aria-label={`Move ${name} down`} title="Move down" className={ICON_BUTTON}>
+        <Button type="button" variant="ghost" size="icon" disabled={last} onClick={() => onMove(1)} aria-label={`Move ${name} down`} title="Move down" className={ICON_BUTTON}>
           <ArrowDown aria-hidden="true" />
         </Button>
         <RemoveButton onClick={onRemove} label={`Remove ${name}`} />
@@ -326,7 +338,7 @@ function QuestionRow({
 
         {choices ? <ChoicesEditor row={row} index={index} name={name} onChange={(options) => onChange({ options })} /> : null}
 
-        <Field label="Help text" optional path={`${index}.help`} hint="A short line under the question.">
+        <Field label="Help text" optional path={`${index}.help`}>
           {(control) => (
             <TextInput {...control} value={row.help} maxLength={MAX_HELP} onChange={(event) => onChange({ help: event.target.value })} />
           )}
@@ -335,9 +347,6 @@ function QuestionRow({
         <div className="flex min-h-11 items-center justify-between gap-4">
           <Label htmlFor={switchId} className="flex min-w-0 flex-col items-start gap-0.5 leading-5">
             <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Required</span>
-            <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
-              {row.required ? 'Vendors must answer it.' : 'Vendors can skip it.'}
-            </span>
           </Label>
           <Switch
             id={switchId}

@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { Button } from '@/components/ui/button';
 import { MapPin } from 'lucide-react';
 import { startVendorAction } from '@/app/(app)/vendor/actions';
 import { MAX_START_MARKETS, type VendorProfile } from '@/lib/vendorProfile';
@@ -17,22 +18,26 @@ export interface StartMarket {
   name: string;
   city?: string;
   state?: string;
+  directoryOnly?: boolean;
+  hasForm?: boolean;
 }
 
 /**
  * The whole start on one screen: business name, what you sell, and the
- * markets you sell at. One button sends the profile for review and applies to
- * every market picked. Photos, a description, links and documents come later.
+ * markets you sell at. Saving the profile starts market applications.
+ * Markets that require a signed form have their own next step. Photos, a description, links and documents come later.
  */
 export function StartForm({
   initial,
   initialMarkets,
   appliedSlugs,
+  resume,
 }: {
   initial: VendorProfile;
   initialMarkets: StartMarket[];
   /** Markets this account already applied to; search shows them as done. */
   appliedSlugs: string[];
+  resume?: { name: string; slug: string; href: string } | null;
 }) {
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -46,9 +51,21 @@ export function StartForm({
   const [sending, startSending] = useTransition();
 
   const slugs = (list: StartMarket[]) => list.map((market) => market.slug).join(',');
-  const touched = !!listing || JSON.stringify(initial.location) !== JSON.stringify(business.location) || name.trim() !== initial.name.trim() || products.join(',') !== initial.products.join(',') || slugs(markets) !== slugs(initialMarkets);
+  const touched =
+    !!listing ||
+    JSON.stringify(initial.location) !== JSON.stringify(business.location) ||
+    name.trim() !== initial.name.trim() ||
+    products.join(',') !== initial.products.join(',') ||
+    slugs(markets) !== slugs(initialMarkets);
 
-  const payload = { name: name.trim(), products, location: business.location, claim: business.claim, markets: markets.map((market) => market.slug) };
+  const payload = {
+    name: name.trim(),
+    products,
+    location: business.location,
+    claim: business.claim,
+    applicationMarket: resume?.slug,
+    markets: resume ? [] : markets.map((market) => market.slug),
+  };
   const errors = Object.keys(submitted).length ? toErrorMap(startFieldIssues(payload)) : submitted;
 
   function fail(list: { path: string; message: string }[], text: string) {
@@ -72,11 +89,13 @@ export function StartForm({
         const result = await startVendorAction(payload);
         if (result.ok) {
           setDone(true);
-          setNotice({ tone: 'success', text: result.message ?? 'Sent for review.' });
+          setNotice({ tone: 'success', text: result.message ?? 'Profile saved.' });
           // Home replaces this form with the current tasks. Markets that could not be added go
           // along in the address so it can name them; this message goes away with the form.
           const skipped = result.skippedSlugs ?? [];
-          router.replace(skipped.length ? `/vendor?picked=${skipped.map(encodeURIComponent).join(',')}` : '/vendor');
+          router.replace(
+            resume?.href ?? result.continueTo ?? (skipped.length ? `/vendor?picked=${skipped.map(encodeURIComponent).join(',')}` : '/vendor'),
+          );
           router.refresh();
         } else if (result.fieldErrors?.length) {
           fail(result.fieldErrors, result.error);
@@ -109,60 +128,82 @@ export function StartForm({
             }}
           />
 
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-3 text-sm">
-              <h2 className="font-medium">{markets.length ? 'Applying to' : 'Apply to markets (optional)'}</h2>
-              {room > 0 && markets.length > 0 && !showSearch && (
-                <button
-                  type="button"
-                  className="min-h-10 font-medium text-green-800 hover:underline dark:text-green-300"
-                  onClick={() => setShowSearch(true)}
-                >
-                  + Add market
-                </button>
-              )}
+          {resume ? (
+            <p className="text-sm">
+              Next, choose dates for <strong>{resume.name}</strong>.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <h2 className="font-medium">{markets.length ? 'Applying to' : 'Apply to markets (optional)'}</h2>
+                {room > 0 && markets.length > 0 && !showSearch && (
+                  <Button type="button" variant="outline" onClick={() => setShowSearch(true)}>
+                    + Add market
+                  </Button>
+                )}
+              </div>
+              {markets.length > 0 ? (
+                <ul className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+                  {markets.map((market) => (
+                    <li key={market.slug} className="flex min-h-14 items-center gap-2 py-1">
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium break-words text-zinc-900 dark:text-zinc-100">{market.name}</span>
+                        {place(market) ? (
+                          <span className="mt-0.5 flex items-center gap-1 text-sm text-zinc-500 dark:text-zinc-400">
+                            <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
+                            {place(market)}
+                          </span>
+                        ) : null}
+                      </span>
+                      <RemoveButton
+                        label={`Remove ${market.name}`}
+                        onClick={() => setMarkets((all) => all.filter((other) => other.slug !== market.slug))}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {room > 0 && (!markets.length || showSearch) ? (
+                <MarketPicker
+                  origin={business.location?.coordinates ? { ...business.location.coordinates, label: 'your business location' } : undefined}
+                  categories={products}
+                  label="Apply to markets"
+                  hideLabel
+                  appliedSlugs={appliedSlugs}
+                  pickedSlugs={markets.map((market) => market.slug)}
+                  onPick={(market) => {
+                    setShowSearch(false);
+                    setMarkets((all) => (all.some((other) => other.slug === market.slug) ? all : [...all, market]));
+                    setNotice(null);
+                  }}
+                />
+              ) : null}
             </div>
-            {markets.length > 0 ? (
-              <ul className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
-                {markets.map((market) => (
-                  <li key={market.slug} className="flex min-h-14 items-center gap-2 py-1">
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium break-words text-zinc-900 dark:text-zinc-100">{market.name}</span>
-                      {place(market) ? (
-                        <span className="mt-0.5 flex items-center gap-1 text-sm text-zinc-500 dark:text-zinc-400">
-                          <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
-                          {place(market)}
-                        </span>
-                      ) : null}
-                    </span>
-                    <RemoveButton
-                      label={`Remove ${market.name}`}
-                      onClick={() => setMarkets((all) => all.filter((other) => other.slug !== market.slug))}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {room > 0 && (!markets.length || showSearch) ? (
-              <MarketPicker
-                label="Apply to markets"
-                hideLabel
-                appliedSlugs={appliedSlugs}
-                pickedSlugs={markets.map((market) => market.slug)}
-                onPick={(market) => {
-                  setShowSearch(false);
-                  setMarkets((all) => (all.some((other) => other.slug === market.slug) ? all : [...all, market]));
-                  setNotice(null);
-                }}
-              />
-            ) : null}
-          </div>
+          )}
         </section>
 
         <StickyBar
           notice={notice}
-          idle={markets.length ? 'Markets see your application after profile approval.' : 'We review your profile before it goes live.'}
-          label={markets.length ? `Apply to ${markets.length} ${markets.length === 1 ? 'market' : 'markets'}` : 'Submit profile'}
+          idle={
+            resume
+              ? listing
+                ? 'Your listing claim is reviewed separately.'
+                : 'Nothing is sent until you sign.'
+              : markets.length
+                ? markets.some((m) => m.directoryOnly)
+                  ? 'One or more listings have no organizer. Applying also requests a public profile review.'
+                  : 'Completed applications go directly to organizers.'
+                : 'You can apply to markets during public profile review.'
+          }
+          label={
+            resume
+              ? 'Save and continue'
+              : markets.length
+                ? markets.every((m) => m.hasForm)
+                  ? 'Save and continue'
+                  : `Apply to ${markets.length} ${markets.length === 1 ? 'market' : 'markets'}`
+                : 'Submit public profile'
+          }
           busyLabel="Sending"
           busy={sending}
           disabled={done}

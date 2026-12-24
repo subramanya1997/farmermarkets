@@ -5,7 +5,6 @@ import { DOCUMENT_CONTENT_TYPES, MAX_DOCUMENT_BYTES, MAX_DOCUMENTS_PER_VENDOR } 
 import { Callout, type LockerDocument } from '@/components/vendor/bits';
 import { DocumentList } from '@/components/vendor/DocumentLocker';
 import { DocumentUpload } from '@/components/vendor/DocumentUpload';
-import { SectionCard as FormSection } from '@/components/vendor/fields';
 import { documentHistory, vendorNeeds } from '@/lib/compliance';
 import { VendorNeeds } from '@/components/compliance/VendorNeeds';
 import { cachedVendorOverview } from '../_lib/overview';
@@ -40,7 +39,7 @@ export default async function VendorDocumentsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Documents</h1>
+      <h1 className="sr-only">Documents</h1>
 
       <p className="flex items-start gap-2 px-1 text-sm text-zinc-600 dark:text-zinc-400">
         <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-zinc-400" />
@@ -50,25 +49,26 @@ export default async function VendorDocumentsPage() {
       <VendorNeeds needs={needs} limits={limits} />
 
       {!overview.documentsEnabled ? (
-        <Callout title="Document uploads are not available yet">
-          You can still apply to markets.
-        </Callout>
+        <Callout title="Uploads unavailable">You can still apply.</Callout>
       ) : full ? (
-        <Callout tone="waiting" title={`You have ${MAX_DOCUMENTS_PER_VENDOR} documents, the most you can keep`}>
-          Delete one you no longer need to add another.
+        <Callout tone="waiting" title={`${MAX_DOCUMENTS_PER_VENDOR} document limit reached`}>
+          Remove an old file before adding another.
         </Callout>
       ) : (
-        <FormSection title="Add a document">
+        <details open={(documents.length === 0 && !needs.markets.some((market) => market.items.length > 0)) || undefined} className="border-t">
+          <summary className="cursor-pointer py-3 text-sm font-medium text-green-800 dark:text-green-300">Add a document</summary>
           <DocumentUpload maxBytes={MAX_DOCUMENT_BYTES} contentTypes={DOCUMENT_CONTENT_TYPES} />
-        </FormSection>
+        </details>
       )}
 
-      {documents.length > 0 && <section aria-labelledby="locker" className="space-y-3 pt-2">
-        <h2 id="locker" className="text-lg font-semibold tracking-tight">
-          Your documents
-        </h2>
-        <DocumentList documents={documents} limits={limits} />
-      </section>}
+      {documents.length > 0 && (
+        <section aria-labelledby="locker" className="space-y-3 pt-2">
+          <h2 id="locker" className="text-lg font-semibold tracking-tight">
+            Saved files
+          </h2>
+          <DocumentList documents={documents} limits={limits} />
+        </section>
+      )}
     </div>
   );
 }

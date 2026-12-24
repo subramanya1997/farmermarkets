@@ -18,7 +18,6 @@ export interface VendorTableRow {
   joinedTitle: string;
   listed: string[];
   waiting: string[];
-  documents: number;
 }
 
 type Filter = 'all' | VendorStatusKey;
@@ -64,11 +63,11 @@ export function VendorsTable({ rows }: { rows: VendorTableRow[] }) {
 
   return (
     <section className="rounded-lg border bg-white dark:bg-zinc-900">
-      <div className="flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <h2 className="text-sm font-semibold">
-          Vendors{' '}
+          <span className="sr-only">Vendors</span>
           <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">
-            {filtering ? `${visible.length} of ${rows.length}` : rows.length}
+            {filtering ? `${visible.length} of ${rows.length}` : rows.length} {rows.length === 1 ? 'account' : 'accounts'}
           </span>
         </h2>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -77,7 +76,7 @@ export function VendorsTable({ rows }: { rows: VendorTableRow[] }) {
             value={status}
             onChange={(next) => setStatus(next ?? 'all')}
             options={FILTER_OPTIONS}
-            className="sm:w-52 sm:data-[size=default]:h-9"
+            className="sm:w-52"
           />
           <div className="relative sm:w-72">
             <Label htmlFor={inputId} className="sr-only">
@@ -91,7 +90,7 @@ export function VendorsTable({ rows }: { rows: VendorTableRow[] }) {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Name, email or market"
-              className="pl-8 sm:h-9"
+              className="pl-8"
             />
           </div>
         </div>
@@ -114,7 +113,7 @@ export function VendorsTable({ rows }: { rows: VendorTableRow[] }) {
                 </div>
                 <div className="break-all text-xs text-zinc-500 dark:text-zinc-400">{row.email}</div>
                 <div className="text-xs text-zinc-600 dark:text-zinc-400">
-                  Listed at: <MarketNames names={row.listed} />
+                  Approved at: <MarketNames names={row.listed} />
                 </div>
                 {row.waiting.length > 0 ? (
                   <div className="text-xs text-zinc-600 dark:text-zinc-400">
@@ -122,7 +121,7 @@ export function VendorsTable({ rows }: { rows: VendorTableRow[] }) {
                   </div>
                 ) : null}
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {row.documents} {row.documents === 1 ? 'document' : 'documents'}, {SOURCE_LABELS[row.source] ?? row.source}, joined{' '}
+                  {SOURCE_LABELS[row.source] ?? row.source}, joined{' '}
                   <span title={row.joinedTitle}>{row.joined}</span>
                 </div>
               </li>
@@ -135,9 +134,8 @@ export function VendorsTable({ rows }: { rows: VendorTableRow[] }) {
                 <tr className="border-b text-left text-xs text-zinc-500 dark:text-zinc-400">
                   <th scope="col" className="px-4 py-2 font-medium">Vendor</th>
                   <th scope="col" className="px-4 py-2 font-medium">Status</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Listed at</th>
+                  <th scope="col" className="px-4 py-2 font-medium">Approved at</th>
                   <th scope="col" className="px-4 py-2 font-medium">Waiting</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Documents</th>
                   <th scope="col" className="px-4 py-2 font-medium">Source</th>
                   <th scope="col" className="px-4 py-2 font-medium">Joined</th>
                 </tr>
@@ -160,7 +158,6 @@ export function VendorsTable({ rows }: { rows: VendorTableRow[] }) {
                     <td className="max-w-60 px-4 py-2.5">
                       <MarketNames names={row.waiting} />
                     </td>
-                    <td className="px-4 py-2.5 tabular-nums">{row.documents}</td>
                     <td className="px-4 py-2.5 whitespace-nowrap text-zinc-600 dark:text-zinc-400">{SOURCE_LABELS[row.source] ?? row.source}</td>
                     <td className="px-4 py-2.5 whitespace-nowrap text-zinc-600 dark:text-zinc-400">
                       <span title={row.joinedTitle}>{row.joined}</span>

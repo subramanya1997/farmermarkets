@@ -377,7 +377,9 @@ test('vendor: applications, approved and denied, and not the ones an organizer d
   const organizer = await addUser('organizer');
   await db.insert(schema.marketManagers).values({ userId: organizer, marketId: 'm2' });
   expect((await queue()).counts.vendor_application).toBe(0);
-  expect((await decide({ kind: 'vendor_application', id: second.id, approve: true })).status).toBe(403);
+  const restricted = await decide({ kind: 'vendor_application', id: second.id, approve: true });
+  expect(restricted.status).toBe(403);
+  expect(restricted.body.item).toBeUndefined();
   await db.delete(schema.marketManagers);
   expect(await decide({ kind: 'vendor_application', id: second.id, approve: false, note: 'Full' })).toMatchObject({ status: 200, body: { item: { status: 'denied', note: 'Full' } } });
 });

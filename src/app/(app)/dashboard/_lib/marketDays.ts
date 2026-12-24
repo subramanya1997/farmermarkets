@@ -5,7 +5,8 @@ import { addDays, usToday } from '@/lib/offeringDays';
 import { countMarketDay, type DayTotals } from '@/lib/dashboardDay';
 import { readDays } from '@/lib/vendorProfile';
 import { inCurrentSeason } from '@/lib/seasonsSql';
-import { resolveDay } from '@/lib/stallRules';
+import { approvedSeasonDates } from '@/lib/seasonOffer';
+import { activeAssignments, allowedOn, resolveDay } from '@/lib/stallRules';
 import type { OrganizerHomeMarket } from './overview';
 
 const { vendorApplications: applications, marketAttendance: attendance, stallAssignments: stalls } = dbSchema;
@@ -19,7 +20,7 @@ export async function marketDaysFor(summaries: OrganizerHomeMarket[]) {
   const end = addDays(to, 6);
   const db = getDb();
   const [roster, plans, records] = await Promise.all([
-    db.select({ marketId: applications.marketId, id: applications.vendorId, days: applications.days })
+    db.select({ marketId: applications.marketId, id: applications.vendorId, days: applications.days, decisions: applications.decisions })
       .from(applications)
       .where(and(inArray(applications.marketId, ids), eq(applications.status, 'approved'), inCurrentSeason())),
     db.select({ marketId: stalls.marketId, vendorId: stalls.vendorId, stallId: stalls.stallId, weekday: stalls.weekday, day: stalls.day })
@@ -30,14 +31,18 @@ export async function marketDaysFor(summaries: OrganizerHomeMarket[]) {
       .where(and(inArray(attendance.marketId, ids), between(attendance.day, from, end))),
   ]);
   for (const id of ids) {
-    const vendors = roster.filter((r) => r.marketId === id).map((r) => ({ id: r.id, days: readDays(r.days) }));
+    const vendors = roster.filter(r => r.marketId === id).map(r => ({
+      id: r.id,
+      days: r.decisions ? [] : readDays(r.days),
+      approvedDates: approvedSeasonDates(r.decisions),
+    }));
     if (!vendors.length) continue;
-    const assignments = plans.filter((r) => r.marketId === id);
+    const assignments = activeAssignments(plans.filter(r => r.marketId === id), vendors);
     const log = records.filter((r) => r.marketId === id);
     const days: Record<string, DayTotals> = {};
     for (let day = from; day <= end; day = addDays(day, 1)) {
       const assigned = new Set(Object.values(resolveDay(assignments, day).plan));
-      days[day] = countMarketDay(day, vendors, assigned, log.filter((r) => r.day === day));
+      days[day] = countMarketDay(day, vendors.filter(v => allowedOn(v, day)), assigned, log.filter((r) => r.day === day));
     }
     result.set(id, days);
   }

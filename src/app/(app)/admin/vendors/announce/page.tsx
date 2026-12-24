@@ -18,7 +18,7 @@ export default async function AdminAnnouncePage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Announcements">Email every vendor at once. You see a preview and confirm before anything is sent.</PageHeader>
+      <PageHeader title="Announcements" />
       <AnnouncementForm counts={counts} />
       <Panel title={`Sent (${sent.length})`}>
         {sent.length === 0 ? (

@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { setVendorAttendanceAction } from '@/app/(app)/vendor/market-days/actions';
 import type { VendorMarketDay, VendorMarketDays as MarketDays } from '@/lib/stalls';
-import { cn } from '@/lib/utils';
 import { GREEN_BUTTON, dayLabel, featureWords, longDay } from './bits';
 
 type Said = VendorMarketDay['said'];
@@ -31,7 +30,7 @@ export function VendorMarketDays({ entry, vendorName }: { entry: MarketDays; ven
         ) : null}
       </header>
       {entry.days.length === 0 ? (
-        <p className="border-t border-zinc-200 py-4 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">No market days in the next few weeks.</p>
+        <p className="border-t border-zinc-200 py-4 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">No upcoming dates.</p>
       ) : (
         <ul className="divide-y divide-zinc-200 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {entry.days.map((day) => (
@@ -98,13 +97,13 @@ function DayRow({ day, entry, vendorName }: { day: VendorMarketDay; entry: Marke
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label={`Are you coming on ${dayLabel(day.day)}?`}>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2" role="group" aria-label={`Are you coming on ${dayLabel(day.day)}?`}>
         <Button
           type="button"
           disabled={pending}
           aria-pressed={coming}
           onClick={() => save('coming', '')}
-          className={cn('h-12 text-base sm:h-10 sm:text-sm', coming ? GREEN_BUTTON : 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300')}
+          className={coming ? GREEN_BUTTON : 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'}
         >
           <Check aria-hidden="true" />
           Coming
@@ -114,10 +113,7 @@ function DayRow({ day, entry, vendorName }: { day: VendorMarketDay; entry: Marke
           disabled={pending}
           aria-pressed={!coming}
           onClick={() => save('not_coming', note)}
-          className={cn(
-            'h-12 text-base sm:h-10 sm:text-sm',
-            !coming ? 'bg-zinc-800 text-white hover:bg-zinc-700 dark:bg-zinc-200 dark:text-zinc-900' : 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300',
-          )}
+          className={!coming ? 'bg-zinc-800 text-white hover:bg-zinc-700 dark:bg-zinc-200 dark:text-zinc-900' : 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'}
         >
           <CalendarX2 aria-hidden="true" />
           Not coming
@@ -141,10 +137,9 @@ function DayRow({ day, entry, vendorName }: { day: VendorMarketDay; entry: Marke
             maxLength={200}
             placeholder="A note for the organizer (optional)"
             onChange={(event) => setNote(event.target.value)}
-            className="h-11 text-base sm:h-9 sm:text-sm"
           />
           {note.trim() !== savedNote ? (
-            <Button type="submit" variant="outline" className="h-11 sm:h-9" disabled={pending}>
+            <Button type="submit" variant="outline" disabled={pending}>
               Save
             </Button>
           ) : null}
@@ -165,13 +160,13 @@ function DayRow({ day, entry, vendorName }: { day: VendorMarketDay; entry: Marke
               <p className="text-sm font-semibold text-green-950 dark:text-green-100">Your stall: {day.stall.label}</p>
               {stallLine ? <p className="text-xs break-words text-green-900/80 dark:text-green-200/80">{stallLine}</p> : null}
             </div>
-            <div className="flex w-full gap-2 sm:w-auto">
-              <Button asChild variant="outline" className="h-11 flex-1 bg-white sm:h-9 sm:flex-none dark:bg-zinc-900">
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+              <Button asChild variant="outline" className="grow bg-white sm:flex-none dark:bg-zinc-900">
                 <Link href={mapPath} target="_blank">
-                  See the map
+                  View map
                 </Link>
               </Button>
-              <Button type="button" variant="outline" className="h-11 flex-1 bg-white sm:h-9 sm:flex-none dark:bg-zinc-900" onClick={share}>
+              <Button type="button" variant="outline" className="grow bg-white sm:flex-none dark:bg-zinc-900" onClick={share}>
                 <Share2 aria-hidden="true" />
                 Share
               </Button>

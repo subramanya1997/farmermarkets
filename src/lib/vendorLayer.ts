@@ -16,6 +16,7 @@ import { DatabaseUnavailableError, dbSchema, getDb } from '@/db';
 import { offeringsToCarry, readOfferingItems, usToday, type OfferingItem } from './offeringRules';
 import { readDays, readVendorProfile, type VendorProfile } from './vendorProfile';
 import { confirmedByMarket, resolveMarketId } from './vendorRules';
+import { approvedOffering, offeringSelection, postingChoices } from './seasonOfferings';
 import { inCurrentSeason } from './seasonsSql';
 import mergedMarkets from '../../data/overrides/merged-markets.json';
 
@@ -95,6 +96,7 @@ async function queryPublishedVendors(): Promise<PublishedVendors> {
         vendorId: vendorApplications.vendorId,
         marketId: vendorApplications.marketId,
         days: vendorApplications.days,
+        decisions: vendorApplications.decisions,
         stallNote: vendorApplications.stallNote,
         status: vendorApplications.status,
         decidedRole: vendorApplications.decidedRole,
@@ -146,27 +148,38 @@ async function queryPublishedVendors(): Promise<PublishedVendors> {
   }
 
   const byMarket = new Map<string, MarketVendorCard[]>();
+  // A merge can produce two approved rows. Prefer the one with explicit
+  // terms so a legacy record cannot override a later correction.
+  applicationRows.sort((a, b) => Number(Boolean(b.decisions)) - Number(Boolean(a.decisions)));
   for (const row of applicationRows) {
     const vendor = byId.get(row.vendorId);
     if (!vendor) continue;
-    const days = readDays(row.days);
+    const approval = offeringSelection(row.decisions);
+    const allowed = approval && postingChoices(approval, today.from);
+    // An approval for specific dates never implies a weekly commitment.
+    const days = approval ? [] : readDays(row.days);
+    const stallNote = approval ? undefined : (row.stallNote ?? undefined);
     const confirmed = confirmedByMarket(row);
     const marketId = resolveMarketId(row.marketId, MERGES);
     if (vendor.markets.some((market) => market.marketId === marketId)) continue;
     // Only reached for a vendor that is publicly listed here (live profile,
     // not suspended, approved application), so posts never leak past that.
-    const offerings = offeringsToCarry(offeringsFor.get(`${vendor.id}:${marketId}`) ?? [], today);
-    vendor.markets.push({ marketId, days, stallNote: row.stallNote ?? undefined, confirmed, offerings });
+    const posts = offeringsFor.get(`${vendor.id}:${marketId}`) ?? [];
+    const offerings = offeringsToCarry(
+      posts.filter((post) => approvedOffering(allowed, post)),
+      today,
+    );
+    vendor.markets.push({ marketId, days, stallNote, confirmed, offerings });
     const cover = vendor.profile.photos[0];
     const cards = byMarket.get(marketId) ?? [];
     cards.push({
       slug: vendor.slug,
       name: vendor.profile.name,
-      products: vendor.profile.products,
-      items: vendor.profile.items,
+      products: approval ? [] : vendor.profile.products,
+      items: approval?.products ?? vendor.profile.items,
       cover: cover ? { url: cover.url, width: cover.width, height: cover.height, alt: cover.alt } : undefined,
       days,
-      stall_note: row.stallNote ?? undefined,
+      stall_note: stallNote,
       confirmed,
       ...(offerings.length ? { offerings } : {}),
     });

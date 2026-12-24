@@ -15,6 +15,7 @@ import { saveSeasonCategoriesAction } from '@/app/(app)/dashboard/markets/[slug]
 import { PRODUCT_CODES } from '@/lib/listingEdits';
 import { MAX_CAP, seasonCategoriesSchema, type ProductCode, type SeasonCategories } from '@/lib/seasonRules';
 import { cn } from '@/lib/utils';
+import { useTabChanges } from './SeasonTabs';
 
 interface State {
   /** True: every category is welcome (`limited: false`). */
@@ -60,12 +61,14 @@ function parseCap(raw: string | undefined): number | null | 'bad' {
 export function CategoriesEditor({
   slug,
   seasonId,
+  version,
   categories,
   approved,
 }: {
   slug: string;
-  /** Null saves to the current season; otherwise the upcoming season's id. */
+  /** Null until the default current season is saved. */
   seasonId: string | null;
+  version: number;
   categories: SeasonCategories;
   /** Approved vendors per category this season. */
   approved: Partial<Record<ProductCode, number>>;
@@ -80,6 +83,7 @@ export function CategoriesEditor({
   const [isPending, startTransition] = useTransition();
 
   const changed = fingerprint(state) !== baseline;
+  useTabChanges('categories', changed || isPending);
   const takenCodes = new Set(taken(state));
 
   function update(next: (current: State) => State) {
@@ -122,7 +126,7 @@ export function CategoriesEditor({
     }
 
     startTransition(async () => {
-      const result = await saveSeasonCategoriesAction(slug, seasonId, payload);
+      const result = await saveSeasonCategoriesAction(slug, seasonId, payload, version);
       if (!result.ok) {
         const serverErrors: Record<string, string> = {};
         for (const issue of result.fieldErrors ?? []) serverErrors[issue.path] ??= issue.message;
@@ -147,15 +151,13 @@ export function CategoriesEditor({
         }}
       >
         <SectionCard
-          title="Categories"
-          description="What vendors can sell at your market this season. A limit is the most vendors you approve in a category; leave it empty for no limit."
+          title="Vendor limits"
+          description="Leave a category blank for unlimited approvals."
         >
           <div className="flex min-h-11 items-center justify-between gap-4">
             <Label htmlFor={switchId} className="flex min-w-0 flex-col items-start gap-0.5 leading-5">
               <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Take every category</span>
-              <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
-                {state.all ? 'Vendors can apply whatever they sell.' : 'Vendors can only apply in the categories you pick.'}
-              </span>
+              {!state.all && <span className="text-xs font-normal text-muted-foreground">Only selected categories can apply.</span>}
             </Label>
             <Switch
               id={switchId}
@@ -184,7 +186,7 @@ export function CategoriesEditor({
         <div className="flex flex-col gap-3" aria-live="polite">
           {error ? <FormAlert>{error}</FormAlert> : null}
           {notice && !changed ? <FormAlert tone="success">{notice}</FormAlert> : null}
-          <Button type="submit" disabled={!changed || isPending} className={cn(PRIMARY_BUTTON, 'sm:h-11')}>
+          <Button type="submit" disabled={!changed || isPending} className={PRIMARY_BUTTON}>
             {isPending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
             {isPending ? 'Saving' : 'Save categories'}
           </Button>

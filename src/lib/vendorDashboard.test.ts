@@ -5,7 +5,7 @@ import type { VendorMarketDay } from './stalls';
 import type { AnswerLine } from './vendors';
 
 const market = { id: '1', slug: 'town-hall', name: 'Town Hall' };
-const season = { id: 'next', name: 'Spring', status: 'upcoming' as const };
+const season = { configured: false, id: 'next', name: 'Spring', status: 'upcoming' as const };
 const question = { id: 'space', label: 'Space needed?', type: 'number' as const, required: true };
 const answers: AnswerLine[] = [
   { question, value: null },

@@ -8,7 +8,7 @@ import { registerDocumentAction } from '@/app/(app)/vendor/actions';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Field, FieldErrorsContext, TextInput } from './fields';
-import { fileSize, type LockerDocument } from './bits';
+import { PRIMARY_COLOR, fileSize, type LockerDocument } from './bits';
 import { toErrorMap } from './StickyBar';
 
 const EXTENSIONS: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
@@ -23,11 +23,20 @@ function blobFileName(file: File, label: string): string {
   return `${base || 'document'}.${EXTENSIONS[file.type] ?? 'pdf'}`;
 }
 
-type Phase = { kind: 'idle' } | { kind: 'uploading'; progress: number; name: string } | { kind: 'saving'; name: string } | { kind: 'done'; label: string } | { kind: 'error'; text: string };
+type Phase =
+  | { kind: 'idle' }
+  | { kind: 'uploading'; progress: number; name: string }
+  | { kind: 'saving'; name: string }
+  | { kind: 'done'; label: string }
+  | { kind: 'error'; text: string };
 
 /** "Liability_Insurance-2026.PDF" reads as "Liability Insurance 2026". */
 function nameFromFile(file: File): string {
-  const base = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const base = file.name
+    .replace(/\.[^.]+$/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   return base.length >= 2 ? base.slice(0, 80) : 'Document';
 }
 
@@ -139,7 +148,7 @@ export function DocumentUpload({
     <FieldErrorsContext.Provider value={errors}>
       <div className={cn('flex flex-col gap-4', className)}>
         {compact ? null : (
-          <Field label="Name" optional path="label" hint="Like liability insurance. We use the file name if you skip it.">
+          <Field label="Name" optional path="label" hint="Defaults to the file name.">
             {(control) => (
               <TextInput
                 {...control}
@@ -173,16 +182,12 @@ export function DocumentUpload({
             onClick={pick}
             disabled={busy || disabled}
             aria-describedby={statusId}
-            className={
-              compact
-                ? 'h-11 w-full sm:h-9 sm:w-auto sm:self-start'
-                : 'h-12 w-full bg-green-700 px-5 text-base text-white hover:bg-green-800 sm:h-11 sm:w-auto sm:self-start sm:text-sm dark:bg-green-700 dark:hover:bg-green-600'
-            }
+            className={cn('w-full sm:w-auto sm:self-start', !compact && PRIMARY_COLOR)}
           >
             {busy ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Upload aria-hidden="true" />}
             {phase.kind === 'uploading' ? `Uploading ${phase.progress}%` : phase.kind === 'saving' ? 'Saving' : buttonLabel}
           </Button>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">PDF, JPEG or PNG, up to {fileSize(maxBytes)}. On a phone you can take a photo of it.</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">PDF, JPEG or PNG · Up to {fileSize(maxBytes)}</p>
           {phase.kind === 'uploading' ? (
             <div className="h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800" aria-hidden="true">
               <div className="h-full rounded-full bg-green-600 transition-[width]" style={{ width: `${phase.progress}%` }} />

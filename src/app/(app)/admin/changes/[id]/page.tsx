@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getChangeForReview, requireAdmin } from '@/lib/organizer';
-import { SECTION_LABELS, changedSections } from '@/lib/listingEdits';
+import { changedSections } from '@/lib/listingEdits';
 import { DecisionForm } from '@/components/admin/DecisionForm';
 import { DoneNotice } from '@/components/admin/DoneNotice';
 import { SectionDiff } from '@/components/admin/SectionDiff';
@@ -65,14 +65,13 @@ export default async function ChangeReviewPage({
       {sections.length === 0 ? (
         <Panel title="Changes">
           <p className="px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400">
-            This update has no readable changes. It may have been saved in an older format.
+            No readable changes in this update.
           </p>
         </Panel>
       ) : (
         <>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Changes {sections.length === 1 ? 'one section' : `${sections.length} sections`}:{' '}
-            {sections.map((section) => SECTION_LABELS[section]).join(', ')}. Compared with the live listing now.
+            Compared with the live listing.
           </p>
           <div className="space-y-4">
             {sections.map((section) => (
